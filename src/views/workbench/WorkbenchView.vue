@@ -1,168 +1,174 @@
 <template>
   <div class="workbench-page">
-    <h1 class="page-title">{{ t('workbench.title') }}</h1>
-    <p class="page-desc">{{ t('workbench.desc') }}</p>
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">{{ t('workbench.title') }}</h1>
+        <p class="page-desc">{{ t('workbench.desc') }}</p>
+      </div>
+      <button class="primary-btn" @click="openForm()">+ {{ t('workbench.addSystem') }}</button>
+    </header>
 
-    <div class="workbench-content">
-      <section class="panel">
-        <h2 class="panel-title">{{ t('workbench.overview') }}</h2>
-        <div class="stat-grid">
-          <div class="stat-card">
-            <div class="stat-value">{{ overviewData.connectors || 0 }}</div>
-            <div class="stat-label">{{ t('workbench.statConnectors') }}</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">{{ overviewData.loggedIn || 0 }}</div>
-            <div class="stat-label">{{ t('workbench.statLoggedIn') }}</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">{{ overviewData.tasks || 0 }}</div>
-            <div class="stat-label">{{ t('workbench.statTasks') }}</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">{{ overviewData.pendingApprovals || 0 }}</div>
-            <div class="stat-label">{{ t('workbench.statPending') }}</div>
-          </div>
-        </div>
-      </section>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-value">{{ overviewData.connectors || 0 }}</div>
+        <div class="stat-label">{{ t('workbench.statConnectors') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{{ overviewData.loggedIn || 0 }}</div>
+        <div class="stat-label">{{ t('workbench.statLoggedIn') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{{ overviewData.tasks || 0 }}</div>
+        <div class="stat-label">{{ t('workbench.statTasks') }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">{{ overviewData.pendingApprovals || 0 }}</div>
+        <div class="stat-label">{{ t('workbench.statPending') }}</div>
+      </div>
+    </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2 class="panel-title">{{ t('workbench.connectors') }}</h2>
-          <button class="primary-btn" @click="openForm()">{{ t('workbench.addConnector') }}</button>
-        </div>
-        <p class="panel-hint">{{ t('workbench.connectorHint') }}</p>
+    <section class="agent-section">
+      <div class="section-head">
+        <h2 class="panel-title">{{ t('workbench.myAgents') }}</h2>
+        <span class="count-badge">{{ connectors.length }}</span>
+      </div>
 
-        <div v-if="showForm" class="connector-form">
-          <div class="form-row">
-            <label class="field-label" for="wb-name">{{ t('workbench.connectorName') }}</label>
-            <input id="wb-name" ref="nameInput" v-model="form.name" class="text-input" :placeholder="t('workbench.connectorNamePlaceholder')" />
-          </div>
-          <div class="form-row">
-            <label class="field-label" for="wb-url">{{ t('workbench.loginUrl') }}</label>
-            <input id="wb-url" v-model="form.loginUrl" class="text-input" :placeholder="t('workbench.loginUrlPlaceholder')" />
-          </div>
-          <div class="form-row inline">
-            <label class="field-label" for="wb-kind">{{ t('workbench.connectorKind') }}</label>
-            <select id="wb-kind" v-model="form.kind" class="text-input">
-              <option value="internal">{{ t('workbench.kindInternal') }}</option>
-              <option value="external">{{ t('workbench.kindExternal') }}</option>
-            </select>
-          </div>
-          <label class="checkbox-row">
-            <input v-model="form.autoCheckin" type="checkbox" />
-            <span>{{ t('workbench.autoCheckin') }}</span>
-          </label>
-          <div class="form-row inline">
-            <label class="field-label" for="wb-time">{{ t('workbench.checkinTime') }}</label>
-            <input id="wb-time" v-model="form.checkinTime" type="time" class="text-input" />
-          </div>
-          <label class="checkbox-row">
-            <input v-model="form.autoReport" type="checkbox" />
-            <span>{{ t('workbench.autoReport') }}</span>
-          </label>
-          <div class="form-actions">
-            <button class="primary-btn" @click="saveConnector">{{ t('workbench.save') }}</button>
-            <button class="secondary-btn" @click="closeForm">{{ t('workbench.cancel') }}</button>
-          </div>
-        </div>
-
-        <div v-if="connectors.length" class="connector-list">
-          <button
-            v-for="connector in connectors"
-            :key="connector.id"
-            class="connector-item"
-            :class="{ selected: connector.id === activeId }"
-            @click="selectConnector(connector)"
-          >
-            <span class="connector-name">{{ connector.name }}</span>
-            <span class="connector-status" :class="statusClass(connector.status)">{{ statusText(connector.status) }}</span>
-            <span class="connector-url">{{ connector.loginUrl }}</span>
-          </button>
-        </div>
-        <p v-else class="empty-hint">{{ t('workbench.selectConnectorFirst') }}</p>
-        <p v-if="error" class="error-text">{{ error }}</p>
-      </section>
-
-      <section v-if="activeConnector" class="panel">
-        <div class="panel-head">
-          <h2 class="panel-title">{{ t('workbench.loginArea') }} · {{ activeConnector.name }}</h2>
-          <div class="head-actions">
-            <button class="secondary-btn" @click="setLoginStatus('connected')">{{ t('workbench.markLoggedIn') }}</button>
-            <button class="secondary-btn" @click="setLoginStatus('expired')">{{ t('workbench.markExpired') }}</button>
-            <button class="secondary-btn danger" @click="deleteConnector(activeConnector)">{{ t('workbench.delete') }}</button>
-          </div>
-        </div>
-        <p class="panel-hint">{{ t('workbench.loginHint') }}</p>
-        <div v-if="activeConnector.loginUrl" ref="webviewHost" class="webview-host"></div>
-        <p v-else class="empty-hint">{{ t('workbench.loginEmpty') }}</p>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <h2 class="panel-title">{{ t('workbench.tasks') }}</h2>
-          <button class="secondary-btn" @click="syncTasks">{{ t('workbench.syncTasks') }}</button>
-        </div>
-        <p class="panel-hint">{{ t('workbench.taskHint') }}</p>
-        <p v-if="syncMessage" class="sync-note">{{ syncMessage }}</p>
-        <div v-if="tasks.length" class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>{{ t('workbench.colTitle') }}</th>
-                <th>{{ t('workbench.colStatus') }}</th>
-                <th>{{ t('workbench.colAssignee') }}</th>
-                <th>{{ t('workbench.colPriority') }}</th>
-                <th>{{ t('workbench.colDue') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="task in tasks" :key="task.id">
-                <td>{{ task.title }}</td>
-                <td>{{ task.status }}</td>
-                <td>{{ task.assignee }}</td>
-                <td>{{ task.priority }}</td>
-                <td>{{ task.dueAt || '-' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-else class="empty-hint">{{ t('workbench.noTasks') }}</p>
-      </section>
-
-      <section class="panel">
-        <h2 class="panel-title">{{ t('workbench.actions') }}</h2>
-        <p class="panel-hint">{{ t('workbench.actionHint') }}</p>
-        <div class="action-grid">
-          <button class="secondary-btn" @click="requestAction('checkin')">{{ t('workbench.actionCheckin') }}</button>
-          <button class="secondary-btn" @click="requestAction('report')">{{ t('workbench.actionReport') }}</button>
-          <button class="secondary-btn" @click="requestAction('claim')">{{ t('workbench.actionClaim') }}</button>
-          <button class="secondary-btn" @click="requestAction('develop')">{{ t('workbench.actionDevelop') }}</button>
-        </div>
-
-        <h3 class="sub-title">{{ t('workbench.approvalRecords') }}</h3>
-        <div v-if="actions.length" class="action-list">
-          <div v-for="action in actions" :key="action.id" class="action-item">
-            <div class="action-main">
-              <span class="action-type">{{ typeText(action.type) }}</span>
-              <span class="action-title">{{ action.title || action.targetId || '-' }}</span>
-              <span class="action-status" :class="statusClass(action.status)">{{ actionStatusText(action.status) }}</span>
-              <span class="action-time">{{ action.createdAt?.slice(0, 19) }}</span>
+      <div v-if="connectors.length" class="agent-grid">
+        <article v-for="connector in connectors" :key="connector.id" class="agent-card" @click="toggleCard(connector.id)">
+          <div class="card-top">
+            <div class="agent-icon">{{ iconText(connector) }}</div>
+            <div class="agent-title">
+              <h3>{{ connector.name }}</h3>
+              <p>{{ connector.description || t('workbench.noDescription') }}</p>
             </div>
-            <div v-if="action.status === 'pending_approval'" class="action-buttons">
-              <button class="primary-btn small" @click="approve(action.id)">{{ t('workbench.approve') }}</button>
-              <button class="secondary-btn small" @click="reject(action.id)">{{ t('workbench.reject') }}</button>
+            <span class="status-badge" :class="statusClass(connector.status)">{{ statusText(connector.status) }}</span>
+          </div>
+
+          <div class="prompt-box">
+            <span class="prompt-label">{{ t('workbench.prompt') }}</span>
+            <p :class="{ empty: !connector.prompt }">{{ connector.prompt || t('workbench.noPrompt') }}</p>
+          </div>
+
+          <div class="card-meta">
+            <span class="meta-url" :title="connector.loginUrl">{{ connector.loginUrl }}</span>
+            <span v-if="connector.username" class="meta-user">@{{ connector.username }}</span>
+            <span v-if="connector.hasPassword" class="meta-lock">{{ t('workbench.passwordSaved') }}</span>
+          </div>
+
+          <div class="card-actions" @click.stop>
+            <button class="primary-btn small" :disabled="runningId === connector.id" @click="runAgent(connector)">
+              {{ runningId === connector.id ? t('workbench.running') : t('workbench.runNow') }}
+            </button>
+            <button class="secondary-btn small" @click="openForm(connector)">{{ t('workbench.maintain') }}</button>
+            <button class="secondary-btn small danger" @click="deleteConnector(connector)">{{ t('workbench.delete') }}</button>
+          </div>
+
+          <div v-if="expandedId === connector.id" class="card-log" @click.stop>
+            <div class="log-head">{{ t('workbench.runLog') }}</div>
+            <div v-if="connectorActions(connector.id).length" class="log-list">
+              <div v-for="action in connectorActions(connector.id)" :key="action.id" class="log-item">
+                <span class="log-type">{{ typeText(action.type) }}</span>
+                <span class="log-title">{{ action.title || action.targetId || '-' }}</span>
+                <span class="action-status" :class="statusClass(action.status)">{{ actionStatusText(action.status) }}</span>
+                <span class="log-time">{{ action.createdAt?.slice(0, 19) }}</span>
+                <span v-if="action.status === 'pending_approval'" class="log-buttons">
+                  <button class="primary-btn tiny" @click="approve(action.id)">{{ t('workbench.approve') }}</button>
+                  <button class="secondary-btn tiny" @click="reject(action.id)">{{ t('workbench.reject') }}</button>
+                </span>
+              </div>
+            </div>
+            <p v-else class="empty-hint">{{ t('workbench.noActions') }}</p>
+          </div>
+        </article>
+      </div>
+
+      <div v-else class="empty-card">
+        <p>{{ t('workbench.emptyAgents') }}</p>
+        <button class="primary-btn" @click="openForm()">{{ t('workbench.addSystem') }}</button>
+      </div>
+    </section>
+
+    <p v-if="error" class="error-text">{{ error }}</p>
+    <p v-if="runMessage" class="sync-note">{{ runMessage }}</p>
+
+    <!-- 维护弹窗 -->
+    <div v-if="showForm" class="modal-mask" @click.self="closeForm">
+      <div class="modal">
+        <div class="modal-head">
+          <h2 class="panel-title">{{ form.id ? t('workbench.editSystem') : t('workbench.addSystem') }}</h2>
+          <button class="icon-btn" aria-label="close" @click="closeForm">×</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-row">
+              <label class="field-label" for="wb-name">{{ t('workbench.connectorName') }} *</label>
+              <input id="wb-name" ref="nameInput" v-model="form.name" class="text-input" :placeholder="t('workbench.connectorNamePlaceholder')" />
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="wb-url">{{ t('workbench.loginUrl') }} *</label>
+              <input id="wb-url" v-model="form.loginUrl" class="text-input" :placeholder="t('workbench.loginUrlPlaceholder')" />
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="wb-kind">{{ t('workbench.connectorKind') }}</label>
+              <select id="wb-kind" v-model="form.kind" class="text-input">
+                <option value="internal">{{ t('workbench.kindInternal') }}</option>
+                <option value="external">{{ t('workbench.kindExternal') }}</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="wb-icon">{{ t('workbench.icon') }}</label>
+              <input id="wb-icon" v-model="form.icon" class="text-input" maxlength="4" placeholder="OA" />
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="wb-user">{{ t('workbench.username') }}</label>
+              <input id="wb-user" v-model="form.username" class="text-input" autocomplete="off" :placeholder="t('workbench.usernamePlaceholder')" />
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="wb-pass">{{ t('workbench.password') }}</label>
+              <input id="wb-pass" v-model="form.password" type="password" class="text-input" autocomplete="new-password" :placeholder="form.id ? t('workbench.passwordKeep') : t('workbench.passwordPlaceholder')" />
+              <span v-if="form.id && form.hasPassword" class="field-hint">{{ t('workbench.passwordSaved') }} · {{ t('workbench.passwordKeep') }}</span>
+            </div>
+            <div class="form-row span-2">
+              <label class="field-label" for="wb-desc">{{ t('workbench.description') }}</label>
+              <input id="wb-desc" v-model="form.description" class="text-input" :placeholder="t('workbench.descriptionPlaceholder')" />
+            </div>
+            <div class="form-row span-2">
+              <label class="field-label" for="wb-prompt">{{ t('workbench.prompt') }}</label>
+              <textarea id="wb-prompt" v-model="form.prompt" class="text-input textarea" rows="4" :placeholder="t('workbench.promptPlaceholder')"></textarea>
+              <span class="field-hint">{{ t('workbench.promptHint') }}</span>
             </div>
           </div>
+
+          <div class="option-row">
+            <label class="checkbox-row">
+              <input v-model="form.autoCheckin" type="checkbox" />
+              <span>{{ t('workbench.autoCheckin') }}</span>
+            </label>
+            <label class="checkbox-row">
+              <input id="wb-time" v-model="form.checkinTime" type="time" class="text-input compact" />
+              <span>{{ t('workbench.checkinTime') }}</span>
+            </label>
+            <label class="checkbox-row">
+              <input v-model="form.autoReport" type="checkbox" />
+              <span>{{ t('workbench.autoReport') }}</span>
+            </label>
+          </div>
+
+          <p v-if="formError" class="error-text">{{ formError }}</p>
         </div>
-        <p v-else class="empty-hint">{{ t('workbench.noActions') }}</p>
-      </section>
+
+        <div class="modal-foot">
+          <button class="primary-btn" @click="saveConnector">{{ t('workbench.save') }}</button>
+          <button class="secondary-btn" @click="closeForm">{{ t('workbench.cancel') }}</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, reactive, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 
@@ -170,53 +176,57 @@ const { t } = useI18n()
 
 const overviewData = ref({ connectors: 0, loggedIn: 0, tasks: 0, pendingApprovals: 0 })
 const connectors = ref([])
-const tasks = ref([])
 const actions = ref([])
-const activeId = ref('')
+const expandedId = ref('')
+const runningId = ref('')
 const showForm = ref(false)
-const syncMessage = ref('')
 const error = ref('')
-const webviewHost = ref(null)
+const formError = ref('')
+const runMessage = ref('')
 const nameInput = ref(null)
-let webviewEl = null
 
 const emptyForm = () => ({
   id: '',
   name: '',
   loginUrl: '',
   kind: 'internal',
+  icon: '',
+  username: '',
+  password: '',
+  hasPassword: false,
+  prompt: '',
+  description: '',
   autoCheckin: false,
   checkinTime: '09:00',
   autoReport: false
 })
 const form = reactive(emptyForm())
 
-const activeConnector = computed(() => connectors.value.find(c => c.id === activeId.value) || null)
-
 async function loadAll() {
-  const [overviewRes, connectorRes, taskRes, actionRes] = await Promise.all([
+  const [overviewRes, connectorRes, actionRes] = await Promise.all([
     electronService.invoke('workbench_overview'),
     electronService.invoke('workbench_list_connectors'),
-    electronService.invoke('workbench_list_tasks'),
     electronService.invoke('workbench_list_actions')
   ])
   if (overviewRes?.success) overviewData.value = overviewRes.data
   if (connectorRes?.success) connectors.value = connectorRes.connectors || []
-  if (taskRes?.success) tasks.value = taskRes.tasks || []
   if (actionRes?.success) actions.value = actionRes.actions || []
-  if (!activeId.value && connectors.value.length) activeId.value = connectors.value[0].id
-  await nextTick()
-  mountWebview()
 }
 
 async function openForm(connector) {
-  error.value = ''
+  formError.value = ''
   const source = connector || emptyForm()
   Object.assign(form, {
     id: source.id || '',
     name: source.name || '',
     loginUrl: source.loginUrl || '',
     kind: source.kind || 'internal',
+    icon: source.icon || '',
+    username: source.username || '',
+    password: '',
+    hasPassword: !!source.hasPassword,
+    prompt: source.prompt || '',
+    description: source.description || '',
     autoCheckin: !!source.autoCheckin,
     checkinTime: source.checkinTime || '09:00',
     autoReport: !!source.autoReport
@@ -228,115 +238,78 @@ async function openForm(connector) {
 
 function closeForm() {
   showForm.value = false
+  formError.value = ''
 }
 
 async function saveConnector() {
-  error.value = ''
+  formError.value = ''
   const res = await electronService.invoke('workbench_save_connector', { ...form })
   if (!res?.success) {
-    error.value = res?.error || t('workbench.saveFailed')
+    formError.value = res?.error || t('workbench.saveFailed')
     return
   }
   showForm.value = false
-  activeId.value = res.connector.id
   await loadAll()
 }
 
 async function deleteConnector(connector) {
-  if (!window.confirm(`${t('workbench.delete')}：${connector.name}？`)) return
+  if (!window.confirm(`${t('workbench.delete')}「${connector.name}」？`)) return
   const res = await electronService.invoke('workbench_delete_connector', { id: connector.id })
   if (!res?.success) {
     error.value = res?.error || ''
     return
   }
-  if (activeId.value === connector.id) activeId.value = ''
+  if (expandedId.value === connector.id) expandedId.value = ''
   await loadAll()
 }
 
-async function selectConnector(connector) {
-  activeId.value = connector.id
-  await nextTick()
-  mountWebview()
+function toggleCard(id) {
+  expandedId.value = expandedId.value === id ? '' : id
 }
 
-function mountWebview() {
-  if (webviewEl) {
-    webviewEl.remove()
-    webviewEl = null
-  }
-  const host = webviewHost.value
-  if (!host || !activeConnector.value?.loginUrl) return
-  const wv = document.createElement('webview')
-  wv.setAttribute('src', activeConnector.value.loginUrl)
-  wv.setAttribute('partition', `persist:workbench-${activeConnector.value.id}`)
-  wv.setAttribute('allowpopups', '')
-  // 企业 OA（如泛微 e-cology）会对 UserAgent 做分支判断，Electron 默认 UA 会被判为低版本浏览器
-  // 伪装成常规 Chrome，避免页面走 sysRemind 拦截分支或加载失败。
-  wv.setAttribute(
-    'useragent',
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-  )
-  wv.addEventListener('did-fail-load', (event) => {
-    if (event.errorCode !== -3) {
-      error.value = `页面加载失败：${event.errorDescription || event.errorCode}`
-    }
-  })
-  wv.addEventListener('dom-ready', () => { error.value = '' })
-  wv.style.width = '100%'
-  wv.style.height = '100%'
-  wv.style.border = '0'
-  wv.style.background = 'var(--bg-primary)'
-  host.appendChild(wv)
-  webviewEl = wv
-}
-
-async function setLoginStatus(status) {
-  if (!activeConnector.value) return
-  const res = await electronService.invoke('workbench_set_login_status', {
-    id: activeConnector.value.id,
-    status
-  })
-  if (res?.success) await loadAll()
-}
-
-async function syncTasks() {
-  syncMessage.value = ''
-  const res = await electronService.invoke('workbench_sync_tasks', { connectorId: activeId.value || undefined })
-  if (res?.success) {
-    syncMessage.value = res.result?.message || ''
-    tasks.value = res.result?.tasks || []
-  }
-}
-
-async function requestAction(type) {
-  if (!activeConnector.value) {
-    error.value = t('workbench.selectConnectorFirst')
-    return
-  }
+async function runAgent(connector) {
   error.value = ''
-  const res = await electronService.invoke('workbench_request_action', {
-    connectorId: activeConnector.value.id,
-    type,
-    title: activeConnector.value.name,
-    payload: { source: 'workbench' }
-  })
-  if (res?.success) await loadAll()
-  else error.value = res?.error || ''
+  runMessage.value = ''
+  runningId.value = connector.id
+  try {
+    const res = await electronService.invoke('workbench_run_agent', { connectorId: connector.id })
+    if (!res?.success) {
+      error.value = res?.error || t('workbench.runFailed')
+      return
+    }
+    runMessage.value = res.result?.message || t('workbench.runDone')
+    expandedId.value = connector.id
+    await loadAll()
+  } finally {
+    runningId.value = ''
+  }
+}
+
+function connectorActions(id) {
+  return actions.value.filter(a => a.connectorId === id).slice(0, 8)
 }
 
 async function approve(id) {
   const res = await electronService.invoke('workbench_approve_action', { id })
-  if (res?.success) await loadAll()
+  if (!res?.success) error.value = res?.error || ''
+  else await loadAll()
 }
 
 async function reject(id) {
   const res = await electronService.invoke('workbench_reject_action', { id })
-  if (res?.success) await loadAll()
+  if (!res?.success) error.value = res?.error || ''
+  else await loadAll()
+}
+
+function iconText(connector) {
+  const icon = String(connector.icon || '').trim()
+  if (icon) return icon.slice(0, 2)
+  return String(connector.name || '?').slice(0, 1).toUpperCase()
 }
 
 function statusClass(status) {
-  if (status === 'connected' || status === 'approved') return 'ok'
-  if (status === 'expired' || status === 'rejected') return 'warn'
+  if (status === 'connected' || status === 'approved' || status === 'success') return 'ok'
+  if (status === 'expired' || status === 'rejected' || status === 'failed') return 'warn'
   if (status === 'pending_approval') return 'info'
   return 'muted'
 }
@@ -366,73 +339,83 @@ function typeText(type) {
     checkin: 'workbench.typeCheckin',
     report: 'workbench.typeReport',
     claim: 'workbench.typeClaim',
-    develop: 'workbench.typeDevelop'
+    develop: 'workbench.typeDevelop',
+    inspect: 'workbench.typeInspect'
   }
   return map[type] ? t(map[type]) : type
 }
 
 onMounted(loadAll)
-onBeforeUnmount(() => {
-  if (webviewEl) webviewEl.remove()
-})
 </script>
 
 <style scoped>
-.workbench-page {
-  padding: 32px 36px 48px;
-  height: 100%;
-  overflow-y: auto;
-  box-sizing: border-box;
-}
+.workbench-page { padding: 28px 32px 48px; height: 100%; overflow-y: auto; box-sizing: border-box; }
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
 .page-title { font-size: 22px; font-weight: 500; color: var(--text-primary); margin: 0 0 8px; }
-.page-desc { font-size: 14px; color: var(--text-secondary); margin: 0 0 28px; line-height: 1.6; }
-.workbench-content { display: flex; flex-direction: column; gap: 20px; }
-.panel { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; }
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.panel-title { font-size: 15px; font-weight: 500; color: var(--text-primary); margin: 0; }
-.sub-title { font-size: 13px; font-weight: 500; color: var(--text-primary); margin: 20px 0 10px; }
-.panel-hint { font-size: 13px; color: var(--text-tertiary); margin: 8px 0 14px; }
-.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
-.stat-card { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; }
+.page-desc { font-size: 13px; color: var(--text-secondary); margin: 0; line-height: 1.6; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+.stat-card { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; }
 .stat-value { font-size: 22px; color: var(--text-primary); }
 .stat-label { font-size: 12px; color: var(--text-tertiary); margin-top: 4px; }
-.primary-btn, .secondary-btn { border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; border: 1px solid var(--border-color); }
-.primary-btn { background: var(--accent-color, #2563eb); color: #fff; border-color: transparent; }
-.secondary-btn { background: var(--bg-hover); color: var(--text-primary); }
-.secondary-btn.danger { color: #dc2626; }
-.primary-btn.small, .secondary-btn.small { padding: 4px 10px; font-size: 12px; }
-.connector-form { display: flex; flex-direction: column; gap: 10px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px; margin-bottom: 14px; }
-.form-row { display: flex; flex-direction: column; gap: 6px; }
-.form-row.inline { flex-direction: row; align-items: center; gap: 12px; }
-.field-label { font-size: 13px; color: var(--text-secondary); }
-.text-input { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 7px 10px; font-size: 13px; outline: none; }
-.text-input:focus { border-color: var(--accent-color, #2563eb); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18); }
-.checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
-.form-actions { display: flex; gap: 8px; margin-top: 4px; }
-.connector-list { display: flex; flex-direction: column; gap: 8px; }
-.connector-item { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; text-align: left; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; cursor: pointer; color: var(--text-primary); }
-.connector-item.selected { border-color: var(--accent-color, #2563eb); }
-.connector-name { font-size: 14px; }
-.connector-url { grid-column: 1 / -1; font-size: 12px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.connector-status, .action-status { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--bg-hover); }
+.section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.panel-title { font-size: 15px; font-weight: 500; color: var(--text-primary); margin: 0; }
+.count-badge { font-size: 12px; color: var(--text-tertiary); background: var(--bg-hover); border-radius: 10px; padding: 2px 8px; }
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.agent-card { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; cursor: pointer; display: flex; flex-direction: column; gap: 12px; transition: border-color .15s, transform .15s; }
+.agent-card:hover { border-color: var(--accent-color, #2563eb); transform: translateY(-1px); }
+.card-top { display: flex; align-items: flex-start; gap: 12px; }
+.agent-icon { width: 40px; height: 40px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #fff; background: linear-gradient(135deg, #2563eb, #7c3aed); }
+.agent-title { flex: 1; min-width: 0; }
+.agent-title h3 { font-size: 15px; font-weight: 500; color: var(--text-primary); margin: 0 0 4px; }
+.agent-title p { font-size: 12px; color: var(--text-tertiary); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-badge, .action-status { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--bg-hover); white-space: nowrap; }
 .ok { color: #16a34a; }
 .warn { color: #d97706; }
 .info { color: #2563eb; }
 .muted { color: var(--text-tertiary); }
-.webview-host { width: 100%; height: 420px; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-primary); }
-.table-wrap { overflow-x: auto; }
-.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.data-table th, .data-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-color); color: var(--text-primary); }
-.data-table th { color: var(--text-tertiary); font-weight: 500; }
-.action-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.action-list { display: flex; flex-direction: column; gap: 8px; }
-.action-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; }
-.action-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--text-primary); }
-.action-type { color: var(--text-secondary); }
-.action-time { color: var(--text-tertiary); font-size: 12px; }
-.action-buttons { display: flex; gap: 6px; }
-.empty-hint { font-size: 13px; color: var(--text-tertiary); margin: 8px 0 0; }
-.error-text { font-size: 13px; color: #dc2626; margin: 8px 0 0; }
-.sync-note { font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }
+.prompt-box { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; }
+.prompt-label { font-size: 11px; color: var(--text-tertiary); }
+.prompt-box p { font-size: 12px; color: var(--text-secondary); margin: 4px 0 0; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.prompt-box p.empty { color: var(--text-tertiary); font-style: italic; }
+.card-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--text-tertiary); }
+.meta-url { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-lock { color: #16a34a; }
+.card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.card-log { border-top: 1px solid var(--border-color); padding-top: 10px; }
+.log-head { font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
+.log-list { display: flex; flex-direction: column; gap: 6px; }
+.log-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-primary); }
+.log-type { color: var(--text-secondary); }
+.log-title { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-time { color: var(--text-tertiary); font-size: 11px; }
+.log-buttons { display: flex; gap: 4px; }
+.empty-card { border: 1px dashed var(--border-color); border-radius: 12px; padding: 40px; text-align: center; color: var(--text-tertiary); }
+.empty-card p { margin: 0 0 16px; font-size: 13px; }
+.primary-btn, .secondary-btn { border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; border: 1px solid var(--border-color); }
+.primary-btn { background: var(--accent-color, #2563eb); color: #fff; border-color: transparent; }
+.primary-btn:disabled { opacity: .6; cursor: default; }
+.secondary-btn { background: var(--bg-hover); color: var(--text-primary); }
+.secondary-btn.danger { color: #dc2626; }
+.small { padding: 5px 10px; font-size: 12px; }
+.tiny { padding: 2px 7px; font-size: 11px; }
+.icon-btn { border: 0; background: transparent; color: var(--text-tertiary); font-size: 20px; cursor: pointer; line-height: 1; }
+.modal-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 20px; }
+.modal { width: min(680px, 100%); max-height: 90vh; display: flex; flex-direction: column; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 14px; overflow: hidden; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border-color); }
+.modal-body { padding: 18px 20px; overflow-y: auto; }
+.modal-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--border-color); }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-row { display: flex; flex-direction: column; gap: 6px; }
+.span-2 { grid-column: 1 / -1; }
+.field-label { font-size: 12px; color: var(--text-secondary); }
+.field-hint { font-size: 11px; color: var(--text-tertiary); }
+.text-input { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 8px 10px; font-size: 13px; outline: none; font-family: inherit; }
+.text-input:focus { border-color: var(--accent-color, #2563eb); box-shadow: 0 0 0 2px rgba(37, 99, 235, .18); }
+.text-input.compact { padding: 3px 8px; }
+.textarea { resize: vertical; line-height: 1.5; }
+.option-row { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 16px; }
+.checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.error-text { font-size: 12px; color: #dc2626; margin: 12px 0 0; }
+.sync-note { font-size: 12px; color: var(--text-secondary); margin: 16px 0 0; }
+.empty-hint { font-size: 12px; color: var(--text-tertiary); margin: 0; }
 </style>

@@ -78,6 +78,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'workbench_approve_action',
       'workbench_reject_action',
       'workbench_delete_action',
+      'workbench_run_agent',
       'note_ai_action',
       'stop_note_ai',
       'note_fim_completion',

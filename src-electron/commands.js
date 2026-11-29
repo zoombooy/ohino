@@ -31,6 +31,7 @@ import { registerAgentCommands } from './agent/ipc.js'
 import { listToolLogs, getToolHealth } from './agent/memory.js'
 import { diagnose as flywheelDiagnose, runOptimization, promoteRun, rollbackRun } from './flywheel.js'
 import * as workbench from './workbench.js'
+import * as workbenchAutopilot from './workbench-autopilot.js'
 import {
   registerHarnessCommands,
   syncHarnessConfigurationIfRunning
@@ -752,6 +753,16 @@ export function registerCommands(mainWindow) {
   ipcMain.handle('workbench_delete_action', (_event, args) => {
     try { return { success: true, result: workbench.deleteAction(args?.id) } }
     catch (e) { return { success: false, error: e.message } }
+  })
+
+  // 自动化：按连接器保存的账号密码与提示词登录并执行
+  ipcMain.handle('workbench_run_agent', async (_event, args) => {
+    try {
+      const result = await workbenchAutopilot.run(args?.connectorId)
+      return { success: true, result }
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
   })
 
   ipcMain.handle('get_notes', (_event, args) => {

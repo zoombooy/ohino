@@ -2,12 +2,14 @@ import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
 import initSqlJs from 'sql.js'
+import { setCredentialKeyDir } from './workbench-crypto.js'
 
 let dataDir = null
 let db = null
 
 export function setDataDir(dir) {
   dataDir = dir
+  setCredentialKeyDir(dir)
 }
 
 function generateId() {
@@ -403,6 +405,11 @@ async function initDatabase() {
       kind TEXT NOT NULL DEFAULT 'internal',
       status TEXT NOT NULL DEFAULT 'disconnected',
       approvalMode TEXT NOT NULL DEFAULT 'read_auto_write_approve',
+      username TEXT,
+      passwordEnc TEXT,
+      prompt TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      icon TEXT NOT NULL DEFAULT 'link',
       autoCheckin INTEGER NOT NULL DEFAULT 0,
       checkinTime TEXT NOT NULL DEFAULT '09:00',
       autoReport INTEGER NOT NULL DEFAULT 0,
@@ -411,6 +418,21 @@ async function initDatabase() {
       updatedAt TEXT NOT NULL
     );
   `)
+
+  // 迁移：为旧版 workbench_connectors 补充凭据 / 提示词 / 展示字段
+  for (const [column, definition] of [
+    ['username', "TEXT"],
+    ['passwordEnc', "TEXT"],
+    ['prompt', "TEXT NOT NULL DEFAULT ''"],
+    ['description', "TEXT NOT NULL DEFAULT ''"],
+    ['icon', "TEXT NOT NULL DEFAULT 'link'"]
+  ]) {
+    try {
+      db.run(`ALTER TABLE workbench_connectors ADD COLUMN ${column} ${definition}`)
+    } catch (_e) {
+      // 列已存在，忽略
+    }
+  }
 
   // workbench_tasks: 第三方研发平台任务缓存（只读自动同步）
   db.run(`
@@ -848,7 +870,13 @@ export function listFlywheelRuns({ limit = 50 } = {}) {
 
 function mapWorkbenchConnector(row) {
   if (!row) return row
-  return { ...row, autoCheckin: !!row.autoCheckin, autoReport: !!row.autoReport }
+  const { passwordEnc, ...rest } = row
+  return {
+    ...rest,
+    autoCheckin: !!row.autoCheckin,
+    autoReport: !!row.autoReport,
+    hasPassword: !!passwordEnc
+  }
 }
 
 function mapWorkbenchTask(row) {
@@ -873,21 +901,26 @@ export function getWorkbenchConnector(id) {
   return mapWorkbenchConnector(queryOne('SELECT * FROM workbench_connectors WHERE id = ?', [id]))
 }
 
-export function createWorkbenchConnector({ id, name, loginUrl, kind = 'internal', autoCheckin = false, checkinTime = '09:00', autoReport = false }) {
+// 仅主进程内部使用：返回加密后的凭据字段，不经过 mapWorkbenchConnector 脱敏
+export function getWorkbenchConnectorCredential(id) {
+  return queryOne('SELECT passwordEnc FROM workbench_connectors WHERE id = ?', [id])
+}
+
+export function createWorkbenchConnector({ id, name, loginUrl, kind = 'internal', username = '', passwordEnc = '', prompt = '', description = '', icon = 'link', autoCheckin = false, checkinTime = '09:00', autoReport = false }) {
   const connectorId = id || generateId()
   const now = nowISO()
   db.run(
     `INSERT INTO workbench_connectors
-      (id, name, loginUrl, kind, status, approvalMode, autoCheckin, checkinTime, autoReport, createdAt, updatedAt)
-     VALUES (?, ?, ?, ?, 'disconnected', 'read_auto_write_approve', ?, ?, ?, ?, ?)`,
-    [connectorId, name, loginUrl, kind, autoCheckin ? 1 : 0, checkinTime, autoReport ? 1 : 0, now, now]
+      (id, name, loginUrl, kind, status, approvalMode, username, passwordEnc, prompt, description, icon, autoCheckin, checkinTime, autoReport, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, 'disconnected', 'read_auto_write_approve', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [connectorId, name, loginUrl, kind, username, passwordEnc, prompt, description, icon, autoCheckin ? 1 : 0, checkinTime, autoReport ? 1 : 0, now, now]
   )
   saveDb()
   return getWorkbenchConnector(connectorId)
 }
 
 export function updateWorkbenchConnector(id, patch = {}) {
-  const fields = ['name', 'loginUrl', 'kind', 'status', 'approvalMode', 'autoCheckin', 'checkinTime', 'autoReport', 'lastLoginAt']
+  const fields = ['name', 'loginUrl', 'kind', 'status', 'approvalMode', 'username', 'passwordEnc', 'prompt', 'description', 'icon', 'autoCheckin', 'checkinTime', 'autoReport', 'lastLoginAt']
   const sets = []
   const params = []
   for (const field of fields) {
@@ -909,6 +942,7 @@ export function updateWorkbenchConnector(id, patch = {}) {
 export function deleteWorkbenchConnector(id) {
   db.run('DELETE FROM workbench_connectors WHERE id = ?', [id])
   db.run('DELETE FROM workbench_tasks WHERE connectorId = ?', [id])
+  db.run('DELETE FROM workbench_actions WHERE connectorId = ?', [id])
   saveDb()
   return { success: true, id }
 }

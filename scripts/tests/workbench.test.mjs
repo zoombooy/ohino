@@ -54,6 +54,30 @@ test('工作台骨架：连接器保存、登录状态与写操作审批状态�
   assert.equal(overview.loggedIn, 1)
   assert.equal(overview.pendingApprovals, 0)
 
+  // 凭据与提示词：密码不明文入库、不回传前端，编辑留空保留原密码
+  const secured = workbench.saveConnector({
+    name: '泛微OA',
+    loginUrl: 'http://oa.example.com/wui/index.html',
+    username: 'zhangsan',
+    password: 's3cr3t',
+    prompt: '查看待办任务并签到，完成后报工',
+    description: '研发报工平台',
+    icon: 'OA'
+  })
+  assert.equal(secured.username, 'zhangsan')
+  assert.equal(secured.prompt, '查看待办任务并签到，完成后报工')
+  assert.equal(secured.description, '研发报工平台')
+  assert.equal(secured.icon, 'OA')
+  assert.equal(secured.hasPassword, true)
+  assert.equal(secured.passwordEnc, undefined)
+  assert.equal(workbench.getCredentials(secured.id).password, 's3cr3t')
+
+  const kept = workbench.saveConnector({ id: secured.id, name: '泛微OA', loginUrl: 'http://oa.example.com/wui/index.html', password: '' })
+  assert.equal(kept.hasPassword, true)
+  assert.equal(workbench.getCredentials(kept.id).password, 's3cr3t')
+  const changed = workbench.saveConnector({ id: secured.id, name: '泛微OA', loginUrl: 'http://oa.example.com/wui/index.html', password: 'newpass' })
+  assert.equal(workbench.getCredentials(changed.id).password, 'newpass')
+
   closeDb()
   fs.rmSync(dir, { recursive: true, force: true })
 })

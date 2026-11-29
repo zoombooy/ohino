@@ -6,6 +6,7 @@
  */
 
 import * as db from './db.js'
+import { encryptSecret, decryptSecret } from './workbench-crypto.js'
 
 const ACTION_TYPES = ['checkin', 'report', 'claim', 'develop']
 const LOGIN_STATUSES = ['disconnected', 'connected', 'expired']
@@ -34,16 +35,44 @@ export function saveConnector(input = {}) {
   const loginUrl = String(input.loginUrl || '').trim()
   if (!name) throw new Error('连接器名称不能为空')
   if (!/^https?:\/\//i.test(loginUrl)) throw new Error('登录地址必须以 http:// 或 https:// 开头')
+
   const patch = {
     name,
     loginUrl,
     kind: input.kind === 'external' ? 'external' : 'internal',
+    username: String(input.username || '').trim(),
+    prompt: String(input.prompt || '').trim(),
+    description: String(input.description || '').trim(),
+    icon: String(input.icon || 'link').trim() || 'link',
     autoCheckin: !!input.autoCheckin,
     checkinTime: /^\d{2}:\d{2}$/.test(input.checkinTime) ? input.checkinTime : '09:00',
     autoReport: !!input.autoReport
   }
+
+  // 密码留空表示「不修改」已有凭据；新密码才加密覆盖
+  const password = String(input.password || '')
+  if (password) {
+    patch.passwordEnc = encryptSecret(password)
+  } else if (input.id) {
+    const current = db.getWorkbenchConnector(input.id)
+    if (current?.passwordEnc) patch.passwordEnc = current.passwordEnc
+  }
+
   if (input.id) return db.updateWorkbenchConnector(input.id, patch)
   return db.createWorkbenchConnector(patch)
+}
+
+/**
+ * 仅供主进程自动化引擎内部使用：解密出账号密码，绝不通过 IPC 暴露给渲染进程。
+ */
+export function getCredentials(id) {
+  const connector = db.getWorkbenchConnector(id)
+  if (!connector) throw new Error('连接器不存在')
+  const raw = db.getWorkbenchConnectorCredential(id)
+  return {
+    username: connector.username || '',
+    password: decryptSecret(raw?.passwordEnc || '')
+  }
 }
 
 export function deleteConnector(id) {
