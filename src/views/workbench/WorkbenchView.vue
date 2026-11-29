@@ -270,9 +270,22 @@ function mountWebview() {
   wv.setAttribute('src', activeConnector.value.loginUrl)
   wv.setAttribute('partition', `persist:workbench-${activeConnector.value.id}`)
   wv.setAttribute('allowpopups', '')
+  // 企业 OA（如泛微 e-cology）会对 UserAgent 做分支判断，Electron 默认 UA 会被判为低版本浏览器
+  // 伪装成常规 Chrome，避免页面走 sysRemind 拦截分支或加载失败。
+  wv.setAttribute(
+    'useragent',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  )
+  wv.addEventListener('did-fail-load', (event) => {
+    if (event.errorCode !== -3) {
+      error.value = `页面加载失败：${event.errorDescription || event.errorCode}`
+    }
+  })
+  wv.addEventListener('dom-ready', () => { error.value = '' })
   wv.style.width = '100%'
   wv.style.height = '100%'
   wv.style.border = '0'
+  wv.style.background = 'var(--bg-primary)'
   host.appendChild(wv)
   webviewEl = wv
 }
