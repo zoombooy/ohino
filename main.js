@@ -171,6 +171,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: false,
+      webviewTag: true,
       backgroundThrottling: false,
       preload: path.join(__dirname, 'preload.cjs')
     },

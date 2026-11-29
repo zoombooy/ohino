@@ -394,6 +394,60 @@ async function initDatabase() {
     );
   `)
 
+  // workbench_connectors: 工作台第三方系统连接器（内嵌浏览器登录 + 会话保持）
+  db.run(`
+    CREATE TABLE IF NOT EXISTS workbench_connectors (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      loginUrl TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'internal',
+      status TEXT NOT NULL DEFAULT 'disconnected',
+      approvalMode TEXT NOT NULL DEFAULT 'read_auto_write_approve',
+      autoCheckin INTEGER NOT NULL DEFAULT 0,
+      checkinTime TEXT NOT NULL DEFAULT '09:00',
+      autoReport INTEGER NOT NULL DEFAULT 0,
+      lastLoginAt TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `)
+
+  // workbench_tasks: 第三方研发平台任务缓存（只读自动同步）
+  db.run(`
+    CREATE TABLE IF NOT EXISTS workbench_tasks (
+      id TEXT PRIMARY KEY,
+      connectorId TEXT NOT NULL,
+      externalId TEXT NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT '',
+      assignee TEXT NOT NULL DEFAULT '',
+      priority TEXT NOT NULL DEFAULT '',
+      dueAt TEXT,
+      url TEXT,
+      raw TEXT,
+      syncedAt TEXT NOT NULL
+    );
+  `)
+
+  // workbench_actions: 签到/报工/签收/开发动作与审批审计
+  db.run(`
+    CREATE TABLE IF NOT EXISTS workbench_actions (
+      id TEXT PRIMARY KEY,
+      connectorId TEXT NOT NULL,
+      type TEXT NOT NULL,
+      targetId TEXT,
+      title TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending_approval',
+      payload TEXT,
+      result TEXT,
+      error TEXT,
+      createdAt TEXT NOT NULL,
+      completedAt TEXT
+    );
+  `)
+
+  db.run('CREATE INDEX IF NOT EXISTS idx_workbench_tasks_connector ON workbench_tasks(connectorId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_workbench_actions_connector ON workbench_actions(connectorId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_messages_sessionId ON messages(sessionId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_notes_knowledgeBaseId ON notes(knowledgeBaseId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_notes_notebookId ON notes(notebookId)')
@@ -788,6 +842,153 @@ export function getFlywheelRun(id) {
 
 export function listFlywheelRuns({ limit = 50 } = {}) {
   return queryAll('SELECT * FROM flywheel_runs ORDER BY createdAt DESC LIMIT ?', [limit]).map(mapFlywheelRun)
+}
+
+// ========== 工作台连接器 / 任务 / 动作 CRUD ==========
+
+function mapWorkbenchConnector(row) {
+  if (!row) return row
+  return { ...row, autoCheckin: !!row.autoCheckin, autoReport: !!row.autoReport }
+}
+
+function mapWorkbenchTask(row) {
+  if (!row) return row
+  return { ...row, raw: parseJsonField(row.raw) }
+}
+
+function mapWorkbenchAction(row) {
+  if (!row) return row
+  return {
+    ...row,
+    payload: parseJsonField(row.payload),
+    result: parseJsonField(row.result)
+  }
+}
+
+export function listWorkbenchConnectors() {
+  return queryAll('SELECT * FROM workbench_connectors ORDER BY createdAt ASC').map(mapWorkbenchConnector)
+}
+
+export function getWorkbenchConnector(id) {
+  return mapWorkbenchConnector(queryOne('SELECT * FROM workbench_connectors WHERE id = ?', [id]))
+}
+
+export function createWorkbenchConnector({ id, name, loginUrl, kind = 'internal', autoCheckin = false, checkinTime = '09:00', autoReport = false }) {
+  const connectorId = id || generateId()
+  const now = nowISO()
+  db.run(
+    `INSERT INTO workbench_connectors
+      (id, name, loginUrl, kind, status, approvalMode, autoCheckin, checkinTime, autoReport, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, 'disconnected', 'read_auto_write_approve', ?, ?, ?, ?, ?)`,
+    [connectorId, name, loginUrl, kind, autoCheckin ? 1 : 0, checkinTime, autoReport ? 1 : 0, now, now]
+  )
+  saveDb()
+  return getWorkbenchConnector(connectorId)
+}
+
+export function updateWorkbenchConnector(id, patch = {}) {
+  const fields = ['name', 'loginUrl', 'kind', 'status', 'approvalMode', 'autoCheckin', 'checkinTime', 'autoReport', 'lastLoginAt']
+  const sets = []
+  const params = []
+  for (const field of fields) {
+    if (!(field in patch)) continue
+    let value = patch[field]
+    if (['autoCheckin', 'autoReport'].includes(field)) value = value ? 1 : 0
+    sets.push(`${field} = ?`)
+    params.push(value)
+  }
+  if (!sets.length) return getWorkbenchConnector(id)
+  sets.push('updatedAt = ?')
+  params.push(nowISO())
+  params.push(id)
+  db.run(`UPDATE workbench_connectors SET ${sets.join(', ')} WHERE id = ?`, params)
+  saveDb()
+  return getWorkbenchConnector(id)
+}
+
+export function deleteWorkbenchConnector(id) {
+  db.run('DELETE FROM workbench_connectors WHERE id = ?', [id])
+  db.run('DELETE FROM workbench_tasks WHERE connectorId = ?', [id])
+  saveDb()
+  return { success: true, id }
+}
+
+export function listWorkbenchTasks({ connectorId, limit = 100 } = {}) {
+  if (connectorId) {
+    return queryAll('SELECT * FROM workbench_tasks WHERE connectorId = ? ORDER BY syncedAt DESC LIMIT ?', [connectorId, limit]).map(mapWorkbenchTask)
+  }
+  return queryAll('SELECT * FROM workbench_tasks ORDER BY syncedAt DESC LIMIT ?', [limit]).map(mapWorkbenchTask)
+}
+
+export function replaceWorkbenchTasks(connectorId, tasks = []) {
+  db.run('DELETE FROM workbench_tasks WHERE connectorId = ?', [connectorId])
+  const now = nowISO()
+  for (const task of tasks) {
+    db.run(
+      `INSERT INTO workbench_tasks
+        (id, connectorId, externalId, title, status, assignee, priority, dueAt, url, raw, syncedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        task.id || generateId(),
+        connectorId,
+        task.externalId || '',
+        task.title || '',
+        task.status || '',
+        task.assignee || '',
+        task.priority || '',
+        task.dueAt || null,
+        task.url || null,
+        task.raw ? JSON.stringify(task.raw) : null,
+        now
+      ]
+    )
+  }
+  saveDb()
+  return listWorkbenchTasks({ connectorId })
+}
+
+export function listWorkbenchActions({ connectorId, limit = 100 } = {}) {
+  if (connectorId) {
+    return queryAll('SELECT * FROM workbench_actions WHERE connectorId = ? ORDER BY createdAt DESC LIMIT ?', [connectorId, limit]).map(mapWorkbenchAction)
+  }
+  return queryAll('SELECT * FROM workbench_actions ORDER BY createdAt DESC LIMIT ?', [limit]).map(mapWorkbenchAction)
+}
+
+export function createWorkbenchAction({ id, connectorId, type, targetId, title, payload }) {
+  const actionId = id || generateId()
+  const now = nowISO()
+  db.run(
+    `INSERT INTO workbench_actions
+      (id, connectorId, type, targetId, title, status, payload, createdAt)
+     VALUES (?, ?, ?, ?, ?, 'pending_approval', ?, ?)`,
+    [actionId, connectorId, type, targetId || null, title || '', payload ? JSON.stringify(payload) : null, now]
+  )
+  saveDb()
+  return mapWorkbenchAction(queryOne('SELECT * FROM workbench_actions WHERE id = ?', [actionId]))
+}
+
+export function updateWorkbenchAction(id, patch = {}) {
+  const fields = ['status', 'result', 'error', 'completedAt']
+  const sets = []
+  const params = []
+  for (const field of fields) {
+    if (!(field in patch)) continue
+    let value = patch[field]
+    if (field === 'result' && value != null && typeof value !== 'string') value = JSON.stringify(value)
+    sets.push(`${field} = ?`)
+    params.push(value)
+  }
+  if (!sets.length) return mapWorkbenchAction(queryOne('SELECT * FROM workbench_actions WHERE id = ?', [id]))
+  params.push(id)
+  db.run(`UPDATE workbench_actions SET ${sets.join(', ')} WHERE id = ?`, params)
+  saveDb()
+  return mapWorkbenchAction(queryOne('SELECT * FROM workbench_actions WHERE id = ?', [id]))
+}
+
+export function deleteWorkbenchAction(id) {
+  db.run('DELETE FROM workbench_actions WHERE id = ?', [id])
+  saveDb()
+  return { success: true, id }
 }
 
 export function rollbackSession(sessionId, messageId) {

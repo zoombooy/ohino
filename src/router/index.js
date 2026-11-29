@@ -55,6 +55,11 @@ export const routes = [
     component: () => import('@/views/automation/AutomationView.vue')
   },
   {
+    path: '/workbench',
+    name: 'workbench',
+    component: () => import('@/views/workbench/WorkbenchView.vue')
+  },
+  {
     path: '/harness',
     name: 'harness',
     component: DeepSeekHarness

@@ -70,6 +70,8 @@
   "automationModuleDesc": "创建和管理自动化任务",
   "harnessModule": "DeepSeek Harness",
   "harnessModuleDesc": "使用 DeepSeek 编程助手",
+  "workbenchModule": "工作台",
+  "workbenchModuleDesc": "接入第三方研发系统",
   "historyModule": "历史记录",
   "historyModuleDesc": "查看历史对话记录",
   "scheduleModule": "日程",

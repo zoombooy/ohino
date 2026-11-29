@@ -30,6 +30,7 @@ import { testChatModel, testEmbeddingModel } from './modelTest.js'
 import { registerAgentCommands } from './agent/ipc.js'
 import { listToolLogs, getToolHealth } from './agent/memory.js'
 import { diagnose as flywheelDiagnose, runOptimization, promoteRun, rollbackRun } from './flywheel.js'
+import * as workbench from './workbench.js'
 import {
   registerHarnessCommands,
   syncHarnessConfigurationIfRunning
@@ -684,6 +685,72 @@ export function registerCommands(mainWindow) {
 
   ipcMain.handle('flywheel_rollback', (_event, args) => {
     try { return { success: true, rollback: rollbackRun(args?.runId) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  // ===== 工作台：第三方系统连接器骨架 =====
+  ipcMain.handle('workbench_overview', () => {
+    try { return { success: true, data: workbench.overview() } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_list_connectors', () => {
+    try { return { success: true, connectors: workbench.listConnectors() } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_get_connector', (_event, args) => {
+    try { return { success: true, connector: workbench.getConnector(args?.id) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_save_connector', (_event, args) => {
+    try { return { success: true, connector: workbench.saveConnector(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_delete_connector', (_event, args) => {
+    try { return { success: true, result: workbench.deleteConnector(args?.id) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_set_login_status', (_event, args) => {
+    try { return { success: true, connector: workbench.setLoginStatus(args?.id, args?.status) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_list_tasks', (_event, args) => {
+    try { return { success: true, tasks: workbench.listTasks(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_sync_tasks', (_event, args) => {
+    try { return { success: true, result: workbench.syncTasks(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_list_actions', (_event, args) => {
+    try { return { success: true, actions: workbench.listActions(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_request_action', (_event, args) => {
+    try { return { success: true, action: workbench.requestAction(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_approve_action', (_event, args) => {
+    try { return { success: true, action: workbench.approveAction(args?.id) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_reject_action', (_event, args) => {
+    try { return { success: true, action: workbench.rejectAction(args?.id) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_delete_action', (_event, args) => {
+    try { return { success: true, result: workbench.deleteAction(args?.id) } }
     catch (e) { return { success: false, error: e.message } }
   })
 
