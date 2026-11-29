@@ -36,7 +36,7 @@
         <div v-if="showForm" class="connector-form">
           <div class="form-row">
             <label class="field-label" for="wb-name">{{ t('workbench.connectorName') }}</label>
-            <input id="wb-name" v-model="form.name" class="text-input" :placeholder="t('workbench.connectorNamePlaceholder')" />
+            <input id="wb-name" ref="nameInput" v-model="form.name" class="text-input" :placeholder="t('workbench.connectorNamePlaceholder')" />
           </div>
           <div class="form-row">
             <label class="field-label" for="wb-url">{{ t('workbench.loginUrl') }}</label>
@@ -177,6 +177,7 @@ const showForm = ref(false)
 const syncMessage = ref('')
 const error = ref('')
 const webviewHost = ref(null)
+const nameInput = ref(null)
 let webviewEl = null
 
 const emptyForm = () => ({
@@ -208,7 +209,7 @@ async function loadAll() {
   mountWebview()
 }
 
-function openForm(connector) {
+async function openForm(connector) {
   error.value = ''
   const source = connector || emptyForm()
   Object.assign(form, {
@@ -221,6 +222,8 @@ function openForm(connector) {
     autoReport: !!source.autoReport
   })
   showForm.value = true
+  await nextTick()
+  nameInput.value?.focus()
 }
 
 function closeForm() {
@@ -390,7 +393,8 @@ onBeforeUnmount(() => {
 .form-row { display: flex; flex-direction: column; gap: 6px; }
 .form-row.inline { flex-direction: row; align-items: center; gap: 12px; }
 .field-label { font-size: 13px; color: var(--text-secondary); }
-.text-input { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 7px 10px; font-size: 13px; }
+.text-input { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 7px 10px; font-size: 13px; outline: none; }
+.text-input:focus { border-color: var(--accent-color, #2563eb); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18); }
 .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
 .form-actions { display: flex; gap: 8px; margin-top: 4px; }
 .connector-list { display: flex; flex-direction: column; gap: 8px; }
