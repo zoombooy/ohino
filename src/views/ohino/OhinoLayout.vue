@@ -1,5 +1,5 @@
 <template>
-  <div class="friday-layout" :class="{ 'is-immersive-home': immersiveChrome }">
+  <div class="ohino-layout" :class="{ 'is-immersive-home': immersiveChrome }">
     <ConversationHistorySidebar
       v-if="!historyCollapsed"
       :sessions="historySessions"
@@ -12,8 +12,8 @@
       @collapse="collapseHistory"
     />
 
-    <div class="friday-main">
-      <div class="friday-outlet">
+    <div class="ohino-main">
+      <div class="ohino-outlet">
         <keep-alive>
           <component :is="childComponent" :key="childViewKey" />
         </keep-alive>
@@ -23,7 +23,7 @@
         v-if="historyCollapsed"
         class="history-expand-btn"
         type="button"
-        :title="t('friday.historyExpand')"
+        :title="t('ohino.historyExpand')"
         @click="expandHistory"
       >
         <Clock :size="18" :stroke-width="2" />
@@ -38,11 +38,11 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Clock } from 'lucide-vue-next';
 import { useTabStore } from '@/store';
-import { fridayChatLocation, fridayHomeLocation, getFridayTabId, isNewSessionId } from '@/utils/fridayNavigation';
-import ConversationHistorySidebar from '@/views/friday/components/ConversationHistorySidebar.vue';
-import FridayHome from '@/views/friday/FridayHome.vue';
-import FridayConversation from '@/views/friday/FridayConversation.vue';
-import { useConversationHistory } from '@/views/friday/composables/useConversationHistory';
+import { ohinoChatLocation, ohinoHomeLocation, getOhinoTabId, isNewSessionId } from '@/utils/ohinoNavigation';
+import ConversationHistorySidebar from '@/views/ohino/components/ConversationHistorySidebar.vue';
+import OhinoHome from '@/views/ohino/OhinoHome.vue';
+import OhinoConversation from '@/views/ohino/OhinoConversation.vue';
+import { useConversationHistory } from '@/views/ohino/composables/useConversationHistory';
 
 const route = useRoute();
 const router = useRouter();
@@ -50,37 +50,37 @@ const { t } = useI18n();
 const tabStore = useTabStore();
 const { historySessions, historyLoading } = useConversationHistory();
 const historyCollapsed = ref(true);
-provide('fridayHistoryCollapsed', historyCollapsed);
+provide('ohinoHistoryCollapsed', historyCollapsed);
 
-// 外层 keep-alive 以 __tab 为 key，每个 Tab 对应一个 FridayLayout 实例。
+// 外层 keep-alive 以 __tab 为 key，每个 Tab 对应一个 OhinoLayout 实例。
 // 隐藏 Tab 必须使用自己的路由快照，若继续跟随全局路由会与激活 Tab 的视图互相串台。
-const ownTabId = getFridayTabId(route, tabStore) || '';
+const ownTabId = getOhinoTabId(route, tabStore) || '';
 const isShare = computed(() => route.meta?.share === true);
 const ownFullPath = ref(
   tabStore.openedTabs.find(tab => tab.id === ownTabId)?.fullPath || route.fullPath
 );
 
 // 本 Tab 自己的路由对象，供子视图（Home / Conversation）读取，避免读到其它 Tab 的路由
-const fridayRoute = reactive({
-  name: 'friday',
-  path: '/friday',
+const ohinoRoute = reactive({
+  name: 'ohino',
+  path: '/ohino',
   fullPath: ownFullPath.value,
   params: {},
   query: {},
   meta: {}
 });
 
-function applyFridayRoute(fullPath) {
+function applyOhinoRoute(fullPath) {
   const resolved = router.resolve(fullPath);
-  fridayRoute.name = resolved.name || 'friday';
-  fridayRoute.path = resolved.path;
-  fridayRoute.fullPath = resolved.fullPath;
-  fridayRoute.params = { ...resolved.params };
-  fridayRoute.query = { ...resolved.query };
-  fridayRoute.meta = resolved.meta || {};
+  ohinoRoute.name = resolved.name || 'ohino';
+  ohinoRoute.path = resolved.path;
+  ohinoRoute.fullPath = resolved.fullPath;
+  ohinoRoute.params = { ...resolved.params };
+  ohinoRoute.query = { ...resolved.query };
+  ohinoRoute.meta = resolved.meta || {};
 }
 
-watch(ownFullPath, applyFridayRoute, { immediate: true });
+watch(ownFullPath, applyOhinoRoute, { immediate: true });
 
 // 只有激活 Tab 跟随全局路由；隐藏 Tab 保留自己最后的路径
 watch(
@@ -103,26 +103,26 @@ function navigate(location, { replace = false } = {}) {
   return Promise.resolve();
 }
 
-provide('fridayRoute', fridayRoute);
-provide('fridayNavigate', navigate);
+provide('ohinoRoute', ohinoRoute);
+provide('ohinoNavigate', navigate);
 
-const isChatView = computed(() => fridayRoute.name === 'friday-chat');
-const childComponent = computed(() => (isChatView.value ? FridayConversation : FridayHome));
-// 同一 Tab 内切换首页/对话时复用组件实例，会话切换由 FridayConversation 自行处理
-const childViewKey = computed(() => (isChatView.value ? 'friday-chat' : 'friday'));
+const isChatView = computed(() => ohinoRoute.name === 'ohino-chat');
+const childComponent = computed(() => (isChatView.value ? OhinoConversation : OhinoHome));
+// 同一 Tab 内切换首页/对话时复用组件实例，会话切换由 OhinoConversation 自行处理
+const childViewKey = computed(() => (isChatView.value ? 'ohino-chat' : 'ohino'));
 
-const isFridayHome = computed(() => fridayRoute.name === 'friday');
-const immersiveChrome = computed(() => isFridayHome.value && historyCollapsed.value);
+const isOhinoHome = computed(() => ohinoRoute.name === 'ohino');
+const immersiveChrome = computed(() => isOhinoHome.value && historyCollapsed.value);
 
 const currentSessionId = computed(() => {
-  const sessionId = fridayRoute.params.sessionId;
+  const sessionId = ohinoRoute.params.sessionId;
   return isNewSessionId(sessionId) ? '' : sessionId;
 });
 
 function openSession(session) {
   if (!session?.id) return;
-  if (session.id === currentSessionId.value && fridayRoute.name === 'friday-chat') return;
-  navigate(fridayChatLocation(fridayRoute, {
+  if (session.id === currentSessionId.value && ohinoRoute.name === 'ohino-chat') return;
+  navigate(ohinoChatLocation(ohinoRoute, {
     sessionId: session.id,
     query: {
       mode: session.mode || 'chat',
@@ -145,11 +145,11 @@ function expandHistory() {
 
 function goHome() {
   // Navigation must not change the history panel state selected by the user.
-  const location = fridayHomeLocation(fridayRoute, tabStore);
+  const location = ohinoHomeLocation(ohinoRoute, tabStore);
 
   // Persist the target before navigation so a tab switch cannot restore its old chat URL.
   if (ownTabId) tabStore.updateTabFullPath(ownTabId, router.resolve(location).fullPath);
-  if (fridayRoute.name !== 'friday') navigate(location);
+  if (ohinoRoute.name !== 'ohino') navigate(location);
 }
 
 function onSessionDeleted(sessionId) {
@@ -160,10 +160,10 @@ function onSessionDeleted(sessionId) {
 
 function onSessionRenamed({ sessionId, title }) {
   if (sessionId === currentSessionId.value && title) {
-    navigate(fridayChatLocation(fridayRoute, {
+    navigate(ohinoChatLocation(ohinoRoute, {
       sessionId,
       query: {
-        ...fridayRoute.query,
+        ...ohinoRoute.query,
         title
       }
     }, tabStore), { replace: true });
@@ -172,7 +172,7 @@ function onSessionRenamed({ sessionId, title }) {
 </script>
 
 <style scoped>
-.friday-layout {
+.ohino-layout {
   display: flex;
   width: 100%;
   height: 100%;
@@ -182,15 +182,15 @@ function onSessionRenamed({ sessionId, title }) {
   overflow: hidden;
 }
 
-.friday-layout.is-immersive-home {
+.ohino-layout.is-immersive-home {
   background: var(--bg-secondary);
 }
 
-.friday-layout.is-immersive-home :deep(.friday-home) {
+.ohino-layout.is-immersive-home :deep(.ohino-home) {
   background-color: transparent;
 }
 
-.friday-main {
+.ohino-main {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -201,7 +201,7 @@ function onSessionRenamed({ sessionId, title }) {
   overflow: hidden;
 }
 
-.friday-outlet {
+.ohino-outlet {
   position: relative;
   z-index: 0;
   flex: 1;
@@ -212,8 +212,8 @@ function onSessionRenamed({ sessionId, title }) {
   overflow: hidden;
 }
 
-.friday-outlet :deep(.friday-home),
-.friday-outlet :deep(.conversation-page) {
+.ohino-outlet :deep(.ohino-home),
+.ohino-outlet :deep(.conversation-page) {
   flex: 1;
   min-width: 0;
   min-height: 0;

@@ -170,7 +170,7 @@ function registerEditorIpc() {
   try { docs.registerDocsIpc() } catch (e) { console.warn('[Office] registerDocsIpc:', e.message) }
   try { sheets.registerSheetsIpc() } catch (e) { console.warn('[Office] registerSheetsIpc:', e.message) }
   try { slides.registerSlidesIpc() } catch (e) { console.warn('[Office] registerSlidesIpc:', e.message) }
-  // Friday 接管编辑器 ai:* 通道（须在编辑器注册之后，后注册者覆盖）
+  // o-hino 接管编辑器 ai:* 通道（须在编辑器注册之后，后注册者覆盖）
   registerOfficeAiBridge()
 }
 

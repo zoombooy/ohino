@@ -1,11 +1,12 @@
 import { useTabStore, useKnowledgeStore } from '@/store';
 import { electronService } from '@/services/electron';
+import { normalizeLegacyTab, readLegacyTabCounter } from '@/utils/legacyNames';
 
 // 标签页会话持久化：退出时保存、启动时恢复
 // 存储于主进程 session.json，通过 session-get / session-save IPC 读写
 
 const OFFICE_TAB_RE = /^office-(docs|sheets|slides|pdf)-(\d+)$/;
-const FRIDAY_TAB_RE = /^friday-(\d+)$/;
+const OHINO_TAB_RE = /^ohino-(\d+)$/;
 const NOTE_PATH_RE = /^\/note\/(.+)$/;
 
 /** 采集当前会话状态（纯 JSON 结构，可直接过 IPC） */
@@ -22,7 +23,7 @@ export function captureSessionState() {
       return out;
     }),
     activeTabId: tabStore.activeTabId,
-    fridayCounter: tabStore.fridayCounter,
+    ohinoCounter: tabStore.ohinoCounter,
     knowledge: knowledgeStore.sessionState ? { ...knowledgeStore.sessionState } : null
   };
 }
@@ -100,10 +101,11 @@ export async function restoreSession(router) {
 
   for (const saved of session.tabs) {
     if (!saved || typeof saved.id !== 'string') continue;
-    const tab = { ...saved };
+    // 兼容旧命名（friday-N / /friday）的会话记录，统一规整为 ohino
+    const tab = normalizeLegacyTab({ ...saved });
 
-    // Friday 对话标签：直接恢复
-    if (FRIDAY_TAB_RE.test(tab.id)) {
+    // ohino 对话标签：直接恢复
+    if (OHINO_TAB_RE.test(tab.id)) {
       restored.push(tab);
     }
     // 文件查看器标签：校验文件仍存在
@@ -167,15 +169,15 @@ export async function restoreSession(router) {
     return false;
   }
 
-  // Friday 标签计数器对齐，避免新开 Friday 标签 id 冲突
-  let fridayCounter = 0;
+  // o-hino 标签计数器对齐，避免新开 o-hino 标签 id 冲突（含旧命名会话的计数器）
+  let ohinoCounter = readLegacyTabCounter(session);
   for (const t of restored) {
-    const m = t.id.match(FRIDAY_TAB_RE);
-    if (m) fridayCounter = Math.max(fridayCounter, parseInt(m[1], 10));
+    const m = t.id.match(OHINO_TAB_RE);
+    if (m) ohinoCounter = Math.max(ohinoCounter, parseInt(m[1], 10));
   }
 
   const finalActive = restored.find(t => t === savedActive) || restored[restored.length - 1];
-  tabStore.restoreTabs(restored, finalActive.id, fridayCounter);
+  tabStore.restoreTabs(restored, finalActive.id, ohinoCounter);
 
   try {
     await router.isReady();

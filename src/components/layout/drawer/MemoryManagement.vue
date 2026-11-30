@@ -10,23 +10,23 @@
 
     <!-- Scrollable body -->
     <div class="panel-body">
-      <!-- ============ Friday 助手卡片 ============ -->
+      <!-- ============ o-hino 助手卡片 ============ -->
       <div class="memory-section">
-        <h3 class="subsection-title">{{ t('drawer.memory.fridayCard') }}</h3>
-        <div class="friday-card">
+        <h3 class="subsection-title">{{ t('drawer.memory.ohinoCard') }}</h3>
+        <div class="ohino-card">
           <div
-            class="friday-avatar-wrap"
+            class="ohino-avatar-wrap"
           >
-            <img :src="avatarSrc" class="friday-avatar" :alt="t('drawer.memory.fridayName')" />
+            <img :src="avatarSrc" class="ohino-avatar" :alt="t('drawer.memory.ohinoName')" />
           </div>
-          <div class="friday-info">
+          <div class="ohino-info">
             <div class="info-row">
               <span class="info-label">{{ t('drawer.memory.name') }}</span>
-              <span class="info-value name">{{ t('drawer.memory.fridayName') }}</span>
+              <span class="info-value name">{{ t('drawer.memory.ohinoName') }}</span>
             </div>
             <div class="info-row">
               <span class="info-label">{{ t('drawer.memory.birthDate') }}</span>
-              <span class="info-value">{{ t('drawer.memory.fridayBirthDate') }}</span>
+              <span class="info-value">{{ t('drawer.memory.ohinoBirthDate') }}</span>
             </div>
           </div>
         </div>
@@ -381,8 +381,8 @@ onUnmounted(() => {
   margin-top: -3px;
 }
 
-/* ============ Friday 卡片 ============ */
-.friday-card {
+/* ============ o-hino 卡片 ============ */
+.ohino-card {
   position: relative;
   background-color: var(--bg-secondary);
   border-radius: 8px;
@@ -394,16 +394,16 @@ onUnmounted(() => {
   transition: border-color 0.18s;
 }
 
-.friday-card:hover {
+.ohino-card:hover {
   border-color: var(--text-tertiary);
 }
 
-.friday-avatar-wrap {
+.ohino-avatar-wrap {
   flex-shrink: 0;
   border-radius: 14px;
 }
 
-.friday-avatar {
+.ohino-avatar {
   width: 56px;
   height: 56px;
   border-radius: 14px;
@@ -412,7 +412,7 @@ onUnmounted(() => {
   border: 1px solid var(--border-color);
 }
 
-.friday-info {
+.ohino-info {
   flex: 1;
   min-width: 0;
   display: flex;

@@ -106,7 +106,7 @@ npm run electron:dev
 
 ### 4.2 知识库注入（P2）
 
-1. 在 Friday 主界面里收录一条容易识别的私有知识（例如「项目代号是 OBSIDIAN-7」）。
+1. 在 o-hino 主界面里收录一条容易识别的私有知识（例如「项目代号是 OBSIDIAN-7」）。
 2. 在 Harness 页面**第一轮对话**就问：「项目代号是什么？」
 3. **预期**：模型直接答出这条知识。这是关键——`agent.inject()` 只排队不唤醒 driver，所以插件还在 `agent/pre-step` 里做了同轮合并；如果首轮答不出、第二轮才答出，说明 pre-step 合并没生效。
 
@@ -118,7 +118,7 @@ npm run electron:dev
 
 ### 4.3 会话记忆投影（P2）
 
-在 Harness 里完成几轮对话后，打开 Friday 的「记忆文件」抽屉，确认出现第五份文件 **`HARNESS.md`**，并在 Agent 沙箱的 `/memories/HARNESS.md` 中看到类似：
+在 Harness 里完成几轮对话后，打开 o-hino 的「记忆文件」抽屉，确认出现第五份文件 **`HARNESS.md`**，并在 Agent 沙箱的 `/memories/HARNESS.md` 中看到类似：
 
 ```
 - <!-- hf:session-id:12 --> 2026-11-27T... · <助手回复摘录>
@@ -290,7 +290,7 @@ node --test scripts/tests/plugin-host.test.mjs \
   - `runPluginPreStep()` 在每轮 `agent-invoke` 中触发 `session/event` 和 `agent/pre-step`，并消费上一轮 `agent.inject()` 排队的知识消息。
   - 桥接失败一律 try/catch 降级为无插件，不阻断对话。
 - `src-electron/agent/tools/registry.js` 新增 `unregisterTool()`；`src-electron/harness/index.js` 新增 `getSharedPluginHost()`；`src-electron/agent/index.js` 与 `ipc.js` 埋入同步与事件触发点。
-- **审批策略（2026-11-28 调整）**：按工具名判定只读（read/check/get/list/selection/inspect/view/query/search/status/dump/describe），只读工具**免审批**、无需填 `riskAssessment`，避免 LLM 为省事绕开插件改走 `python_repl`；写/外部副作用工具仍要求审批，走 Friday 现有的 `ToolApprovalDialog`。
+- **审批策略（2026-11-28 调整）**：按工具名判定只读（read/check/get/list/selection/inspect/view/query/search/status/dump/describe），只读工具**免审批**、无需填 `riskAssessment`，避免 LLM 为省事绕开插件改走 `python_repl`；写/外部副作用工具仍要求审批，走 o-hino 现有的 `ToolApprovalDialog`。
 - **工具选用规则**：工具描述与系统提示词明确「涉及读取/查看/检查 Office 文档（.docx/.xlsx）必须只用名单内插件工具，禁止用 `python_repl` 解压 XML/zip；不要调用名单外的 `office_*` 工具（如内置 `office_inspect`，当前环境未安装 Office CLI，必然失败）」。系统提示词会列出当前已桥接的工具全名。
 
 新增 `scripts/tests/plugin-bridge.test.mjs`（6 例）：
@@ -304,7 +304,7 @@ node --test scripts/tests/plugin-host.test.mjs \
 | `runPluginPreStep` 触发 `session/event` 并合并 pre-step 消息 | 通过 |
 | 上一轮 `agent.inject()` 排队的知识插入用户输入之前 | 通过 |
 
-**端到端验证方式（已实测通过，2026-11-28）**：插件页添加并启用 `dsh-office-0.3.1.tgz` 后，直接在 Friday 对话里说「帮我读取 D:\office-work 下 业务数据标准编码方案.docx 的内容」。实测日志（03:05）：`office_docs_read` 调用成功（19.8s，返回 6756 字符，107 个块 / 4 张表格），**未再使用 `python_repl`**。期间模型先误调内置 `office_inspect`（未装 CLI，2ms 失败），随后按提示词规则回退到插件工具；已补强提示词，明确禁止调用名单外的 `office_*` 工具。写类工具（如 `office_docs_write`）应弹出 Friday 审批框。全量单测：`node --test scripts/tests/*.test.mjs` → 实测 **56/56**（含桥接 6 例）。
+**端到端验证方式（已实测通过，2026-11-28）**：插件页添加并启用 `dsh-office-0.3.1.tgz` 后，直接在 o-hino 对话里说「帮我读取 D:\office-work 下 业务数据标准编码方案.docx 的内容」。实测日志（03:05）：`office_docs_read` 调用成功（19.8s，返回 6756 字符，107 个块 / 4 张表格），**未再使用 `python_repl`**。期间模型先误调内置 `office_inspect`（未装 CLI，2ms 失败），随后按提示词规则回退到插件工具；已补强提示词，明确禁止调用名单外的 `office_*` 工具。写类工具（如 `office_docs_write`）应弹出 o-hino 审批框。全量单测：`node --test scripts/tests/*.test.mjs` → 实测 **56/56**（含桥接 6 例）。
 
 **知识注入实测**：同轮日志出现 `插件 pre-step 合并消息: 1 条`，证明事件桥已触发。但 RAG 检索本身失败——日志 `RAG: 当前首选模型未配置 Embedding 模型名称`，这是模型配置问题（需在模型设置里配 Embedding 模型），不是桥接代码问题。
 
@@ -316,14 +316,14 @@ node --test scripts/tests/plugin-host.test.mjs \
 
 ## 对话输入框改造（2026-11-28）：对齐 Yuxi 交互
 
-参考 `xerrors/Yuxi` 的对话输入体验，对首页与对话页共用的 `FridayComposer` 做了增强，覆盖工作区、加号菜单、模型选择、工作模式四块。
+参考 `xerrors/Yuxi` 的对话输入体验，对首页与对话页共用的 `OhinoComposer` 做了增强，覆盖工作区、加号菜单、模型选择、工作模式四块。
 
 ### 新增实现
 
-- `src/views/friday/composables/useWorkspaces.js`：本地工作区实体（默认工作区 + 用户新建/重命名/删除，localStorage 持久化），`friday store` 新增 `workspaceId`。
-- `src/views/friday/constants.js`：模型能力关键词推断 `inferCapabilities()`、上下文长度推断 `inferContextLabel()`、`CHAT_MODES`（含新增 create/arena）。
-- `src/views/friday/composables/useModelCatalog.js`：`modelList` 增加 `capabilities`/`contextLabel`/`provider` 字段。
-- `FridayComposer.vue`：输入区上方新增「工作区 / 工作模式」选择条；加号菜单含添加附件、上传图片、知识库、工具、技能、MCP（后三类数据源走 `agent-list-tools` / `agent-list-skills` / `mcp-list-servers`）；模型下拉改为可搜索、按平台分组、带能力角标与上下文长度。
+- `src/views/ohino/composables/useWorkspaces.js`：本地工作区实体（默认工作区 + 用户新建/重命名/删除，localStorage 持久化），`ohino store` 新增 `workspaceId`。
+- `src/views/ohino/constants.js`：模型能力关键词推断 `inferCapabilities()`、上下文长度推断 `inferContextLabel()`、`CHAT_MODES`（含新增 create/arena）。
+- `src/views/ohino/composables/useModelCatalog.js`：`modelList` 增加 `capabilities`/`contextLabel`/`provider` 字段。
+- `OhinoComposer.vue`：输入区上方新增「工作区 / 工作模式」选择条；加号菜单含添加附件、上传图片、知识库、工具、技能、MCP（后三类数据源走 `agent-list-tools` / `agent-list-skills` / `mcp-list-servers`）；模型下拉改为可搜索、按平台分组、带能力角标与上下文长度。
 - `useChatStream.js`：新增 `folderPath` 透传（后端三条 IPC 均已支持），`create`/`arena` 模式复用 Agent 运行时（arena 多模型并跑留作后续扩展）。
 - i18n：zh-CN / en-US 补齐新文案。
 
@@ -354,8 +354,8 @@ node --test scripts/tests/plugin-host.test.mjs \
 竞技模式此前只是入口（复用 Agent 通道），现改为真正的多模型并跑对比：
 
 - `useChatStream.js`：新增 `arenaRuns` / `activeArenaRun` / `stopArenaRun`。每个参赛模型创建独立 state 与 `requestId`，复用现有 `chat-chunk` / `chat-done` 事件路由，并发调用 `chat_without_memory`（不落库、无多模型工具审批冲突）。完成后答案从最终消息读取（流式内容在 done 后会清空），耗时按各模型 done 时刻计算。未选模型时自动补齐至少 2 个，已选则严格尊重（上限 4）。
-- `friday store`：新增 `arenaModelIds`（localStorage 持久化，最多 4 个）与 `toggleArenaModelId()`；模型下拉在竞技模式下变为多选，触发按钮显示「竞技模式 · N」。
-- `ArenaComparison.vue`（新增）：并排卡片展示各模型的平台图标、名称、实时/最终答案、状态徽章、耗时与复制按钮；`FridayConversation.vue` 在竞技 run 进行中显示停止按钮，完成后恢复发送态。
+- `ohino store`：新增 `arenaModelIds`（localStorage 持久化，最多 4 个）与 `toggleArenaModelId()`；模型下拉在竞技模式下变为多选，触发按钮显示「竞技模式 · N」。
+- `ArenaComparison.vue`（新增）：并排卡片展示各模型的平台图标、名称、实时/最终答案、状态徽章、耗时与复制按钮；`o-hinoConversation.vue` 在竞技 run 进行中显示停止按钮，完成后恢复发送态。
 - i18n：zh-CN / en-US 补齐竞技文案。
 
 验证：单测 56/56；`vite build` 14.75s 成功；CDP + IPC mock 端到端实测——选中 2 个模型后仅发出 2 个独立 `chat_without_memory` 请求（requestId 各不相同），两张结果卡片均正确显示答案与不同耗时，完成后输入框恢复发送态、停止按钮消失，截图无重叠。
@@ -364,7 +364,7 @@ node --test scripts/tests/plugin-host.test.mjs \
 
 模型设置页的厂商下拉由 7 项扩展到 12 项，新增 OpenAI、通义千问、阶跃星辰、硅基流动、小米：
 
-- 图标：`src/assets/images/` 新增 5 个品牌色 SVG（从 `@lobehub/icons` 的 Mono 组件提取 path 并注入品牌色），同步到 `SettingsModel.vue` 的 `providerList` 与 friday/automation/knowledge 三处 `providerIcons` 映射。
+- 图标：`src/assets/images/` 新增 5 个品牌色 SVG（从 `@lobehub/icons` 的 Mono 组件提取 path 并注入品牌色），同步到 `SettingsModel.vue` 的 `providerList` 与 ohino/automation/knowledge 三处 `providerIcons` 映射。
 - API 地址：OpenAI `https://api.openai.com/v1`、通义千问 `https://dashscope.aliyuncs.com/compatible-mode/v1`、阶跃星辰 `https://api.stepfun.com/v1`、硅基流动 `https://api.siliconflow.cn/v1`、小米 `https://api.xiaomimimo.com/v1`（均来自官方文档）。
 - 后端：`modelCatalog.js` 的 `PROVIDER_BASE_URLS` 同步新增，五个厂商都支持自动拉取 `/models` 列表。
 - 思考参数：`modelAdapter.js` 中通义千问用 `enable_thinking`、阶跃星辰用 `reasoning_effort: high`、小米用 `enable_thinking: true`。

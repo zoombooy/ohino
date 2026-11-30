@@ -9,7 +9,7 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                 </svg>
-                <span>{{ t('friday.selectKbFile') }}</span>
+                <span>{{ t('ohino.selectKbFile') }}</span>
               </div>
               <button class="dialog-close" @click="$emit('close')">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -20,7 +20,7 @@
             </div>
             <div class="kb-file-body">
               <div class="kb-file-sidebar">
-                <div class="sidebar-label">{{ t('friday.kb') }}</div>
+                <div class="sidebar-label">{{ t('ohino.kb') }}</div>
                 <div class="kb-file-list">
                   <div
                     v-for="category in selectableKbList"
@@ -78,7 +78,7 @@
                   </div>
                 </div>
                 <div v-else class="file-empty">
-                  <p>{{ selectedKbId ? t('friday.fileEmptySelected') : t('friday.fileEmptyUnselected') }}</p>
+                  <p>{{ selectedKbId ? t('ohino.fileEmptySelected') : t('ohino.fileEmptyUnselected') }}</p>
                 </div>
               </div>
             </div>

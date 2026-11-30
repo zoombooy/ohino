@@ -263,8 +263,8 @@
       @toggle-complete="toggleEventComplete"
     />
 
-    <!-- Friday 日程助理 -->
-    <FridayAssistant v-model:visible="showAssistant" />
+    <!-- o-hino 日程助理 -->
+    <OhinoAssistant v-model:visible="showAssistant" />
 
     <!-- 优先级即时提示（跟随圆点位置，悬停立即显示） -->
     <Teleport to="body">
@@ -287,7 +287,7 @@ import ScheduleQuadrant from './ScheduleQuadrant.vue';
 import EventFormModal from './components/EventFormModal.vue';
 import EventContextMenu from './components/EventContextMenu.vue';
 import MoreEventsPanel from './components/MoreEventsPanel.vue';
-import FridayAssistant from './components/FridayAssistant.vue';
+import OhinoAssistant from './components/OhinoAssistant.vue';
 import { getHolidayForDate } from './utils/lunarCalendar';
 import {
   useCalendarHelpers,

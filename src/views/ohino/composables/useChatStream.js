@@ -1,18 +1,18 @@
 import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { electronService } from '@/services/electron';
-import { useFridayStore, useTabStore } from '@/store';
-import { getFridayTabId, isNewSessionId } from '@/utils/fridayNavigation';
-import { loadCustomModelsFromStorage, loadModelConfig } from '@/views/friday/composables/useModelCatalog';
+import { useOhinoStore, useTabStore } from '@/store';
+import { getOhinoTabId, isNewSessionId } from '@/utils/ohinoNavigation';
+import { loadCustomModelsFromStorage, loadModelConfig } from '@/views/ohino/composables/useModelCatalog';
 
 const streamRuntimes = new Map();
 
 function getStreamKey(route, tabStore) {
   if (route?.meta?.share) return `share:${route.params.sessionId || ''}`;
-  return getFridayTabId(route, tabStore) || '_default';
+  return getOhinoTabId(route, tabStore) || '_default';
 }
 
-function createChatStreamRuntime({ key, router, fridayStore, t }) {
+function createChatStreamRuntime({ key, router, ohinoStore, t }) {
   const hooks = { onHistoryRefresh: null, t };
 
   // 每个会话拥有独立的流式状态：切换会话时旧会话仍在后台继续接收事件，
@@ -28,7 +28,7 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
     const state = reactive({
       key: mapKey,
       sessionId: sessionId || '',
-      mode: fridayStore.mode || 'chat',
+      mode: ohinoStore.mode || 'chat',
       messages: [],
       isStreaming: false,
       streamingContent: '',
@@ -105,7 +105,7 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
   }
 
   function syncTabStreaming() {
-    fridayStore.setTabStreaming(key === '_default' ? '' : key, anyStreaming());
+    ohinoStore.setTabStreaming(key === '_default' ? '' : key, anyStreaming());
   }
 
   function clearPendingChunks(state) {
@@ -483,7 +483,7 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
         persistResult(participant);
         checkArenaDone(run);
       }).catch((err) => {
-        participant.error = err?.message || hooks.t('friday.retryLater');
+        participant.error = err?.message || hooks.t('ohino.retryLater');
         participant.elapsedMs = Date.now() - startedAt;
         setStreaming(state, false);
         state.isDoneReceived = true;
@@ -506,19 +506,19 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
     if (!text) return false;
     if (state.isStreaming && !skipStart) return false;
 
-    const mode = data.mode || state.mode || fridayStore.mode || 'chat';
-    const modelId = data.modelId || fridayStore.modelId;
+    const mode = data.mode || state.mode || ohinoStore.mode || 'chat';
+    const modelId = data.modelId || ohinoStore.modelId;
     const model = loadModelConfig(modelId);
     if (!model) {
-      window.alert(hooks.t('friday.modelRequired'));
+      window.alert(hooks.t('ohino.modelRequired'));
       router.push('/settings/model');
       return false;
     }
 
     state.mode = mode;
-    fridayStore.setMode(mode);
-    if (data.thinkMode) fridayStore.setThinkMode(data.thinkMode);
-    if (modelId) fridayStore.setModelId(modelId);
+    ohinoStore.setMode(mode);
+    if (data.thinkMode) ohinoStore.setThinkMode(data.thinkMode);
+    if (modelId) ohinoStore.setModelId(modelId);
 
     const userMessage = data.userMessage || data.text;
     if (!skipUserPush) state.messages.push({ role: 'user', content: userMessage });
@@ -528,10 +528,10 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
     if (mode === 'arena') {
       createArenaRun(state, {
         userMessage,
-        preferredIds: data.arenaModelIds || fridayStore.arenaModelIds || [],
+        preferredIds: data.arenaModelIds || ohinoStore.arenaModelIds || [],
         primaryModelId: modelId,
         attachments: data.attachments || [],
-        thinkMode: data.thinkMode || fridayStore.thinkMode,
+        thinkMode: data.thinkMode || ohinoStore.thinkMode,
         kbName: data.kbName || '',
         kbCategoryId: data.kbCategoryId || '',
         folderPath: data.folderPath || ''
@@ -547,14 +547,14 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
       model,
       userMessage,
       attachments: data.attachments || [],
-      thinkMode: data.thinkMode || fridayStore.thinkMode,
+      thinkMode: data.thinkMode || ohinoStore.thinkMode,
       kbName: data.kbName || '',
       kbCategoryId: data.kbCategoryId || '',
       folderPath: data.folderPath || '',
       workbenchConnectorId: mode === 'agent' || mode === 'create' ? (data.workbenchConnectorId || '') : ''
     }).catch((err) => {
       console.error('Chat invoke error:', err);
-      pushErrorMessage(state, `${hooks.t('friday.requestFailed')}${err?.message || hooks.t('friday.retryLater')}`);
+      pushErrorMessage(state, `${hooks.t('ohino.requestFailed')}${err?.message || hooks.t('ohino.retryLater')}`);
     });
     return true;
   }
@@ -625,13 +625,13 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
     const seg = state.agentSegments.find(s => s.type === 'tool' && s.toolCallId === toolCallId);
     if (seg) {
       seg.status = 'rejected';
-      seg.output = decision.reason || hooks.t('friday.userRejected');
+      seg.output = decision.reason || hooks.t('ohino.userRejected');
     }
     state.pendingApproval = null;
     try {
       await electronService.invoke('agent-tool-approval-resume', {
         requestId,
-        decision: { type: 'reject', reason: decision.reason || hooks.t('friday.userRejected') }
+        decision: { type: 'reject', reason: decision.reason || hooks.t('ohino.userRejected') }
       });
     } catch (err) {
       console.error('[Agent] approval resume failed:', err);
@@ -733,7 +733,7 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
       state.isDoneReceived = true;
       // 兜底：错误事件也带 sessionId，确保失败的新会话能按真实 id 对应到已有状态
       if (data.sessionId) migrateStateKey(state, data.sessionId);
-      pushErrorMessage(state, `${hooks.t('friday.requestFailed')}${data.error || hooks.t('friday.modelUnavailable')}`);
+      pushErrorMessage(state, `${hooks.t('ohino.requestFailed')}${data.error || hooks.t('ohino.modelUnavailable')}`);
       console.error('Stream error:', data.error);
       maybeDispose();
     });
@@ -747,7 +747,7 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
           matched = true;
         }
       }
-      if (matched) fridayStore.patchHistorySession(data.sessionId, { title: data.title });
+      if (matched) ohinoStore.patchHistorySession(data.sessionId, { title: data.title });
     });
 
     unlistenAgentToolCall = electronService.listen('agent-tool-call', (event) => {
@@ -936,14 +936,14 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
 export function useChatStream({ onHistoryRefresh, t, tabKey } = {}) {
   const route = useRoute();
   const router = useRouter();
-  const fridayStore = useFridayStore();
+  const ohinoStore = useOhinoStore();
   const tabStore = useTabStore();
   // 分享页固定使用 share 运行时；普通对话使用所在 Tab 的稳定 id，保证多 Tab 流式互不干扰
   const key = route?.meta?.share ? getStreamKey(route, tabStore) : (tabKey || getStreamKey(route, tabStore));
 
   let runtime = streamRuntimes.get(key);
   if (!runtime) {
-    runtime = createChatStreamRuntime({ key, router, fridayStore, t });
+    runtime = createChatStreamRuntime({ key, router, ohinoStore, t });
     streamRuntimes.set(key, runtime);
   }
 

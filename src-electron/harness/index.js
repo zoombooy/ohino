@@ -107,7 +107,7 @@ function harnessPaths() {
     // 插件随应用一起打包，不再复制到 DSH home，避免版本漂移。
     approvalPlugin: path.resolve(__dirname, '..', '..', 'plugins', 'o-hino-tools', 'index.js'),
     knowledgePlugin: path.resolve(__dirname, '..', '..', 'plugins', 'o-hino-knowledge', 'index.js'),
-    // Harness 会话摘录写入 Friday 的 /memories/ 目录，另一套 Agent 也能读到。
+    // Harness 会话摘录写入 o-hino 的 /memories/ 目录，另一套 Agent 也能读到。
     memoryFile: path.join(getMemoryDir(), 'HARNESS.md')
   }
 }

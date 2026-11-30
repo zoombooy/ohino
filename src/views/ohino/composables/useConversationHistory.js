@@ -1,19 +1,19 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { electronService } from '@/services/electron';
-import { useFridayStore } from '@/store';
+import { useOhinoStore } from '@/store';
 
 export async function refreshHistorySessions() {
-  const fridayStore = useFridayStore();
+  const ohinoStore = useOhinoStore();
   try {
     const sessions = await electronService.invoke('get_sessions');
-    fridayStore.setHistorySessions((sessions || []).slice(0, 50));
+    ohinoStore.setHistorySessions((sessions || []).slice(0, 50));
   } catch (err) {
     console.error('Failed to load conversation history:', err);
   }
 }
 
 export function useConversationHistory({ isShareMode } = {}) {
-  const fridayStore = useFridayStore();
+  const ohinoStore = useOhinoStore();
   const historyLoading = ref(false);
   let unlistenTitle = null;
 
@@ -32,7 +32,7 @@ export function useConversationHistory({ isShareMode } = {}) {
     unlistenTitle = electronService.listen('session-title-updated', (event) => {
       const data = event.payload;
       if (data?.sessionId && data.title) {
-        fridayStore.patchHistorySession(data.sessionId, { title: data.title });
+        ohinoStore.patchHistorySession(data.sessionId, { title: data.title });
       }
     });
   });
@@ -42,7 +42,7 @@ export function useConversationHistory({ isShareMode } = {}) {
   });
 
   return {
-    historySessions: computed(() => fridayStore.historySessions),
+    historySessions: computed(() => ohinoStore.historySessions),
     historyLoading,
     loadHistorySessions
   };

@@ -3,6 +3,7 @@ import path from 'path'
 import crypto from 'crypto'
 import initSqlJs from 'sql.js'
 import { setCredentialKeyDir } from './workbench-crypto.js'
+import { migrateLegacyDbFile } from './legacy-names.js'
 
 let dataDir = null
 let db = null
@@ -56,7 +57,7 @@ function persistDb() {
   if (!db) return
   const data = db.export()
   const buffer = Buffer.from(data)
-  const dbPath = path.join(dataDir, 'friday.db')
+  const dbPath = path.join(dataDir, 'ohino.db')
   fs.writeFileSync(dbPath, buffer)
 }
 
@@ -83,7 +84,9 @@ async function initDatabase() {
   }
 
   const SQL = await initSqlJs()
-  const dbPath = path.join(dataDir, 'friday.db')
+  // 旧版本数据库文件名为 friday.db，首次启动时就地改名，避免用户历史数据"消失"
+  migrateLegacyDbFile(dataDir)
+  const dbPath = path.join(dataDir, 'ohino.db')
 
   if (fs.existsSync(dbPath)) {
     const fileBuffer = fs.readFileSync(dbPath)

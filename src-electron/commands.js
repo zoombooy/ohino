@@ -1500,7 +1500,7 @@ export function registerCommands(mainWindow) {
   ipcMain.handle('backup-create', async () => {
     const d = new Date()
     const pad = (n) => String(n).padStart(2, '0')
-    const defaultName = `friday-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`
+    const defaultName = `ohino-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`
 
     const result = await dialog.showSaveDialog(mainWindow, {
       defaultPath: defaultName,

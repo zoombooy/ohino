@@ -60,7 +60,7 @@ function clonePlain(value) {
   return JSON.parse(JSON.stringify(value))
 }
 
-export const useFridayStore = defineStore('friday', {
+export const useOhinoStore = defineStore('ohino', {
   state: () => ({
     mode: readStorage(MODE_KEY, 'agent'),
     createTarget: loadCreateTarget(),

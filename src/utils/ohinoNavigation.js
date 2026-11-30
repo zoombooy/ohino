@@ -1,15 +1,15 @@
 export const NEW_SESSION_ID = 'new';
 
-export function getFridayTabId(route, tabStore) {
+export function getOhinoTabId(route, tabStore) {
   const tabId = route?.query?.__tab;
   if (typeof tabId === 'string' && tabId) return tabId;
   if (typeof tabStore?.activeTabId === 'string' && tabStore.activeTabId) return tabStore.activeTabId;
   return '';
 }
 
-export function withFridayTabQuery(route, extra = {}, tabStore) {
+export function withOhinoTabQuery(route, extra = {}, tabStore) {
   const query = { ...extra };
-  const tabId = getFridayTabId(route, tabStore);
+  const tabId = getOhinoTabId(route, tabStore);
   if (tabId) query.__tab = tabId;
   return query;
 }
@@ -19,28 +19,28 @@ export function isNewSessionId(sessionId) {
   return sessionId === NEW_SESSION_ID || String(sessionId).startsWith('new-');
 }
 
-export function resolveFridayTabPath(fullPath, tabId) {
-  if (!fullPath) return `/friday?__tab=${encodeURIComponent(tabId)}`;
+export function resolveOhinoTabPath(fullPath, tabId) {
+  if (!fullPath) return `/ohino?__tab=${encodeURIComponent(tabId)}`;
   const [path, search] = fullPath.split('?');
-  if (path === '/friday' || path === '/friday/') {
-    return `/friday?__tab=${encodeURIComponent(tabId)}`;
+  if (path === '/ohino' || path === '/ohino/') {
+    return `/ohino?__tab=${encodeURIComponent(tabId)}`;
   }
   const params = new URLSearchParams(search || '');
   params.set('__tab', tabId);
   return `${path}?${params.toString()}`;
 }
 
-export function fridayChatLocation(route, { sessionId, query = {} } = {}, tabStore) {
+export function ohinoChatLocation(route, { sessionId, query = {} } = {}, tabStore) {
   return {
-    name: 'friday-chat',
+    name: 'ohino-chat',
     params: { sessionId: sessionId || NEW_SESSION_ID },
-    query: withFridayTabQuery(route, query, tabStore)
+    query: withOhinoTabQuery(route, query, tabStore)
   };
 }
 
-export function fridayHomeLocation(route, tabStore) {
+export function ohinoHomeLocation(route, tabStore) {
   return {
-    name: 'friday',
-    query: withFridayTabQuery(route, {}, tabStore)
+    name: 'ohino',
+    query: withOhinoTabQuery(route, {}, tabStore)
   };
 }

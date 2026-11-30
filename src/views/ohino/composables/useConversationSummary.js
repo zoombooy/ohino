@@ -3,8 +3,8 @@ import { electronService } from '@/services/electron';
 import { useNoteStore } from '@/store/modules/note';
 import { buildConversationSummaryPrompt } from '@/config/prompts';
 import { renderMarkdown, stripMarkdown } from '@/utils/markdown';
-import { getAssistantContent } from '@/views/friday/utils/messages';
-import { loadModelConfig } from '@/views/friday/composables/useModelCatalog';
+import { getAssistantContent } from '@/views/ohino/utils/messages';
+import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog';
 
 export function useConversationSummary({ messages, showToast, t }) {
   const noteStore = useNoteStore();
@@ -21,10 +21,10 @@ export function useConversationSummary({ messages, showToast, t }) {
   function buildTranscript() {
     return messages.value
       .map(msg => {
-        if (msg.role === 'user') return `${t('friday.transcriptUser')}${msg.content}`;
+        if (msg.role === 'user') return `${t('ohino.transcriptUser')}${msg.content}`;
         if (msg.role === 'assistant') {
           const content = getAssistantContent(msg);
-          return content ? `${t('friday.transcriptAssistant')}${content}` : '';
+          return content ? `${t('ohino.transcriptAssistant')}${content}` : '';
         }
         return '';
       })
@@ -42,7 +42,7 @@ export function useConversationSummary({ messages, showToast, t }) {
       const trimmed = line.trim();
       if (trimmed && !trimmed.startsWith('#')) return trimmed.slice(0, 30);
     }
-    return t('friday.summaryFallbackTitle');
+    return t('ohino.summaryFallbackTitle');
   }
 
   async function doSummarize(model) {

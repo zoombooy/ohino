@@ -87,7 +87,7 @@ export function useCalendarHelpers() {
 
   const weekDayLabels = computed(() => [
     t('schedule.monday'), t('schedule.tuesday'), t('schedule.wednesday'),
-    t('schedule.thursday'), t('schedule.friday'), t('schedule.saturday'), t('schedule.sunday'),
+    t('schedule.thursday'), t('schedule.ohino'), t('schedule.saturday'), t('schedule.sunday'),
   ]);
 
   const weekDayMiniLabels = computed(() => {

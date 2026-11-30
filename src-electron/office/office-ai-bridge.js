@@ -6,7 +6,7 @@ import { app, ipcMain, webContents } from 'electron'
 import { buildChatCompletionsUrl } from '../openaiUrl.js'
 
 /**
- * Office 编辑器 AI 桥接：用 Friday 的模型层覆写编辑器注册的 ai:* IPC。
+ * Office 编辑器 AI 桥接：用 o-hino 的模型层覆写编辑器注册的 ai:* IPC。
  * renderer（编辑器 AI 面板）协议不变（vendor packages/ai-provider/src/types.ts），
  * 仅由主进程把 ai:stream 等请求转发给本项目配置的模型。
  *
@@ -32,20 +32,20 @@ export function setOfficeAiModel(model) {
   state.model = model
 }
 
-/** 编辑器 renderer 读取的 AI 设置：锁定为 Friday 托管形态（provider: genspark + 已登录态） */
-function fridaySettings() {
+/** 编辑器 renderer 读取的 AI 设置：锁定为 o-hino 托管形态（provider: genspark + 已登录态） */
+function ohinoSettings() {
   return {
     provider: 'genspark',
     providers: {
-      genspark: { apiKey: 'friday-managed', model: 'Friday' },
+      genspark: { apiKey: 'ohino-managed', model: 'o-hino' },
     },
     gskToolsEnabled: true,
     maxOutputTokens: 8192,
   }
 }
 
-const MEDIA_UNSUPPORTED = '图片/媒体能力暂不可用：Friday 接管模式下请在设置中配置媒体 API（或联系管理员）'
-const SEARCH_UNSUPPORTED = '联网搜索暂不可用：Friday 接管模式下未配置搜索后端'
+const MEDIA_UNSUPPORTED = '图片/媒体能力暂不可用：o-hino 接管模式下请在设置中配置媒体 API（或联系管理员）'
+const SEARCH_UNSUPPORTED = '联网搜索暂不可用：o-hino 接管模式下未配置搜索后端'
 
 function handle(channel, listener) {
   try { ipcMain.removeHandler(channel) } catch { /* not registered yet */ }
@@ -108,7 +108,7 @@ function toOpenAiTools(tools = []) {
 
 const NORMALIZE_STOP = { tool_calls: 'tool_calls', length: 'max_tokens', max_tokens: 'max_tokens', stop: 'stop' }
 
-function fridayStreamRequest(chatMessages, tools, { signal, onDelta, onReasoning }) {
+function ohinoStreamRequest(chatMessages, tools, { signal, onDelta, onReasoning }) {
   const model = state.model
   const url = new URL(buildChatCompletionsUrl(model.baseUrl))
   const client = url.protocol === 'https:' ? https : http
@@ -197,7 +197,7 @@ function fridayStreamRequest(chatMessages, tools, { signal, onDelta, onReasoning
   })
 }
 
-async function runFridayStream(request, send) {
+async function runOhinoStream(request, send) {
   const { requestId, system, messages, tools } = request
   const sendSafe = (chunk) => {
     try {
@@ -208,7 +208,7 @@ async function runFridayStream(request, send) {
     sendSafe({
       requestId,
       type: 'error',
-      error: 'Friday 模型未配置，请在本项目设置中添加模型',
+      error: 'o-hino 模型未配置，请在本项目设置中添加模型',
       errorCode: 'network',
     })
     return
@@ -218,7 +218,7 @@ async function runFridayStream(request, send) {
   const t0 = Date.now()
   const ping = setInterval(() => sendSafe({ requestId, type: 'ping' }), 5000)
   try {
-    const { content, toolCalls, stopReason } = await fridayStreamRequest(
+    const { content, toolCalls, stopReason } = await ohinoStreamRequest(
       toOpenAiMessages(system, messages),
       toOpenAiTools(tools),
       {
@@ -256,25 +256,25 @@ export function registerOfficeAiBridge() {
     return { success: true }
   })
 
-  handle('ai:get-settings', () => fridaySettings())
-  handle('ai:set-settings', (_e, settings) => settings ?? fridaySettings())
-  handle('ai:gsk-status', () => ({ loggedIn: true, email: 'friday@local' }))
+  handle('ai:get-settings', () => ohinoSettings())
+  handle('ai:set-settings', (_e, settings) => settings ?? ohinoSettings())
+  handle('ai:gsk-status', () => ({ loggedIn: true, email: 'ohino@local' }))
   handle('ai:gsk-login', () => ({}))
   handle('ai:codex-models', () => ({
-    models: [state.model?.modelName || 'Friday'],
-    defaultModel: state.model?.modelName || 'Friday',
+    models: [state.model?.modelName || 'o-hino'],
+    defaultModel: state.model?.modelName || 'o-hino',
   }))
 
-  handle('ai:stream', (event, request) => runFridayStream(request, event))
+  handle('ai:stream', (event, request) => runOhinoStream(request, event))
   handle('ai:stream-cancel', (_e, requestId) => {
     state.streams.get(String(requestId))?.abort()
   })
 
   handle('ai:chat', async (_e, request) => {
     const { system, user } = request ?? {}
-    if (!state.model) return { ok: false, error: 'Friday 模型未配置，请在本项目设置中添加模型' }
+    if (!state.model) return { ok: false, error: 'o-hino 模型未配置，请在本项目设置中添加模型' }
     try {
-      const { content } = await fridayStreamRequest(
+      const { content } = await ohinoStreamRequest(
         toOpenAiMessages(system, [{ role: 'user', text: String(user ?? '') }]),
         [],
         {},
@@ -285,7 +285,7 @@ export function registerOfficeAiBridge() {
     }
   })
 
-  // —— 优雅降级：Friday 接管模式下未提供的云能力 ——
+  // —— 优雅降级：o-hino 接管模式下未提供的云能力 ——
   handle('ai:web-search', () => [])
   handle('ai:image-search', () => [])
   handle('ai:fetch-image', () => null)
@@ -298,10 +298,10 @@ export function registerOfficeAiBridge() {
   }
   handle('ai:analyze-media', () => ({ error: MEDIA_UNSUPPORTED }))
 
-  // —— AI 面板偏好（左侧/右侧等）：上游由 shell 主进程注册，这里由 Friday 接管 ——
+  // —— AI 面板偏好（左侧/右侧等）：上游由 shell 主进程注册，这里由 o-hino 接管 ——
   registerAiPanelPrefsIpc()
 
-  console.log('[Office] AI bridge registered: Friday takes over ai:* channels')
+  console.log('[Office] AI bridge registered: o-hino takes over ai:* channels')
 }
 
 // ---- AI 面板偏好（镜像 vendor packages/ui ai-panel-prefs 归一化规则） ----

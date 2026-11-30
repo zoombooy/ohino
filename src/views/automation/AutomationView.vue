@@ -10,7 +10,7 @@
         <button class="create-button secondary" type="button" @click="openManualCreate">
           {{ t('automation.actions.manualCreate') }}
         </button>
-        <button class="create-button primary" type="button" @click="openFridayHome">
+        <button class="create-button primary" type="button" @click="openOhinoHome">
           <MessageCirclePlus :size="17" :stroke-width="2" />
           {{ t('automation.actions.createInChat') }}
         </button>
@@ -539,7 +539,7 @@ const selectModel = (modelId) => {
 const openRun = (run) => {
   if (!run.sessionId) return;
   router.push({
-    name: 'friday-chat',
+    name: 'ohino-chat',
     params: { sessionId: run.sessionId },
     query: { mode: 'agent', automationRun: run.id }
   });
@@ -584,8 +584,8 @@ const openTemplates = () => {
   activeTab.value = 'templates';
 };
 
-const openFridayHome = () => {
-  router.push('/friday');
+const openOhinoHome = () => {
+  router.push('/ohino');
 };
 
 const handleCreateTask = async () => {

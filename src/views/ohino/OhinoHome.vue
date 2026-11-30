@@ -1,16 +1,16 @@
 <template>
-  <div class="friday-home">
-    <div class="friday-content">
+  <div class="ohino-home">
+    <div class="ohino-content">
       <div class="logo-section">
         <div class="logo-main">
           <img :src="logoImage" alt="o-hino" class="logo-image" draggable="false" />
           <img :src="oHinoTextImage" alt="o-hino" class="o-hino-text-image" draggable="false" />
         </div>
-        <p class="logo-subtitle">{{ t('friday.greeting') }}</p>
+        <p class="logo-subtitle">{{ t('ohino.greeting') }}</p>
       </div>
 
       <div class="input-section">
-        <FridayComposer
+        <OhinoComposer
           :model-binding="composerBinding"
           variant="home"
           @send="handleSend"
@@ -24,20 +24,20 @@
 import { computed, inject, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useAppStore, useFridayStore, useTabStore } from '@/store';
-import { NEW_SESSION_ID, fridayChatLocation, getFridayTabId } from '@/utils/fridayNavigation';
-import FridayComposer from '@/views/friday/components/FridayComposer.vue';
-import { loadModelConfig } from '@/views/friday/composables/useModelCatalog';
+import { useAppStore, useOhinoStore, useTabStore } from '@/store';
+import { NEW_SESSION_ID, ohinoChatLocation, getOhinoTabId } from '@/utils/ohinoNavigation';
+import OhinoComposer from '@/views/ohino/components/OhinoComposer.vue';
+import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog';
 
-// FridayLayout 会注入本 Tab 自己的路由，避免多 Tab 场景下误读其它 Tab 的全局路由
-const injectedRoute = inject('fridayRoute', null);
-const injectedNavigate = inject('fridayNavigate', null);
+// OhinoLayout 会注入本 Tab 自己的路由，避免多 Tab 场景下误读其它 Tab 的全局路由
+const injectedRoute = inject('ohinoRoute', null);
+const injectedNavigate = inject('ohinoNavigate', null);
 const route = injectedRoute || useRoute();
 const router = useRouter();
 const navigate = injectedNavigate || ((location) => router.push(location));
 const { t } = useI18n();
 const appStore = useAppStore();
-const fridayStore = useFridayStore();
+const ohinoStore = useOhinoStore();
 const tabStore = useTabStore();
 const inputText = ref('');
 // 输入文本通过稳定对象交给输入框组件承载，页面模板不读取其值
@@ -53,19 +53,19 @@ const oHinoTextImage = computed(() => (
 
 function handleSend(payload) {
   if (!loadModelConfig(payload.modelId)) {
-    window.alert(t('friday.modelRequired'));
+    window.alert(t('ohino.modelRequired'));
     router.push('/settings/model');
     return;
   }
-  const tabId = getFridayTabId(route, tabStore);
-  fridayStore.setPendingLaunch(tabId, payload);
+  const tabId = getOhinoTabId(route, tabStore);
+  ohinoStore.setPendingLaunch(tabId, payload);
   inputText.value = '';
-  navigate(fridayChatLocation(route, { sessionId: NEW_SESSION_ID }, tabStore));
+  navigate(ohinoChatLocation(route, { sessionId: NEW_SESSION_ID }, tabStore));
 }
 </script>
 
 <style scoped>
-.friday-home {
+.ohino-home {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -76,7 +76,7 @@ function handleSend(payload) {
   overflow: hidden;
 }
 
-.friday-content {
+.ohino-content {
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -188,7 +188,7 @@ o-hino/
 ├── src/                     # Vue 前端源码
 │   ├── components/          # 通用组件（chat / layout）
 │   ├── views/               # 页面视图
-│   │   ├── friday/          # o-hino 智能助手（代码目录沿用 friday）
+│   │   ├── ohino/           # o-hino 智能助手（对话 / 首页 / 输入框）
 │   │   ├── office/          # Office 办公套件（文档 / 表格 / 演示 / PDF）
 │   │   ├── knowledge/       # 知识库
 │   │   ├── note/            # 笔记

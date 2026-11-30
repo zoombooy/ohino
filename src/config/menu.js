@@ -34,18 +34,18 @@ export const sidebarModuleConfig = [
   ...sidebarBottomMenuConfig.filter((item) => item.key !== 'settings')
 ]
 
-export const fridayMenuConfig = {
-  key: 'friday',
-  path: '/friday',
+export const ohinoMenuConfig = {
+  key: 'ohino',
+  path: '/ohino',
   icon: 'Bot',
   iconComponent: Bot,
-  i18nKey: 'friday.title'
+  i18nKey: 'ohino.title'
 }
 
 export const allMenuConfigs = [
   ...sidebarMenuConfig,
   ...sidebarBottomMenuConfig,
-  fridayMenuConfig
+  ohinoMenuConfig
 ]
 
 export const isElectronEnvironment = () => {

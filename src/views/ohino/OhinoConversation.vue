@@ -8,7 +8,7 @@
 
       <button v-if="!isShareMode" class="header-btn knowledge-btn" type="button" @click="handleAddToKnowledge(isStreaming)">
         <SaveNoteIcon :size="18" />
-        <span class="btn-tooltip hover-tooltip">{{ t('friday.saveAsNote') }}</span>
+        <span class="btn-tooltip hover-tooltip">{{ t('ohino.saveAsNote') }}</span>
       </button>
     </header>
 
@@ -29,7 +29,7 @@
             :content="msg.content"
             :reasoning="msg.reasoning"
             :sources="msg.sources"
-            :display-name="t('friday.assistantName')"
+            :display-name="t('ohino.assistantName')"
             :show-divider="true"
             :show-actions="!isShareMode"
             :show-rollback="currentMode === 'chat'"
@@ -49,18 +49,18 @@
           v-else
           :state="streamingState"
           :mode="currentMode"
-          :display-name="t('friday.assistantName')"
+          :display-name="t('ohino.assistantName')"
           :show-rollback="currentMode === 'chat'"
         />
       </div>
     </main>
 
-    <FridayComposer
+    <OhinoComposer
       v-if="!isShareMode"
       :model-binding="composerBinding"
       variant="conversation"
       :is-streaming="isStreaming || (!!activeArenaRun && !activeArenaRun.finishedAt)"
-      :placeholder="t('friday.inputPlaceholder')"
+      :placeholder="t('ohino.inputPlaceholder')"
       @send="handleComposerSend"
       @stop="handleStop"
     />
@@ -102,38 +102,38 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import SaveNoteIcon from '@/components/icons/SaveNoteIcon.vue';
 import { electronService } from '@/services/electron';
-import { useFridayStore, useTabStore } from '@/store';
+import { useOhinoStore, useTabStore } from '@/store';
 import { useNoteStore } from '@/store/modules/note';
 import { handleCodeCopyClick, renderMarkdown, stripMarkdown } from '@/utils/markdown';
-import { fridayChatLocation, getFridayTabId, isNewSessionId } from '@/utils/fridayNavigation';
+import { ohinoChatLocation, getOhinoTabId, isNewSessionId } from '@/utils/ohinoNavigation';
 import UserMessage from '@/components/chat/UserMessage.vue';
 import AIMessage from '@/components/chat/AIMessage.vue';
 import RollbackConfirmDialog from '@/components/chat/RollbackConfirmDialog.vue';
 import ToolApprovalDialog from '@/components/chat/ToolApprovalDialog.vue';
-import AgentMessageBlock from '@/views/friday/components/AgentMessageBlock.vue';
+import AgentMessageBlock from '@/views/ohino/components/AgentMessageBlock.vue';
 import StreamingAssistantMessage from '@/components/chat/StreamingAssistantMessage.vue';
-import ArenaComparison from '@/views/friday/components/ArenaComparison.vue';
-import FridayComposer from '@/views/friday/components/FridayComposer.vue';
-import { useChatStream } from '@/views/friday/composables/useChatStream';
-import { refreshHistorySessions } from '@/views/friday/composables/useConversationHistory';
-import { useConversationSummary } from '@/views/friday/composables/useConversationSummary';
-import { useToast } from '@/views/friday/composables/useToast';
-import { findTurnStartUserIndex, formatClock, getAssistantContent, mapHistoryMessage } from '@/views/friday/utils/messages';
+import ArenaComparison from '@/views/ohino/components/ArenaComparison.vue';
+import OhinoComposer from '@/views/ohino/components/OhinoComposer.vue';
+import { useChatStream } from '@/views/ohino/composables/useChatStream';
+import { refreshHistorySessions } from '@/views/ohino/composables/useConversationHistory';
+import { useConversationSummary } from '@/views/ohino/composables/useConversationSummary';
+import { useToast } from '@/views/ohino/composables/useToast';
+import { findTurnStartUserIndex, formatClock, getAssistantContent, mapHistoryMessage } from '@/views/ohino/utils/messages';
 
-const injectedRoute = inject('fridayRoute', null);
-const injectedNavigate = inject('fridayNavigate', null);
+const injectedRoute = inject('ohinoRoute', null);
+const injectedNavigate = inject('ohinoNavigate', null);
 const route = injectedRoute || useRoute();
 const router = useRouter();
 const navigate = injectedNavigate || ((location, { replace = false } = {}) => (
   replace ? router.replace(location) : router.push(location)
 ));
 const { t } = useI18n();
-const fridayStore = useFridayStore();
+const ohinoStore = useOhinoStore();
 const tabStore = useTabStore();
 const noteStore = useNoteStore();
-const injectedHistoryCollapsed = inject('fridayHistoryCollapsed', ref(false));
+const injectedHistoryCollapsed = inject('ohinoHistoryCollapsed', ref(false));
 // 本 Tab 的稳定标识（路由为 Tab 级快照，不会读到其它 Tab 的 __tab）
-const ownTabKey = getFridayTabId(route, tabStore);
+const ownTabKey = getOhinoTabId(route, tabStore);
 
 const isShareMode = computed(() => route.meta?.share === true || !electronService.isElectron);
 const historyCollapsed = computed(() => !!injectedHistoryCollapsed.value);
@@ -199,7 +199,7 @@ const streamingState = {
 };
 const isConversationVisible = computed(() => {
   if (isShareMode.value) return true;
-  return tabStore.activeTabId === tabKey && (route.name === 'friday-chat' || route.name === 'share');
+  return tabStore.activeTabId === tabKey && (route.name === 'ohino-chat' || route.name === 'share');
 });
 
 // 竞技消息历史回看：assistant 消息带 metadata.arena，按 arenaRunId 聚合回对比卡片，
@@ -239,8 +239,8 @@ const arenaRunByUserMessage = computed(() => {
 
 const chatTitle = computed(() => {
   if (sessionTitle.value) return sessionTitle.value;
-  const session = fridayStore.historySessions.find(item => item.id === currentSessionId.value);
-  return session?.title || route.query.title || t('friday.defaultTitle');
+  const session = ohinoStore.historySessions.find(item => item.id === currentSessionId.value);
+  return session?.title || route.query.title || t('ohino.defaultTitle');
 });
 
 function routeSessionKey() {
@@ -305,7 +305,7 @@ async function loadShareData(sessionId) {
 }
 
 function isActiveConversationRoute() {
-  return route.name === 'friday-chat' || route.name === 'share';
+  return route.name === 'ohino-chat' || route.name === 'share';
 }
 
 function syncSessionRoute() {
@@ -314,17 +314,17 @@ function syncSessionRoute() {
     currentSessionId.value &&
     !isNewSessionId(currentSessionId.value) &&
     isNewSessionId(param) &&
-    route.name === 'friday-chat'
+    route.name === 'ohino-chat'
   ) {
     // Tab 级导航：激活 Tab 更新全局路由，后台 Tab 只更新自身路径，避免抢占其它 Tab
-    navigate(fridayChatLocation(route, { sessionId: currentSessionId.value }, tabStore), { replace: true });
+    navigate(ohinoChatLocation(route, { sessionId: currentSessionId.value }, tabStore), { replace: true });
   }
 }
 
 async function initConversation() {
   if (!isActiveConversationRoute()) return;
   const seq = ++initSeq;
-  const launch = isShareMode.value ? null : fridayStore.takePendingLaunch(ownTabKey);
+  const launch = isShareMode.value ? null : ohinoStore.takePendingLaunch(ownTabKey);
   const key = routeSessionKey();
   if (loadedRouteKey === key && !launch) return;
   loadedRouteKey = key;
@@ -341,7 +341,7 @@ async function initConversation() {
     showScrollDownBtn.value = false;
     if (launch.mode) {
       currentMode.value = launch.mode;
-      fridayStore.setMode(launch.mode);
+      ohinoStore.setMode(launch.mode);
     }
     messages.value.push({ role: 'user', content: launch.userMessage || launch.text });
     await sendChatMessage(launch, { skipUserPush: true });
@@ -360,7 +360,7 @@ async function initConversation() {
   }
 
   chatTime.value = formatClock();
-  currentMode.value = fridayStore.mode || 'chat';
+  currentMode.value = ohinoStore.mode || 'chat';
   isAtBottom.value = true;
   showScrollDownBtn.value = false;
 
@@ -369,7 +369,7 @@ async function initConversation() {
       const data = await loadShareData(sessionParam);
       if (seq !== initSeq) return;
       if (data?.success && data.session) {
-        sessionTitle.value = data.session.title || t('friday.defaultTitle');
+        sessionTitle.value = data.session.title || t('ohino.defaultTitle');
         currentMode.value = data.session.mode || 'chat';
         messages.value = (data.messages || []).map(mapHistoryMessage);
       }
@@ -393,7 +393,7 @@ async function initConversation() {
         if (sessionInfo.title) sessionTitle.value = sessionInfo.title;
         if (sessionInfo.mode) {
           currentMode.value = sessionInfo.mode;
-          fridayStore.setMode(sessionInfo.mode);
+          ohinoStore.setMode(sessionInfo.mode);
         }
       }
     } catch {}
@@ -446,7 +446,7 @@ async function handleCopyMessage(index) {
       'text/plain': new Blob([stripMarkdown(content)], { type: 'text/plain' })
     });
     await navigator.clipboard.write([clipboardItem]);
-    showToast(t('friday.copySuccess'));
+    showToast(t('ohino.copySuccess'));
     // 反馈信号：复制答案视为正向信号，供数据飞轮归因
     try {
       await electronService.invoke('log_feedback', {
@@ -457,14 +457,14 @@ async function handleCopyMessage(index) {
     } catch (_e) { /* 反馈记录失败不影响复制 */ }
   } catch (err) {
     console.error('Failed to copy message:', err);
-    showToast(t('friday.copyFailed'));
+    showToast(t('ohino.copyFailed'));
   }
 }
 
 async function saveMessageToNote(index) {
   const content = getAssistantContent(messages.value[index]);
   if (!content.trim()) {
-    showToast(t('friday.messageEmpty'));
+    showToast(t('ohino.messageEmpty'));
     return;
   }
   const dateStr = new Date().toLocaleDateString('zh-CN', {
@@ -528,8 +528,8 @@ async function executeRollback() {
 
 function handleTabCloseRequest(event) {
   const tabId = event.detail?.tabId;
-  if (!tabKey || tabId !== tabKey || !fridayStore.isTabStreaming(tabKey)) return;
-  if (!window.confirm(t('friday.closeStreamingConfirm'))) {
+  if (!tabKey || tabId !== tabKey || !ohinoStore.isTabStreaming(tabKey)) return;
+  if (!window.confirm(t('ohino.closeStreamingConfirm'))) {
     event.preventDefault();
     return;
   }
@@ -563,7 +563,7 @@ watch(
 
 onMounted(async () => {
   document.addEventListener('click', handleCodeCopyClick);
-  window.addEventListener('friday-before-tab-close', handleTabCloseRequest);
+  window.addEventListener('ohino-before-tab-close', handleTabCloseRequest);
   await initConversation();
   messagesContainer.value?.addEventListener('scroll', checkScrollPosition);
 });
@@ -571,7 +571,7 @@ onMounted(async () => {
 onActivated(() => {
   syncSessionRoute();
   // 待发送的新消息优先，即使当前会话仍在后台输出也必须先切到新会话
-  if (fridayStore.pendingLaunches[ownTabKey] || fridayStore.pendingLaunches._default) {
+  if (ohinoStore.pendingLaunches[ownTabKey] || ohinoStore.pendingLaunches._default) {
     initConversation();
     scrollToBottom(true);
     return;
@@ -593,7 +593,7 @@ onDeactivated(() => {
 onUnmounted(() => {
   if (scrollFrame !== null) window.cancelAnimationFrame(scrollFrame);
   document.removeEventListener('click', handleCodeCopyClick);
-  window.removeEventListener('friday-before-tab-close', handleTabCloseRequest);
+  window.removeEventListener('ohino-before-tab-close', handleTabCloseRequest);
   messagesContainer.value?.removeEventListener('scroll', checkScrollPosition);
 });
 </script>

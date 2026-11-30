@@ -27,7 +27,7 @@
           </span>
           <span class="tag-name">{{ att.name }}</span>
           <span class="tag-type-badge">{{ att.typeLabel }}</span>
-          <button class="tag-remove" @click="$emit('removeAttachment', idx)" :title="t('friday.remove')">
+          <button class="tag-remove" @click="$emit('removeAttachment', idx)" :title="t('ohino.remove')">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -40,7 +40,7 @@
       <textarea
         ref="textareaRef"
         class="main-input"
-        :placeholder="isStreaming ? t('friday.aiThinking') : placeholder"
+        :placeholder="isStreaming ? t('ohino.aiThinking') : placeholder"
         rows="1"
         @input="handleInput"
         @keydown.enter.exact="handleSendKeydown"
@@ -54,13 +54,13 @@
 
         <div class="action-right">
           <template v-if="showReferenceButtons">
-            <button class="action-btn icon-only" type="button" @click.stop="toggleLinkDropdown($event)" :title="t('friday.referenceNoteFile')">
+            <button class="action-btn icon-only" type="button" @click.stop="toggleLinkDropdown($event)" :title="t('ohino.referenceNoteFile')">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
               </svg>
             </button>
 
-            <button v-if="showKbButton" class="action-btn icon-only" type="button" @click.stop="toggleKbDropdown($event)" :title="t('friday.referenceKb')">
+            <button v-if="showKbButton" class="action-btn icon-only" type="button" @click.stop="toggleKbDropdown($event)" :title="t('ohino.referenceKb')">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
                 <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
@@ -108,27 +108,27 @@
               <line x1="16" y1="13" x2="8" y2="13"></line>
               <line x1="16" y1="17" x2="8" y2="17"></line>
             </svg>
-            <span>{{ t('friday.selectNote') }}</span>
+            <span>{{ t('ohino.selectNote') }}</span>
           </div>
           <div class="link-menu-item item-kb-file" @click="openKbFileSelect">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
             </svg>
-            <span>{{ t('friday.selectKbFile') }}</span>
+            <span>{{ t('ohino.selectKbFile') }}</span>
           </div>
         </div>
       </div>
 
       <div v-if="showKbDropdown" class="dropdown-overlay" :style="kbDropdownStyle" @click.stop>
         <div class="dropdown-panel kb-dropdown">
-          <div v-if="!selectableKbList || selectableKbList.length === 0" class="kb-empty">{{ t('friday.kbEmpty') }}</div>
+          <div v-if="!selectableKbList || selectableKbList.length === 0" class="kb-empty">{{ t('ohino.kbEmpty') }}</div>
           <template v-else>
-            <div class="kb-item" @click="selectKnowledgeBase(t('friday.allKb'), null)">
+            <div class="kb-item" @click="selectKnowledgeBase(t('ohino.allKb'), null)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kb-item-icon-fallback">
                 <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
                 <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
               </svg>
-              <span class="kb-item-name">{{ t('friday.allKb') }}</span>
+              <span class="kb-item-name">{{ t('ohino.allKb') }}</span>
             </div>
             <template v-for="category in selectableKbList" :key="category.id">
               <div v-if="category.items.length > 0" class="kb-category">

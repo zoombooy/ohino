@@ -263,7 +263,7 @@ const formatDateTime = (dateStr) => {
 
 const openSession = (session) => {
   router.push({
-    name: 'friday-chat',
+    name: 'ohino-chat',
     params: { sessionId: session.id },
     query: { mode: session.mode || 'chat', title: session.title || '' }
   });

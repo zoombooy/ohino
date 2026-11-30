@@ -1,17 +1,17 @@
 <template>
   <aside
     class="conversation-history"
-    :style="{ '--history-width': `${fridayStore.historySidebarWidth}px` }"
-    :aria-label="t('friday.historyTitle')"
+    :style="{ '--history-width': `${ohinoStore.historySidebarWidth}px` }"
+    :aria-label="t('ohino.historyTitle')"
   >
     <div class="history-heading">
-      <span>{{ t('friday.historyTitle') }}</span>
-      <button class="history-icon-btn" type="button" :title="t('friday.historyCollapse')" @click="$emit('collapse')">
+      <span>{{ t('ohino.historyTitle') }}</span>
+      <button class="history-icon-btn" type="button" :title="t('ohino.historyCollapse')" @click="$emit('collapse')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
       </button>
-      <button class="history-icon-btn" type="button" :title="t('friday.newConversation')" @click="$emit('create')">
+      <button class="history-icon-btn" type="button" :title="t('ohino.newConversation')" @click="$emit('create')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 5v14"></path>
           <path d="M5 12h14"></path>
@@ -24,7 +24,7 @@
         <circle cx="11" cy="11" r="6.5"></circle>
         <path d="m16 16 4 4"></path>
       </svg>
-      <input v-model="historySearch" type="search" :placeholder="t('friday.historySearch')" @focus="historySearchFocused = true" @blur="historySearchFocused = false" />
+      <input v-model="historySearch" type="search" :placeholder="t('ohino.historySearch')" @focus="historySearchFocused = true" @blur="historySearchFocused = false" />
     </label>
 
     <div class="history-list">
@@ -37,7 +37,7 @@
           role="button"
           tabindex="0"
           :class="{ active: session.id === currentSessionId }"
-          :title="session.title || t('friday.untitledSession')"
+          :title="session.title || t('ohino.untitledSession')"
           @click="$emit('select', session)"
           @keydown.enter="$emit('select', session)"
           @keydown.space.prevent="$emit('select', session)"
@@ -50,12 +50,12 @@
             <path d="M16 10h.01"></path>
           </svg>
           <span class="history-session-content">
-            <span class="history-session-title">{{ session.title || t('friday.untitledSession') }}</span>
+            <span class="history-session-title">{{ session.title || t('ohino.untitledSession') }}</span>
           </span>
           <button
             class="history-session-menu-btn"
             type="button"
-            :title="t('friday.moreActions')"
+            :title="t('ohino.moreActions')"
             @click.stop="toggleHistorySessionMenu(session.id, $event)"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -66,10 +66,10 @@
           </button>
         </div>
       </template>
-      <div v-else class="history-state">{{ historySearch ? t('friday.historyNoMatch') : t('friday.historyEmpty') }}</div>
+      <div v-else class="history-state">{{ historySearch ? t('ohino.historyNoMatch') : t('ohino.historyEmpty') }}</div>
     </div>
 
-    <div class="history-footer">{{ t('friday.historyFooter') }}</div>
+    <div class="history-footer">{{ t('ohino.historyFooter') }}</div>
     <div class="history-resizer" @mousedown.prevent="startHistoryResize"></div>
   </aside>
 
@@ -135,11 +135,11 @@ import { useI18n } from 'vue-i18n';
 import { electronService } from '@/services/electron';
 import { Pencil, Share2, Trash2 } from 'lucide-vue-next';
 import SaveNoteIcon from '@/components/icons/SaveNoteIcon.vue';
-import { useFridayStore } from '@/store';
+import { useOhinoStore } from '@/store';
 import ShareSessionModal from '@/views/history/ShareSessionModal.vue';
-import { useConversationSummary } from '@/views/friday/composables/useConversationSummary';
-import { useToast } from '@/views/friday/composables/useToast';
-import { mapHistoryMessage } from '@/views/friday/utils/messages';
+import { useConversationSummary } from '@/views/ohino/composables/useConversationSummary';
+import { useToast } from '@/views/ohino/composables/useToast';
+import { mapHistoryMessage } from '@/views/ohino/utils/messages';
 
 const props = defineProps({
   sessions: { type: Array, default: () => [] },
@@ -150,7 +150,7 @@ const props = defineProps({
 const emit = defineEmits(['select', 'create', 'deleted', 'renamed', 'collapse']);
 
 const { t } = useI18n();
-const fridayStore = useFridayStore();
+const ohinoStore = useOhinoStore();
 
 const historySearch = ref('');
 const historySearchFocused = ref(false);
@@ -173,7 +173,7 @@ let historyResizeStartWidth = 0;
 const filteredSessions = computed(() => {
   const keyword = historySearch.value.trim().toLowerCase();
   if (!keyword) return props.sessions;
-  return props.sessions.filter(session => (session.title || t('friday.untitledSession')).toLowerCase().includes(keyword));
+  return props.sessions.filter(session => (session.title || t('ohino.untitledSession')).toLowerCase().includes(keyword));
 });
 
 function toggleHistorySessionMenu(sessionId, event) {
@@ -200,7 +200,7 @@ function deleteHistorySession() {
   const session = props.sessions.find(item => item.id === sessionId);
   if (!session) return;
   historyDeleteSessionId.value = session.id;
-  historyDeleteTitle.value = session.title || t('friday.untitledSession');
+  historyDeleteTitle.value = session.title || t('ohino.untitledSession');
   showHistoryDeleteDialog.value = true;
   closeHistorySessionMenu();
 }
@@ -210,7 +210,7 @@ async function confirmHistoryDelete() {
   if (!sessionId) return;
   try {
     await electronService.invoke('delete_session', { sessionId });
-    fridayStore.removeHistorySession(sessionId);
+    ohinoStore.removeHistorySession(sessionId);
     emit('deleted', sessionId);
   } catch (err) {
     console.error('Failed to delete session:', err);
@@ -268,7 +268,7 @@ async function confirmHistoryRename() {
   }
   try {
     await electronService.invoke('update_session_title', { sessionId, title });
-    fridayStore.patchHistorySession(sessionId, { title });
+    ohinoStore.patchHistorySession(sessionId, { title });
     emit('renamed', { sessionId, title });
   } catch (err) {
     console.error('Failed to rename session:', err);
@@ -278,19 +278,19 @@ async function confirmHistoryRename() {
 
 function startHistoryResize(event) {
   historyResizeStartX = event.clientX;
-  historyResizeStartWidth = fridayStore.historySidebarWidth;
+  historyResizeStartWidth = ohinoStore.historySidebarWidth;
   window.addEventListener('mousemove', resizeHistorySidebar);
   window.addEventListener('mouseup', stopHistoryResize);
 }
 
 function resizeHistorySidebar(event) {
-  fridayStore.setHistorySidebarWidth(historyResizeStartWidth + event.clientX - historyResizeStartX);
+  ohinoStore.setHistorySidebarWidth(historyResizeStartWidth + event.clientX - historyResizeStartX);
 }
 
 function stopHistoryResize() {
   window.removeEventListener('mousemove', resizeHistorySidebar);
   window.removeEventListener('mouseup', stopHistoryResize);
-  fridayStore.persistHistorySidebarWidth();
+  ohinoStore.persistHistorySidebarWidth();
 }
 
 onUnmounted(stopHistoryResize);

@@ -7,7 +7,7 @@
  *
  * 两条数据通路：
  *   1. 用户输入 -> 检索 MCP 工具 -> agent.inject() / pre-step 合并 -> 模型可见上下文
- *   2. session/event -> 结构化摘录 -> /memories/HARNESS.md -> Friday 长期记忆
+ *   2. session/event -> 结构化摘录 -> /memories/HARNESS.md -> o-hino 长期记忆
  *
  * 注意：DSH 的 agent.inject() 只把消息排进下一次 pre-step，不会唤醒 driver。
  * 因此插件还要在 agent/pre-step 中把已完成的检索结果并入当前批次，否则
@@ -21,7 +21,7 @@ export const MEMORY_SECTION_END = '<!-- o-hino-harness-memory:end -->'
 
 export const DEFAULT_HARNESS_MEMORY = `# Harness 会话摘录
 
-> DeepSeek Harness 会话中的重要回复会自动投影到此处，供 Friday 跨会话参考。
+> DeepSeek Harness 会话中的重要回复会自动投影到此处，供 o-hino 跨会话参考。
 > 本文件由插件维护，两个标记之间的内容会被覆盖，标记外的内容可以手动编辑。
 
 ${MEMORY_SECTION_START}

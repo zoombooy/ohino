@@ -161,6 +161,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const dataDir = process.argv[2]
     || process.env.O_HINO_DATA_DIR
+    // 品牌重命名前的环境变量名，老用户脚本里可能还在用
     || process.env.HAPPY_FRIDAY_DATA_DIR
     || path.join(process.cwd(), 'app-data')
   const changed = runMigration(dataDir)

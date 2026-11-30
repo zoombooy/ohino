@@ -6,9 +6,9 @@ import { renderScan } from './utils/render-scan'
 import './assets/styles/main.css'
 import App from './App.vue'
 
-// 品牌从 happy-friday 改为 o-hino：一次性把旧 localStorage 键搬到新键，
-// 只在目标键不存在时迁移，保留用户已有的模型/主题/会话等设置。旧键不删除，
-// 以便回退到旧版本时仍可读取。
+// 历史品牌键迁移（历史兼容，勿改左侧旧键名）：早期版本用 happy-friday-* 作为
+// localStorage 键，后来统一为 o-hino-*。一次性把旧键搬到新键，只在目标键不存在时
+// 迁移，保留用户已有的模型/主题/会话等设置。旧键不删除，以便回退到旧版本时仍可读取。
 function migrateLegacyStorageKeys() {
   const legacyToNew = [
     ['happy-friday-selected-model', 'o-hino-selected-model'],

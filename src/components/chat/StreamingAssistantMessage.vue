@@ -22,7 +22,7 @@
 
 <script setup>
 import AIMessage from './AIMessage.vue';
-import AgentMessageBlock from '@/views/friday/components/AgentMessageBlock.vue';
+import AgentMessageBlock from '@/views/ohino/components/AgentMessageBlock.vue';
 
 // 流式消息独立成组件：父组件只传入由 ref 组成的稳定 state 对象，
 // 不在自己的模板里读取流式文本，从而避免每个 token 触发整个会话/弹窗重渲染。

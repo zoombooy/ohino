@@ -4,7 +4,7 @@ import DeepSeekHarness from '@/views/harness/DeepSeekHarness.vue'
 export const routes = [
   {
     path: '/',
-    redirect: '/friday'
+    redirect: '/ohino'
   },
   {
     path: '/knowledge',
@@ -105,18 +105,20 @@ export const routes = [
     component: () => import('@/views/settings/SettingsFlywheel.vue')
   },
   {
-    path: '/friday',
-    component: () => import('@/views/friday/FridayLayout.vue'),
+    path: '/ohino',
+    // 兼容旧链接：早期版本对话模块路径为 /friday
+    alias: '/friday',
+    component: () => import('@/views/ohino/OhinoLayout.vue'),
     children: [
       {
         path: '',
-        name: 'friday',
-        component: () => import('@/views/friday/FridayHome.vue')
+        name: 'ohino',
+        component: () => import('@/views/ohino/OhinoHome.vue')
       },
       {
         path: 'chat/:sessionId?',
-        name: 'friday-chat',
-        component: () => import('@/views/friday/FridayConversation.vue')
+        name: 'ohino-chat',
+        component: () => import('@/views/ohino/OhinoConversation.vue')
       }
     ]
   },
@@ -124,7 +126,7 @@ export const routes = [
     // 内网分享：复用对话界面，通过 meta.share 标记为分享模式（隐藏输入框）
     path: '/share/:sessionId',
     name: 'share',
-    component: () => import('@/views/friday/FridayConversation.vue'),
+    component: () => import('@/views/ohino/OhinoConversation.vue'),
     meta: { share: true }
   },
   {

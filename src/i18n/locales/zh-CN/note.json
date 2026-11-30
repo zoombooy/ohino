@@ -126,7 +126,7 @@
     "exportMarkdown": "导出 Markdown",
     "presentation": "切换演示模式",
     "backToEdit": "切换编辑模式",
-    "fridayAssistant": "o-hino 助理"
+    "ohinoAssistant": "o-hino 助理"
   },
   "presentation": {
     "prev": "上一页",
@@ -203,7 +203,7 @@
     "title": "o-hino 助理",
     "assistant": "o-hino 助理",
     "emptyText": "向 o-hino 提问，可获取写作帮助",
-    "askFriday": "向 o-hino 提问，可获取写作帮助",
+    "askOhino": "向 o-hino 提问，可获取写作帮助",
     "emptyHint": "主人，我可以使用写作Agent帮您修改这篇笔记",
     "quickPromptSummarize": "帮我归纳总结这篇笔记",
     "quickPromptTranslate": "将本篇笔记翻译为英语",

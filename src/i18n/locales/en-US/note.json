@@ -126,7 +126,7 @@
     "exportMarkdown": "Export Markdown",
     "presentation": "Switch to presentation",
     "backToEdit": "Switch to edit mode",
-    "fridayAssistant": "o-hino Assistant"
+    "ohinoAssistant": "o-hino Assistant"
   },
   "presentation": {
     "prev": "Previous slide",
@@ -203,7 +203,7 @@
     "title": "o-hino Assistant",
     "assistant": "o-hino Assistant",
     "emptyText": "Ask o-hino for writing help",
-    "askFriday": "Ask o-hino for writing help",
+    "askOhino": "Ask o-hino for writing help",
     "emptyHint": "Master, I can use the writing Agent to help you modify this note",
     "quickPromptSummarize": "Summarize this note for me",
     "quickPromptTranslate": "Translate this note into English",

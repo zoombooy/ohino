@@ -30,7 +30,7 @@ import { setI18nLanguage } from '@/i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { allMenuConfigs, isElectronEnvironment } from '@/config/menu';
 import { useTheme } from '@/utils/theme';
-import { resolveFridayTabPath } from '@/utils/fridayNavigation';
+import { resolveOhinoTabPath } from '@/utils/ohinoNavigation';
 import { openMarkdownAsNotePage } from '@/utils/markdownImport';
 import { restoreSession, scheduleSessionSave, flushSessionSave } from '@/utils/tabSession';
 import { useKnowledgeStore } from '@/store';
@@ -51,7 +51,7 @@ const hasVisitedHarness = ref(false);
 const routerViewKey = computed(() => {
   if (route.meta?.share) return route.fullPath;
   if (typeof route.query.__tab === 'string' && route.query.__tab) return route.query.__tab;
-  if (route.path.startsWith('/friday')) return tabStore.activeTabId || 'friday';
+  if (route.path.startsWith('/ohino')) return tabStore.activeTabId || 'ohino';
   return route.fullPath;
 });
 
@@ -158,16 +158,16 @@ watch(
     if (activeTab) {
       const activeRootPath = '/' + activeTab.path.split('/')[1];
       if (activeRootPath === rootPath) {
-        const nextPath = rootPath === '/friday' ? resolveFridayTabPath(newPath, activeTab.id) : newPath;
+        const nextPath = rootPath === '/ohino' ? resolveOhinoTabPath(newPath, activeTab.id) : newPath;
         tabStore.updateTabFullPath(activeTab.id, nextPath);
         if (nextPath !== newPath) router.replace(nextPath);
         return;
       }
     }
 
-    if (rootPath === '/friday') {
-      const tab = tabStore.addFridayTab();
-      const nextPath = resolveFridayTabPath(newPath, tab.id);
+    if (rootPath === '/ohino') {
+      const tab = tabStore.addOhinoTab();
+      const nextPath = resolveOhinoTabPath(newPath, tab.id);
       tabStore.updateTabFullPath(tab.id, nextPath);
       if (nextPath !== newPath) router.replace(nextPath);
     } else {
@@ -240,19 +240,19 @@ onMounted(async () => {
     window.addEventListener('beforeunload', flushSessionSave);
     unlistenBeforeUnload = () => window.removeEventListener('beforeunload', flushSessionSave);
 
-    // 启动首页：仅在无会话恢复且仍停留在初始 Friday 页面时跳转，避免打断恢复结果
+    // 启动首页：仅在无会话恢复且仍停留在初始 o-hino 页面时跳转，避免打断恢复结果
     if (!sessionRestored) {
       await router.isReady();
-      const homePage = typeof config?.homePage === 'string' && config.homePage ? config.homePage : '/friday';
-      if (homePage !== '/friday' && route.path.startsWith('/friday')) {
+      const homePage = typeof config?.homePage === 'string' && config.homePage ? config.homePage : '/ohino';
+      if (homePage !== '/ohino' && route.path.startsWith('/ohino')) {
         const homeKey = homePage.split('/')[1];
-        const moduleEnabled = homeKey === 'friday' || appStore.sidebarModules[homeKey] !== false;
-        const initialFridayTab = tabStore.openedTabs.find(t => t.path === '/friday');
-        if (moduleEnabled && initialFridayTab) {
+        const moduleEnabled = homeKey === 'ohino' || appStore.sidebarModules[homeKey] !== false;
+        const initialOhinoTab = tabStore.openedTabs.find(t => t.path === '/ohino');
+        if (moduleEnabled && initialOhinoTab) {
           try {
             await router.replace(homePage);
-            if (tabStore.activeTabId !== initialFridayTab.id) {
-              tabStore.openedTabs = tabStore.openedTabs.filter(t => t.id !== initialFridayTab.id);
+            if (tabStore.activeTabId !== initialOhinoTab.id) {
+              tabStore.openedTabs = tabStore.openedTabs.filter(t => t.id !== initialOhinoTab.id);
             }
           } catch (_e) {}
         }

@@ -29,23 +29,34 @@
 
 ## 二、刻意保留的旧名（兼容用途）
 
-以下 3 处保留旧品牌名是**升级兼容逻辑**，不是遗漏：
+以下 4 处保留旧品牌名是**升级兼容逻辑**，不是遗漏：
 
 | 位置 | 用途 |
 |---|---|
 | `scripts/migrate-harness-config.mjs` 读 `happy-friday.patch.yml` | 清理旧版本升级上来的 patch 文件 |
 | `scripts/migrate-harness-config.mjs` 读 `HAPPY_FRIDAY_DATA_DIR` | 旧环境变量名回退 |
 | `src-electron/harness/index.js` `delete refs.HAPPY_FRIDAY_HARNESS_API_KEY` | 清理旧凭证 key，避免残留 |
+| `src/main.js` `migrateLegacyStorageKeys()` 里的 `happy-friday-*` | 旧 localStorage 键迁移（搬值不删键） |
 
-组件文件名（`FridayHome.vue` / `FridayConversation.vue` / `FridayLayout.vue` 等）、路由名 `friday`、store 模块 `friday.js`、i18n 键名（`friday.*`）等**代码标识符未改**——它们不影响 UI，改名只会破坏 import 路径和路由引用，收益为零。
+## 二之二、代码标识符已全量改为 ohino（第二批）
+
+第一批只改了品牌与 UI 文案，组件文件名、路由名、store 模块、i18n 键名仍是旧命名。第二批已全部改掉：
+
+- 目录/文件：`src/views/friday/` → `src/views/ohino/`，`FridayComposer.vue` / `FridayHome.vue` / `FridayConversation.vue` / `FridayLayout.vue` / `FridayAssistant.vue` → `Ohino*`；`store/modules/friday.js` → `ohino.js`；`utils/fridayNavigation.js` → `ohinoNavigation.js`；`i18n/locales/*/friday.json` → `ohino.json`
+- 标识符：组件名 / `useFridayStore` → `useOhinoStore` / `addFridayTab` / `fridayNavigation` 系列 / CSS 类 `.friday-*` → `.ohino-*` / i18n 命名空间 `friday.*` → `ohino.*`
+- 路由：`/friday` → `/ohino`，路由名 `friday` / `friday-chat` → `ohino` / `ohino-chat`；`/friday` 保留为 `alias`，旧书签仍可打开
+- 数据：数据库文件 `friday.db` → `ohino.db`（首次启动就地改名，见 `src-electron/legacy-names.js`）
+- 标签页：id 前缀 `friday-N` → `ohino-N`，恢复会话时自动转换（含 `__tab` 查询参数与 `i18nKey`）
+- 备份：`friday-backup-*.zip` 仍可识别与恢复；Office CLI `happyfriday-office.cjs` → `ohino-office.cjs`
+
+旧命名的迁移字面量集中在两个文件：`src-electron/legacy-names.js`（主进程）、`src/utils/legacyNames.js`（渲染层）。确认线上用户数据迁移完成前不要删除。
 
 ## 三、验证
 
-- 全量测试：`node --test scripts/tests/*.test.mjs` → **29/29 通过**
-- 语法校验：改动的核心 JS 全部 `node --check` 通过
-- JSON 校验：28 个 JSON 全部可解析
+- 全量测试：`node --test scripts/tests/*.test.mjs` → **69/69 通过**
 - 构建：`npm run build` 通过
-- 启动：`npm run electron:dev`，窗口标题显示 `o-hino`
+- 启动：窗口标题显示 `o-hino`，路由自动落到 `/ohino`，旧标签页 `friday-3` 恢复为 `ohino-3`
+- 库文件：启动后 `app-data/friday.db` 自动改名为 `app-data/ohino.db`
 
 ## 四、启动方式（提醒）
 

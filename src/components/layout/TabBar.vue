@@ -33,14 +33,14 @@
               class="tab-icon"
             />
             <span class="tab-title">{{ tab.title || t(tab.i18nKey) }}</span>
-            <button v-if="!(tabStore.openedTabs.length === 1 && tab.path === '/friday')" :class="['tab-close-btn', { 'is-visible': tabStore.activeTabId === tab.id }]" @click.stop="closeTab(tab.id)">
+            <button v-if="!(tabStore.openedTabs.length === 1 && tab.path === '/ohino')" :class="['tab-close-btn', { 'is-visible': tabStore.activeTabId === tab.id }]" @click.stop="closeTab(tab.id)">
               <X :size="12" :stroke-width="2" />
             </button>
           </div>
         </template>
       </div>
 
-      <button class="add-tab-btn" @click="addFridayTab">
+      <button class="add-tab-btn" @click="addOhinoTab">
         <Plus :size="16" :stroke-width="2.5" />
       </button>
 
@@ -230,8 +230,8 @@ const switchTab = (tab) => {
   }
 };
 
-const requestFridayClose = async (id) => {
-  const event = new CustomEvent('friday-before-tab-close', {
+const requestOhinoClose = async (id) => {
+  const event = new CustomEvent('ohino-before-tab-close', {
     cancelable: true,
     detail: { tabId: id, promise: null }
   });
@@ -257,14 +257,14 @@ const requestOfficeAutoSave = async (id) => {
 };
 
 const closeTab = async (id) => {
-  if (!(await requestFridayClose(id))) return;
+  if (!(await requestOhinoClose(id))) return;
   await requestOfficeAutoSave(id);
   tabStore.removeTab(id);
   navigateToActiveTab();
 };
 
 const handleTabDoubleClick = (tab) => {
-  if (tabStore.openedTabs.length === 1 && tab.path === '/friday') return;
+  if (tabStore.openedTabs.length === 1 && tab.path === '/ohino') return;
   closeTab(tab.id);
 };
 
@@ -359,8 +359,8 @@ const handleKeydown = (event) => {
   if (event.key === 'Escape') hideContextMenu();
 };
 
-const addFridayTab = () => {
-  const tab = tabStore.addFridayTab();
+const addOhinoTab = () => {
+  const tab = tabStore.addOhinoTab();
   router.push(tab.fullPath);
 };
 

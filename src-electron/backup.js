@@ -4,12 +4,24 @@ import { Worker } from 'worker_threads'
 import AdmZip from 'adm-zip'
 import { flushDb, closeDb, initDb } from './db.js'
 import { loadConfig, saveConfig, getDataDir } from './config.js'
+import { LEGACY_DB_FILE, LEGACY_BACKUP_PREFIX } from './legacy-names.js'
+
+/** 判断 zip 条目是否为数据库文件（兼容旧命名） */
+function isDbEntry(entryName) {
+  const base = entryName.split('/').pop()
+  return base === 'ohino.db' || base === LEGACY_DB_FILE
+}
+
+/** 判断文件名是否为应用生成的备份 zip（兼容旧命名） */
+function isBackupZip(name) {
+  return (name.startsWith('ohino-backup-') || name.startsWith(LEGACY_BACKUP_PREFIX)) && name.endsWith('.zip')
+}
 
 // 生成带时间戳的备份文件名
 function generateBackupName() {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
-  return `friday-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`
+  return `ohino-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`
 }
 
 /**
@@ -115,31 +127,31 @@ export async function restoreBackup(zipPath) {
 
     const zip = new AdmZip(zipPath)
 
-    // 验证 zip 内容：必须包含 friday.db
+    // 验证 zip 内容：必须包含数据库文件（兼容旧命名 friday.db 的历史备份）
     const entries = zip.getEntries()
-    const hasDb = entries.some(e => e.entryName === 'friday.db' || e.entryName.endsWith('/friday.db'))
+    const hasDb = entries.some(e => isDbEntry(e.entryName))
     if (!hasDb) {
-      return { success: false, error: '备份文件无效：缺少 friday.db' }
+      return { success: false, error: '备份文件无效：缺少 ohino.db' }
     }
 
     // 关闭数据库连接
     closeDb()
 
     // 解压到临时目录
-    const tmpDir = path.join(dataDir, '..', '.friday-restore-tmp')
+    const tmpDir = path.join(dataDir, '..', '.ohino-restore-tmp')
     if (fs.existsSync(tmpDir)) {
       fs.rmSync(tmpDir, { recursive: true, force: true })
     }
     fs.mkdirSync(tmpDir, { recursive: true })
     zip.extractAllTo(tmpDir, true)
 
-    // 如果解压出来有一层根目录（如 friday-backup-xxx/），进入它
+    // 如果解压出来有一层根目录（如 ohino-backup-xxx/），进入它
     let restoreRoot = tmpDir
     const tmpEntries = fs.readdirSync(tmpDir, { withFileTypes: true })
-    // 检查是否解压出了单个子目录且该子目录包含 friday.db
+    // 检查是否解压出了单个子目录且该子目录包含数据库文件
     if (tmpEntries.length === 1 && tmpEntries[0].isDirectory()) {
       const subDir = path.join(tmpDir, tmpEntries[0].name)
-      if (fs.existsSync(path.join(subDir, 'friday.db'))) {
+      if (fs.existsSync(path.join(subDir, 'ohino.db')) || fs.existsSync(path.join(subDir, LEGACY_DB_FILE))) {
         restoreRoot = subDir
       }
     }
@@ -181,7 +193,7 @@ function cleanOldBackups(dir, maxKeep) {
   try {
     const entries = fs.readdirSync(dir, { withFileTypes: true })
     const backups = entries
-      .filter(e => !e.isDirectory() && e.name.startsWith('friday-backup-') && e.name.endsWith('.zip'))
+      .filter(e => !e.isDirectory() && isBackupZip(e.name))
       .map(e => {
         const fullPath = path.join(dir, e.name)
         const stat = fs.statSync(fullPath)

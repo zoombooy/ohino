@@ -5,8 +5,8 @@ import {
   providerIcons,
   inferCapabilities,
   inferContextLabel
-} from '@/views/friday/constants';
-import { useFridayStore } from '@/store';
+} from '@/views/ohino/constants';
+import { useOhinoStore } from '@/store';
 
 export function loadCustomModelsFromStorage() {
   try {
@@ -33,7 +33,7 @@ export function loadModelConfig(modelId) {
 }
 
 export function useModelCatalog() {
-  const fridayStore = useFridayStore();
+  const ohinoStore = useOhinoStore();
   const customModels = ref([]);
 
   const modelList = computed(() => customModels.value.map(model => ({
@@ -51,9 +51,9 @@ export function useModelCatalog() {
 
   function loadCustomModels() {
     customModels.value = loadCustomModelsFromStorage();
-    const selectedId = fridayStore.modelId || localStorage.getItem(SELECTED_MODEL_KEY);
+    const selectedId = ohinoStore.modelId || localStorage.getItem(SELECTED_MODEL_KEY);
     const exists = customModels.value.some(model => model.id === selectedId);
-    fridayStore.setModelId(exists ? selectedId : (customModels.value[0]?.id || ''));
+    ohinoStore.setModelId(exists ? selectedId : (customModels.value[0]?.id || ''));
   }
 
   return {

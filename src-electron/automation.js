@@ -217,7 +217,7 @@ async function runAgent(task, trigger) {
     db.updateSessionTimestamp(session.id)
     db.completeAutomationRun(run.id, { status: 'failed', error: errorMessage })
     emitStream(CHAT_ERROR, { requestId, sessionId: session.id, error: errorMessage })
-    // Keep a completed failure readable from the shared Friday session.
+    // Keep a completed failure readable from the shared o-hino session.
     emitStream(CHAT_DONE, { requestId, sessionId: session.id, fullContent: errorMessage, reasoningContent: '', messageId: assistantMessage.id })
   } finally {
     activeTaskIds.delete(task.id)

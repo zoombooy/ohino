@@ -4,7 +4,7 @@ export const useTabStore = defineStore('tabs', {
   state: () => ({
     openedTabs: [],
     activeTabId: '',
-    fridayCounter: 0
+    ohinoCounter: 0
   }),
   actions: {
     addTab(tab) {
@@ -14,14 +14,14 @@ export const useTabStore = defineStore('tabs', {
       }
       this.activeTabId = tab.id
     },
-    addFridayTab() {
-      this.fridayCounter++
-      const id = `friday-${this.fridayCounter}`
+    addOhinoTab() {
+      this.ohinoCounter++
+      const id = `ohino-${this.ohinoCounter}`
       const tab = {
         id,
-        path: '/friday',
-        fullPath: `/friday?__tab=${id}`,
-        i18nKey: 'friday.title',
+        path: '/ohino',
+        fullPath: `/ohino?__tab=${id}`,
+        i18nKey: 'ohino.title',
         icon: 'Bot'
       }
       this.openedTabs.push(tab)
@@ -55,7 +55,7 @@ export const useTabStore = defineStore('tabs', {
             const nextIndex = Math.min(index, this.openedTabs.length - 1)
             this.activeTabId = this.openedTabs[nextIndex].id
           } else {
-            this.addFridayTab()
+            this.addOhinoTab()
           }
         }
       }
@@ -70,7 +70,7 @@ export const useTabStore = defineStore('tabs', {
     closeAllTabs() {
       this.openedTabs = []
       this.activeTabId = ''
-      return this.addFridayTab()
+      return this.addOhinoTab()
     },
     moveTab(id, direction) {
       const index = this.openedTabs.findIndex(t => t.id === id)
@@ -98,10 +98,10 @@ export const useTabStore = defineStore('tabs', {
       return true
     },
     // 会话恢复：整体替换标签列表与激活项（不做存在性校验，校验由恢复逻辑负责）
-    restoreTabs(tabs, activeTabId, fridayCounter) {
+    restoreTabs(tabs, activeTabId, ohinoCounter) {
       this.openedTabs = Array.isArray(tabs) ? tabs : []
       this.activeTabId = activeTabId || (this.openedTabs.length > 0 ? this.openedTabs[this.openedTabs.length - 1].id : '')
-      this.fridayCounter = fridayCounter || 0
+      this.ohinoCounter = ohinoCounter || 0
     },
     setActiveTab(id) {
       this.activeTabId = id

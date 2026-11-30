@@ -31,6 +31,8 @@ const pointerFilePath = isDev
 /** 迁移白名单：仅复制应用自身数据，跳过日志与 Chromium 缓存 */
 const MIGRATE_ENTRIES = [
   'config.json',
+  'ohino.db',
+  // 旧命名数据库（见 legacy-names.js），迁移后由 db 层就地改名
   'friday.db',
   'knowledge',
   'app-settings.json',

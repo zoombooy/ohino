@@ -134,13 +134,13 @@ function serveSharedConversationPage(res, sessionId) {
       return
     }
 
-    const title = session.title || 'Friday Conversation'
+    const title = session.title || 'o-hino Conversation'
     const messages = db.getMessages(sessionId)
     const content = messages
       .map((message) => {
         const text = getSharedMessageContent(message)
         if (!text) return ''
-        const role = message.role === 'user' ? 'You' : 'Friday'
+        const role = message.role === 'user' ? 'You' : 'o-hino'
         const roleClass = message.role === 'user' ? 'user' : 'assistant'
         return `<div class="message ${roleClass}"><div class="role">${role}</div><div class="content">${escapeHtml(text)}</div></div>`
       })

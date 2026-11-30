@@ -40,7 +40,7 @@ jobs:
             build-target: --linux
             platform-key: linux-x64
             unpacked-dir: linux-unpacked
-            artifact-name: HappyFriday-Linux-x64
+            artifact-name: Ohino-Linux-x64
           - os: ubuntu-24.04-arm
             arch: arm64
             arch-flag: --arm64
@@ -49,7 +49,7 @@ jobs:
             build-target: --linux AppImage
             platform-key: linux-arm64
             unpacked-dir: linux-arm64-unpacked
-            artifact-name: HappyFriday-Linux-arm64
+            artifact-name: Ohino-Linux-arm64
 
     steps:
       - name: Checkout code
@@ -104,7 +104,7 @@ jobs:
 
       - name: Build office bundles (editors + CLI + xlsx-sidecar)
         # build-office.mjs compiles the vendor/happyoffice editors, the
-        # happyfriday-office CLI and the native xlsx-sidecar. The sidecar is
+        # ohino-office CLI and the native xlsx-sidecar. The sidecar is
         # an arch-specific binary, so each runner builds it natively and
         # stages everything into resources/office before electron-builder.
         run: npm run office:build
@@ -216,7 +216,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HappyFriday-Windows-x64
+          name: Ohino-Windows-x64
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30
@@ -238,7 +238,7 @@ jobs:
           - os: macos-14
             arch: arm64
             arch-flag: --arm64
-            artifact-name: HappyFriday-macOS-arm64
+            artifact-name: Ohino-macOS-arm64
 
     steps:
       - name: Checkout code

@@ -471,7 +471,7 @@ const formatDateFull = (date) => {
 const openSession = (session) => {
   if (selectedIds.value.size > 0) return;
   router.push({
-    name: 'friday-chat',
+    name: 'ohino-chat',
     params: { sessionId: session.id },
     query: { mode: session.mode || 'chat', title: session.title || '' }
   });

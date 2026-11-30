@@ -1,5 +1,5 @@
 /**
- * Friday 工具 -> DeepSeek Harness 工具清单桥接层
+ * o-hino 工具 -> DeepSeek Harness 工具清单桥接层
  * ==============================================
  *
  * 把 agent/tools/registry.js 中标记了 `exposedViaMcp: true` 的工具定义，
@@ -54,6 +54,6 @@ export function resolveToolApproval(execution = {}, approvalTools = []) {
   if (!names.includes(execution.name)) return null
   return {
     kind: 'ask',
-    reason: `Friday 工具 "${execution.name}" 会修改应用数据，请确认后继续。`
+    reason: `o-hino 工具 "${execution.name}" 会修改应用数据，请确认后继续。`
   }
 }

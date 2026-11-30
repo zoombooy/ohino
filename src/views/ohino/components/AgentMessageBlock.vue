@@ -2,12 +2,12 @@
   <div class="agent-response-block">
     <div class="agent-response-header">
       <div class="avatar ai-avatar"><span class="avatar-icon">✦</span></div>
-      <span class="ai-name">{{ t('friday.assistantName') }}</span>
+      <span class="ai-name">{{ t('ohino.assistantName') }}</span>
     </div>
     <div class="agent-timeline">
       <div v-if="hasReasoning" class="thinking-section">
         <button class="thinking-toggle" type="button" :aria-expanded="!thinkingCollapsed" @click="toggleThinking">
-          <span>{{ t('friday.thinkingProcess') }}</span>
+          <span>{{ t('ohino.thinkingProcess') }}</span>
           <svg class="thinking-arrow" :class="{ collapsed: thinkingCollapsed }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
@@ -18,7 +18,7 @@
         </div>
       </div>
       <div v-if="thinking && !hasReasoning" class="thinking-indicator">
-        <span class="thinking-text">{{ t('friday.thinking') }}</span>
+        <span class="thinking-text">{{ t('ohino.thinking') }}</span>
         <span class="thinking-dots"><span>.</span><span>.</span><span>.</span></span>
       </div>
       <template v-for="(seg, si) in segments" :key="seg.id || `${si}`">
@@ -44,14 +44,14 @@
             <line x1="12" y1="8" x2="12" y2="16"></line>
             <line x1="8" y1="12" x2="16" y2="12"></line>
           </svg>
-          <span class="tooltip">{{ t('friday.save') }}</span>
+          <span class="tooltip">{{ t('ohino.save') }}</span>
         </button>
         <button class="action-icon-btn" type="button" @click="$emit('action', 'copy')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
           </svg>
-          <span class="tooltip">{{ t('friday.copy') }}</span>
+          <span class="tooltip">{{ t('ohino.copy') }}</span>
         </button>
       </div>
       <div class="footer-right">
@@ -60,7 +60,7 @@
             <polyline points="9 14 4 9 9 4"></polyline>
             <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
           </svg>
-          <span class="tooltip">{{ t('friday.rollback') }}</span>
+          <span class="tooltip">{{ t('ohino.rollback') }}</span>
         </button>
       </div>
     </div>

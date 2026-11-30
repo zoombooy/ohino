@@ -25,15 +25,15 @@
 import { ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useFridayStore, useTabStore } from '@/store';
-import { loadModelConfig } from '@/views/friday/composables/useModelCatalog';
+import { useOhinoStore, useTabStore } from '@/store';
+import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog';
 import OfficeHome from './home/OfficeHome.vue';
 import NewDocNameDialog from './home/NewDocNameDialog.vue';
 
 const EDITOR_TYPES = ['docs', 'sheets', 'slides', 'pdf'];
 
 const api = window.electronAPI;
-const fridayStore = useFridayStore();
+const ohinoStore = useOhinoStore();
 const tabStore = useTabStore();
 const route = useRoute();
 const router = useRouter();
@@ -251,7 +251,7 @@ async function activateEditor() {
 
 // ---- AI 模型与生命周期 -----------------------------------------------------
 
-// 编辑器 AI 由 Friday 接管：把主窗口配置的模型推送给主进程桥接层
+// 编辑器 AI 由 o-hino 接管：把主窗口配置的模型推送给主进程桥接层
 function pushAiModel() {
   const model = loadModelConfig();
   if (api && model) {
@@ -277,7 +277,7 @@ onMounted(() => {
     resizeObserver.observe(rootRef.value);
   }
   pushAiModel();
-  unwatchModel = watch(() => fridayStore.modelId, pushAiModel);
+  unwatchModel = watch(() => ohinoStore.modelId, pushAiModel);
   unwatchLayoutSync = api.on?.('office-layout-sync', () => { syncBounds(); });
   if (api.on) {
     unwatchSaved = api.on('office-file-saved', ({ viewId: savedViewId, filePath }) => {

@@ -137,12 +137,12 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
-import { loadModelConfig } from '@/views/friday/composables/useModelCatalog'
-import { useFridayStore } from '@/store'
+import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog'
+import { useOhinoStore } from '@/store'
 
 const { t } = useI18n()
 const router = useRouter()
-const fridayStore = useFridayStore()
+const ohinoStore = useOhinoStore()
 
 const diagnosis = ref(null)
 const runs = ref([])
@@ -192,7 +192,7 @@ async function startOptimization() {
   optimizeError.value = ''
   lastResult.value = null
   try {
-    const model = loadModelConfig(fridayStore.modelId)
+    const model = loadModelConfig(ohinoStore.modelId)
     if (!model) {
       optimizeError.value = t('settings.flywheelNoModel')
       return

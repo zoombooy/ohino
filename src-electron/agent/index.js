@@ -142,7 +142,7 @@ export async function createAgent(modelConfig, options = {}) {
   //    系统提示词仍展示旧内容——后续 edit_file 的 old_string 与磁盘实际内容不符而失败，
   //    磁盘未被写入，重启后看似"丢失"。改为每次创建 Agent（即每次 invoke）时从磁盘实时
   //    读取注入系统提示词，确保 Agent 始终看到最新内容，edit_file 也能正确匹配。
-  //    - SOUL.md   定义 Friday 的人格与说话做事风格
+  //    - SOUL.md   定义 o-hino 的人格与说话做事风格
   //    - USER.md   记录用户的习惯与爱好
   //    - MEMORY.md 跨会话长期记忆
   //    - Agent.md  经验与技巧
@@ -163,7 +163,7 @@ export async function createAgent(modelConfig, options = {}) {
     store: getSharedStore(),
     skills: ['/SKILL/'],
     systemPrompt:
-      '你是 Friday Agent，一个集成在 o-hino 知识库应用中的智能助手。\n\n' +
+      '你是 o-hino，这个知识库应用里的智能助手。\n\n' +
       '## 核心能力\n' +
       '- 检索用户的个人/本地知识库（retrieve_knowledge）\n' +
       '- 管理笔记（search_notes / get_note / create_note / update_note）\n' +

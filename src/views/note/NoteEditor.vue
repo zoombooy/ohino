@@ -616,7 +616,7 @@
                   <path d="M2 12l10 5 10-5"></path>
                 </svg>
               </div>
-              <span class="sidebar-empty-text">{{ t('note.aiSidebar.askFriday') }}</span>
+              <span class="sidebar-empty-text">{{ t('note.aiSidebar.askOhino') }}</span>
               <span class="sidebar-empty-hint">{{ t('note.aiSidebar.emptyHint') }}</span>
               <div class="sidebar-quick-prompts">
                 <button class="quick-prompt-btn" @click="fillQuickPrompt(t('note.aiSidebar.quickPromptSummarize'))">{{ t('note.aiSidebar.quickPromptSummarize') }}</button>
@@ -729,7 +729,7 @@ import {
 import UserMessage from '@/components/chat/UserMessage.vue';
 import AIMessage from '@/components/chat/AIMessage.vue';
 import StreamingAssistantMessage from '@/components/chat/StreamingAssistantMessage.vue';
-import AgentMessageBlock from '@/views/friday/components/AgentMessageBlock.vue';
+import AgentMessageBlock from '@/views/ohino/components/AgentMessageBlock.vue';
 import ChatInputBox from '@/components/chat/ChatInputBox.vue';
 import { electronService } from '@/services/electron';
 import { getChatSession, setChatSession } from '@/utils/chatSessionCache';
@@ -1013,7 +1013,7 @@ const cleanupMarpListeners = () => {
   marpUnlisteners = [];
 };
 
-// 调用 Agent（参考笔记 Friday 助理）根据当前笔记内容生成 Marp 演示并保存到 marpContent
+// 调用 Agent（参考笔记 o-hino 助理）根据当前笔记内容生成 Marp 演示并保存到 marpContent
 const generateMarpContent = async () => {
   if (isGeneratingMarp.value) return;
   const model = loadModelConfig();
@@ -1033,7 +1033,7 @@ const generateMarpContent = async () => {
     isGeneratingMarp.value = false;
   };
 
-  // 写工具审批：与笔记侧边栏 Friday 助理保持一致，自动批准
+  // 写工具审批：与笔记侧边栏 o-hino 助理保持一致，自动批准
   marpUnlisteners.push(electronService.listen('agent-tool-approval', (event) => {
     if (event.payload.requestId !== requestId) return;
     electronService.invoke('agent-tool-approval-resume', {
@@ -2191,13 +2191,13 @@ async function sendChatMessage(text) {
     const refLines = [];
     for (const att of attachments.value) {
       if (att.type === 'note') {
-        refLines.push(`${t('friday.refNote')}${att.name}`);
+        refLines.push(`${t('ohino.refNote')}${att.name}`);
         backendAttachments.push({ kind: 'note', name: att.name, noteId: att.noteId });
       } else if (att.type === 'kb-file') {
-        refLines.push(`${t('friday.refDoc')}${att.name}`);
+        refLines.push(`${t('ohino.refDoc')}${att.name}`);
         backendAttachments.push({ kind: 'file', name: att.name, path: att.path });
       } else if (att.type === 'kb') {
-        refLines.push(`${t('friday.tagKb')}${att.name}`);
+        refLines.push(`${t('ohino.tagKb')}${att.name}`);
       }
     }
     if (refLines.length > 0) {
@@ -2307,8 +2307,8 @@ const handleNoteConfirm = (selectedNotes) => {
     attachments.value.push({
       id: ++attachmentIdCounter,
       type: 'note',
-      typeLabel: t('friday.tagNote'),
-      name: note.title || t('friday.untitledNote'),
+      typeLabel: t('ohino.tagNote'),
+      name: note.title || t('ohino.untitledNote'),
       noteId: note.id
     });
   }
@@ -2322,7 +2322,7 @@ const handleKbFileSelect = (file) => {
   attachments.value.push({
     id: ++attachmentIdCounter,
     type: 'kb-file',
-    typeLabel: t('friday.tagFile'),
+    typeLabel: t('ohino.tagFile'),
     name: file.name,
     path: file.path
   });
@@ -2336,7 +2336,7 @@ const handleSelectKb = (kb) => {
   attachments.value.push({
     id: ++attachmentIdCounter,
     type: 'kb',
-    typeLabel: t('friday.tagKb'),
+    typeLabel: t('ohino.tagKb'),
     name: kb.name,
     categoryId: kb.categoryId || null
   });
@@ -2540,7 +2540,7 @@ async function setupChatListeners() {
     }
   );
 
-  // 写操作工具需要审批；侧边栏场景与 Friday 日程助理保持一致，默认自动批准
+  // 写操作工具需要审批；侧边栏场景与 o-hino 日程助理保持一致，默认自动批准
   unlistenAgentApproval = electronService.listen(
     'agent-tool-approval',
     (event) => {

@@ -16,7 +16,7 @@
             <template v-else>
               <div class="bubble-text" v-html="renderContent(bubbleContent)"></div>
               <div class="bubble-footer">
-                <span class="bubble-timer">{{ isStreaming ? '生成中...' : 'Friday 助理' }}</span>
+                <span class="bubble-timer">{{ isStreaming ? '生成中...' : 'o-hino 助理' }}</span>
                 <button v-if="!isStreaming" class="bubble-copy" @click="copyContent" title="复制">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -38,7 +38,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 3l1.912 5.813a2 2 0 001.275 1.275L21 12l-5.813 1.912a2 2 0 00-1.275 1.275L12 21l-1.912-5.813a2 2 0 00-1.275-1.275L3 12l5.813-1.912a2 2 0 001.275-1.275L12 3z"/>
               </svg>
-              <span>Friday 日程助理</span>
+              <span>o-hino 日程助理</span>
             </div>
             <button class="close-btn" @click="close">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -55,7 +55,7 @@
               ref="inputRef"
               class="assistant-input"
               type="text"
-              :placeholder="isStreaming ? 'Friday 正在思考...' : '问我关于日程的任何问题...'"
+              :placeholder="isStreaming ? 'o-hino 正在思考...' : '问我关于日程的任何问题...'"
               :disabled="isStreaming"
               @input="handleInput"
               @keydown.enter.exact.prevent="handleSend"

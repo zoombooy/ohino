@@ -7,7 +7,7 @@
  *      用 agent.inject() 把结果排进下一次 pre-step；同时在 agent/pre-step
  *      里把已完成的检索结果并入当前批次，避免首轮对话晚一拍。
  *   2. 将 assistant/message 等持久事件投影到 /memories/HARNESS.md，
- *      让 Friday 的另一套 Agent 也能读到 Harness 会话中的重要结论。
+ *      让 o-hino 的另一套 Agent 也能读到 Harness 会话中的重要结论。
  *
  * 纯逻辑在 src-electron/harness/knowledgeBridge.js，本文件只负责插件生命周期与 IO。
  */

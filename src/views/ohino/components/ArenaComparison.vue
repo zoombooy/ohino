@@ -6,11 +6,11 @@
           <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"></path>
           <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"></path>
         </svg>
-        <span>{{ t('friday.modeArena') }}</span>
-        <span class="arena-meta">{{ run.participants.length }} {{ t('friday.arenaModels') }}</span>
+        <span>{{ t('ohino.modeArena') }}</span>
+        <span class="arena-meta">{{ run.participants.length }} {{ t('ohino.arenaModels') }}</span>
       </div>
       <span class="arena-status" :class="{ done: allDone }">
-        {{ allDone ? t('friday.arenaDone') : t('friday.arenaRunning') }}
+        {{ allDone ? t('ohino.arenaDone') : t('ohino.arenaRunning') }}
       </span>
     </div>
 
@@ -42,7 +42,7 @@
             v-html="renderMarkdown(participant.content)"
           ></div>
           <div v-else class="arena-waiting">
-            <span class="arena-dot"></span>{{ t('friday.arenaWaiting') }}
+            <span class="arena-dot"></span>{{ t('ohino.arenaWaiting') }}
           </div>
         </div>
 
@@ -57,7 +57,7 @@
             :disabled="!participant.done"
             @click="copyContent(participant.content)"
           >
-            {{ copiedId === participant.modelId ? t('friday.arenaCopied') : t('friday.arenaCopy') }}
+            {{ copiedId === participant.modelId ? t('ohino.arenaCopied') : t('ohino.arenaCopy') }}
           </button>
         </footer>
       </article>
@@ -69,7 +69,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { renderMarkdown } from '@/utils/markdown';
-import { providerIcons } from '@/views/friday/constants';
+import { providerIcons } from '@/views/ohino/constants';
 
 const props = defineProps({
   run: { type: Object, required: true }
@@ -84,10 +84,10 @@ const allDone = computed(() => (
 ));
 
 function statusFor(participant) {
-  if (participant.error) return t('friday.arenaFailed');
-  if (participant.done) return t('friday.arenaDone');
-  if (participant.streaming) return t('friday.arenaRunning');
-  return t('friday.arenaWaiting');
+  if (participant.error) return t('ohino.arenaFailed');
+  if (participant.done) return t('ohino.arenaDone');
+  if (participant.streaming) return t('ohino.arenaRunning');
+  return t('ohino.arenaWaiting');
 }
 
 async function copyContent(content) {

@@ -1,5 +1,5 @@
 <template>
-  <div class="friday-composer" :class="`is-${variant}`" @click="closeAllDropdowns">
+  <div class="ohino-composer" :class="`is-${variant}`" @click="closeAllDropdowns">
     <!-- 工作区 / 工作模式选择条（截图4风格） -->
     <div class="composer-context-bar">
       <button class="context-btn" type="button" @click.stop="toggleDropdown('workspace', $event)">
@@ -30,8 +30,8 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 2l2.4 5.3 5.6.6-4.2 3.8 1.2 5.5L12 15.3 7 18.2l1.2-5.5L4 8.9l5.6-.6z"></path>
         </svg>
-        <span>{{ t(`friday.${effectiveTargetMeta.i18n}`) }}</span>
-        <span v-if="!fridayStore.createTarget.manual && recommendedTarget.hits.length" class="rec-tag">{{ t('friday.createTargetRecommended') }}</span>
+        <span>{{ t(`ohino.${effectiveTargetMeta.i18n}`) }}</span>
+        <span v-if="!ohinoStore.createTarget.manual && recommendedTarget.hits.length" class="rec-tag">{{ t('ohino.createTargetRecommended') }}</span>
         <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
@@ -57,7 +57,7 @@
       :model-value="modelBinding ? undefined : modelValue"
       :model-binding="modelBinding"
       @update:model-value="handleInputUpdate"
-      :placeholder="placeholder || t('friday.placeholder')"
+      :placeholder="placeholder || t('ohino.placeholder')"
       :is-streaming="isStreaming"
       :attachments="attachments"
       :show-reference-buttons="false"
@@ -67,7 +67,7 @@
     >
       <template #actions-left>
         <!-- 加号菜单：附件/图片/知识库/工具/技能/MCP -->
-        <button class="action-btn plus-btn" type="button" :title="t('friday.addAttachment')" @click.stop="toggleDropdown('plus', $event)">
+        <button class="action-btn plus-btn" type="button" :title="t('ohino.addAttachment')" @click.stop="toggleDropdown('plus', $event)">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -91,7 +91,7 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.65" y2="16.65"></line>
             </svg>
-            <input v-model="workspaceSearch" type="text" :placeholder="t('friday.searchWorkspace')" />
+            <input v-model="workspaceSearch" type="text" :placeholder="t('ohino.searchWorkspace')" />
           </div>
           <div class="workspace-scroll">
             <div
@@ -102,7 +102,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="15" x2="15" y2="9"></line><polyline points="15 14 15 9 10 9"></polyline>
               </svg>
-              <span class="workspace-item-name">{{ t('friday.noWorkspace') }}</span>
+              <span class="workspace-item-name">{{ t('ohino.noWorkspace') }}</span>
               <svg v-if="selectedWorkspaceId === 'none'" class="item-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
             </div>
             <template v-if="filteredWorkspaces.length">
@@ -119,21 +119,21 @@
                 <span class="workspace-item-name">{{ ws.name }}</span>
                 <span v-if="ws.path" class="workspace-item-path" :title="ws.path">{{ baseName(ws.path) }}</span>
                 <svg v-if="selectedWorkspaceId === ws.id" class="item-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                <button class="workspace-del" type="button" :title="t('friday.remove')" @click.stop="removeWorkspaceItem(ws.id)">
+                <button class="workspace-del" type="button" :title="t('ohino.remove')" @click.stop="removeWorkspaceItem(ws.id)">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
               </div>
             </template>
-            <div v-else class="workspace-empty">{{ t('friday.noExistingWorkspace') }}</div>
+            <div v-else class="workspace-empty">{{ t('ohino.noExistingWorkspace') }}</div>
           </div>
           <div class="workspace-footer">
             <div class="workspace-footer-item" @click="startCreateWorkspace">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
-              <span>{{ t('friday.newWorkspace') }}</span>
+              <span>{{ t('ohino.newWorkspace') }}</span>
             </div>
             <div class="workspace-footer-item" @click="toggleHistorySubmenu">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>
-              <span>{{ t('friday.fromHistory') }}</span>
+              <span>{{ t('ohino.fromHistory') }}</span>
               <svg class="footer-chev" :class="{ open: showHistorySub }" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg>
             </div>
             <div v-if="showHistorySub" class="history-submenu">
@@ -145,11 +145,11 @@
                   @click="addWorkspaceFromSession(session)"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                  <span class="workspace-item-name">{{ session.title || t('friday.untitledSession') }}</span>
+                  <span class="workspace-item-name">{{ session.title || t('ohino.untitledSession') }}</span>
                   <span class="workspace-item-path" :title="session.folderPath">{{ baseName(session.folderPath) }}</span>
                 </div>
               </template>
-              <div v-else class="workspace-empty">{{ t('friday.noHistoryWorkspace') }}</div>
+              <div v-else class="workspace-empty">{{ t('ohino.noHistoryWorkspace') }}</div>
             </div>
           </div>
         </div>
@@ -162,10 +162,10 @@
             v-for="mode in chatModes"
             :key="mode.value"
             class="dropdown-item"
-            :class="{ active: fridayStore.mode === mode.value }"
+            :class="{ active: ohinoStore.mode === mode.value }"
             @click="selectMode(mode.value)"
           >
-            {{ t(`friday.${mode.i18n}`) }}
+            {{ t(`ohino.${mode.i18n}`) }}
           </div>
         </div>
       </div>
@@ -173,13 +173,13 @@
       <!-- 创建目标下拉 -->
       <div v-if="showCreateTargetDropdown" class="dropdown-overlay" :style="createTargetDropdownStyle" @click.stop>
         <div class="dropdown-panel create-target-dropdown">
-          <div class="create-target-hint">{{ t('friday.createTargetSelectHint') }}</div>
+          <div class="create-target-hint">{{ t('ohino.createTargetSelectHint') }}</div>
           <div
-            v-if="!fridayStore.createTarget.manual && recommendedTarget.hits.length"
+            v-if="!ohinoStore.createTarget.manual && recommendedTarget.hits.length"
             class="create-target-recommend"
           >
-            <span class="rec-tag">{{ t('friday.createTargetRecommended') }}</span>
-            {{ t('friday.createTargetReason') }}：
+            <span class="rec-tag">{{ t('ohino.createTargetRecommended') }}</span>
+            {{ t('ohino.createTargetReason') }}：
             <span class="rec-hits">{{ recommendedTarget.hits.join('、') }}</span>
           </div>
           <div
@@ -188,17 +188,17 @@
             class="dropdown-item create-target-item"
             :class="{
               active: effectiveCreateTarget === target.value,
-              recommended: !fridayStore.createTarget.manual && recommendedTarget.value === target.value && target.value !== 'auto'
+              recommended: !ohinoStore.createTarget.manual && recommendedTarget.value === target.value && target.value !== 'auto'
             }"
             @click="selectCreateTarget(target.value)"
           >
             <svg class="create-target-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" v-html="target.icon"></svg>
             <div class="create-target-text">
               <div class="create-target-name">
-                {{ t(`friday.${target.i18n}`) }}
-                <span v-if="!fridayStore.createTarget.manual && recommendedTarget.value === target.value && target.value !== 'auto'" class="rec-tag">{{ t('friday.createTargetRecommended') }}</span>
+                {{ t(`ohino.${target.i18n}`) }}
+                <span v-if="!ohinoStore.createTarget.manual && recommendedTarget.value === target.value && target.value !== 'auto'" class="rec-tag">{{ t('ohino.createTargetRecommended') }}</span>
               </div>
-              <div class="create-target-desc">{{ t(`friday.${target.descI18n}`) }}</div>
+              <div class="create-target-desc">{{ t(`ohino.${target.descI18n}`) }}</div>
             </div>
             <svg v-if="effectiveCreateTarget === target.value" class="item-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
           </div>
@@ -210,69 +210,69 @@
         <div class="dropdown-panel plus-dropdown">
           <div class="plus-menu-item" @click="uploadFiles(false)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
-            <span>{{ t('friday.addAttachment') }}</span>
+            <span>{{ t('ohino.addAttachment') }}</span>
           </div>
           <div class="plus-menu-item" @click="uploadFiles(true)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-            <span>{{ t('friday.uploadImage') }}</span>
+            <span>{{ t('ohino.uploadImage') }}</span>
           </div>
           <div class="plus-menu-sep"></div>
           <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'kb'">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
-            <span>{{ t('friday.selectKnowledge') }}</span>
+            <span>{{ t('ohino.selectKnowledge') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
           <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'tool'">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
-            <span>{{ t('friday.selectTool') }}</span>
+            <span>{{ t('ohino.selectTool') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
           <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'skill'">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 6.9L21 12l-6.6 3.1L12 22l-2.4-6.9L3 12l6.6-3.1L12 2z"></path></svg>
-            <span>{{ t('friday.selectSkill') }}</span>
+            <span>{{ t('ohino.selectSkill') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
           <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'mcp'">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v7M12 15v7M2 12h7M15 12h7"></path></svg>
-            <span>{{ t('friday.selectMcp') }}</span>
+            <span>{{ t('ohino.selectMcp') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
           <div class="plus-menu-item has-sub" @mouseenter="openWorkbenchSub">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
-            <span>{{ t('friday.selectWorkbench') }}</span>
+            <span>{{ t('ohino.selectWorkbench') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
 
           <!-- 二级菜单 -->
           <div v-if="activeSub" class="plus-sub-panel" @mouseenter="activeSub = activeSub" @mouseleave="activeSub = null">
             <template v-if="activeSub === 'kb'">
-              <div class="sub-title">{{ t('friday.selectKnowledge') }}</div>
-              <div v-if="!selectableKbList || selectableKbList.length === 0" class="sub-empty">{{ t('friday.kbEmpty') }}</div>
+              <div class="sub-title">{{ t('ohino.selectKnowledge') }}</div>
+              <div v-if="!selectableKbList || selectableKbList.length === 0" class="sub-empty">{{ t('ohino.kbEmpty') }}</div>
               <template v-else>
-                <div class="sub-item" @click="handleSelectKb({ name: t('friday.allKb'), categoryId: null })">{{ t('friday.allKb') }}</div>
+                <div class="sub-item" @click="handleSelectKb({ name: t('ohino.allKb'), categoryId: null })">{{ t('ohino.allKb') }}</div>
                 <template v-for="category in selectableKbList" :key="category.id">
                   <div v-for="item in category.items" :key="item.id" class="sub-item" @click="handleSelectKb({ name: item.name, categoryId: category.id })">{{ item.name }}</div>
                 </template>
               </template>
             </template>
             <template v-else-if="activeSub === 'tool'">
-              <div class="sub-title">{{ t('friday.selectTool') }}</div>
+              <div class="sub-title">{{ t('ohino.selectTool') }}</div>
               <div v-if="!toolList.length" class="sub-empty">—</div>
               <div v-for="tool in toolList" :key="tool.name" class="sub-item" :title="tool.description" @click="mentionItem(tool.name)">{{ tool.name }}</div>
             </template>
             <template v-else-if="activeSub === 'skill'">
-              <div class="sub-title">{{ t('friday.selectSkill') }}</div>
+              <div class="sub-title">{{ t('ohino.selectSkill') }}</div>
               <div v-if="!skillList.length" class="sub-empty">—</div>
               <div v-for="skill in skillList" :key="skill.id" class="sub-item" :title="skill.description" @click="mentionItem(skill.name)">{{ skill.name }}</div>
             </template>
             <template v-else-if="activeSub === 'mcp'">
-              <div class="sub-title">{{ t('friday.selectMcp') }}</div>
+              <div class="sub-title">{{ t('ohino.selectMcp') }}</div>
               <div v-if="!mcpList.length" class="sub-empty">—</div>
               <div v-for="mcp in mcpList" :key="mcp.name || mcp.id" class="sub-item" @click="mentionItem(mcp.name || mcp.id)">{{ mcp.name || mcp.id }}</div>
             </template>
             <template v-else-if="activeSub === 'workbench'">
-              <div class="sub-title">{{ t('friday.selectWorkbench') }}</div>
-              <div v-if="!workbenchConnectors.length" class="sub-empty">{{ t('friday.workbenchEmpty') }}</div>
+              <div class="sub-title">{{ t('ohino.selectWorkbench') }}</div>
+              <div v-if="!workbenchConnectors.length" class="sub-empty">{{ t('ohino.workbenchEmpty') }}</div>
               <div
                 v-for="c in workbenchConnectors"
                 :key="c.id"
@@ -282,7 +282,7 @@
                 @click="selectWorkbenchTarget(c)"
               >
                 <span class="wb-name">{{ c.name }}</span>
-                <span v-if="c.status === 'connected'" class="wb-status">{{ t('friday.wbLoggedIn') }}</span>
+                <span v-if="c.status === 'connected'" class="wb-status">{{ t('ohino.wbLoggedIn') }}</span>
               </div>
             </template>
           </div>
@@ -294,20 +294,20 @@
         <div class="dropdown-panel model-dropdown">
           <div class="model-search-row">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input v-model="modelSearch" class="model-search-input" type="text" :placeholder="t('friday.searchModel')" @click.stop />
+            <input v-model="modelSearch" class="model-search-input" type="text" :placeholder="t('ohino.searchModel')" @click.stop />
           </div>
           <div v-if="isArenaMode" class="arena-hint-row">
-            <span>{{ t('friday.arenaSelectHint') }}</span>
-            <span class="arena-count">{{ fridayStore.arenaModelIds.length }}/4</span>
+            <span>{{ t('ohino.arenaSelectHint') }}</span>
+            <span class="arena-count">{{ ohinoStore.arenaModelIds.length }}/4</span>
           </div>
           <div class="model-row model-think-row">
             <span class="model-label">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-              {{ t('friday.thinkMode') }}
+              {{ t('ohino.thinkMode') }}
             </span>
             <div class="think-tabs">
-              <button class="think-tab" :class="{ active: fridayStore.thinkMode === 'fast' }" type="button" @click="fridayStore.setThinkMode('fast')">{{ t('friday.thinkFast') }}</button>
-              <button class="think-tab" :class="{ active: fridayStore.thinkMode === 'deep' }" type="button" @click="fridayStore.setThinkMode('deep')">{{ t('friday.thinkDeep') }}</button>
+              <button class="think-tab" :class="{ active: ohinoStore.thinkMode === 'fast' }" type="button" @click="ohinoStore.setThinkMode('fast')">{{ t('ohino.thinkFast') }}</button>
+              <button class="think-tab" :class="{ active: ohinoStore.thinkMode === 'deep' }" type="button" @click="ohinoStore.setThinkMode('deep')">{{ t('ohino.thinkDeep') }}</button>
             </div>
           </div>
           <div class="model-model-list">
@@ -317,7 +317,7 @@
                 v-for="model in group.models"
                 :key="model.id"
                 class="model-item"
-                :class="{ active: isArenaMode ? fridayStore.arenaModelIds.includes(model.id) : fridayStore.modelId === model.id }"
+                :class="{ active: isArenaMode ? ohinoStore.arenaModelIds.includes(model.id) : ohinoStore.modelId === model.id }"
                 @click="isArenaMode ? toggleArenaModel(model.id) : selectModel(model.id)"
               >
                 <img :src="model.icon" class="model-icon" alt="" />
@@ -327,17 +327,17 @@
                     <span v-if="model.contextLabel" class="model-ctx">{{ model.contextLabel }}</span>
                   </div>
                   <div class="model-badges">
-                    <span v-if="model.capabilities.vision" class="cap-badge cap-vision">{{ t('friday.capVision') }}</span>
-                    <span v-if="model.capabilities.reasoning" class="cap-badge cap-reasoning">{{ t('friday.capReasoning') }}</span>
-                    <span v-if="model.capabilities.tools" class="cap-badge cap-tools">{{ t('friday.capTools') }}</span>
-                    <span v-if="model.capabilities.code" class="cap-badge cap-code">{{ t('friday.capCode') }}</span>
-                    <span v-if="model.embeddingName" class="cap-badge cap-embedding">{{ t('friday.embedding') }}</span>
+                    <span v-if="model.capabilities.vision" class="cap-badge cap-vision">{{ t('ohino.capVision') }}</span>
+                    <span v-if="model.capabilities.reasoning" class="cap-badge cap-reasoning">{{ t('ohino.capReasoning') }}</span>
+                    <span v-if="model.capabilities.tools" class="cap-badge cap-tools">{{ t('ohino.capTools') }}</span>
+                    <span v-if="model.capabilities.code" class="cap-badge cap-code">{{ t('ohino.capCode') }}</span>
+                    <span v-if="model.embeddingName" class="cap-badge cap-embedding">{{ t('ohino.embedding') }}</span>
                   </div>
                 </div>
-                <svg v-if="isArenaMode ? fridayStore.arenaModelIds.includes(model.id) : fridayStore.modelId === model.id" class="model-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <svg v-if="isArenaMode ? ohinoStore.arenaModelIds.includes(model.id) : ohinoStore.modelId === model.id" class="model-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
               </div>
             </template>
-            <div v-if="groupedModels.length === 0" class="model-empty">{{ t('friday.selectModel') }}</div>
+            <div v-if="groupedModels.length === 0" class="model-empty">{{ t('ohino.selectModel') }}</div>
           </div>
         </div>
       </div>
@@ -346,17 +346,17 @@
     <!-- 新建工作区对话框 -->
     <div v-if="showWorkspaceDialog" class="ws-dialog-mask" @click.stop="showWorkspaceDialog = false">
       <div class="ws-dialog" @click.stop>
-        <div class="ws-dialog-title">{{ t('friday.newWorkspace') }}</div>
-        <label class="ws-dialog-label">{{ t('friday.workspaceName') }}</label>
-        <input v-model="newWorkspaceName" class="ws-dialog-input" type="text" :placeholder="t('friday.workspaceName')" />
-        <label class="ws-dialog-label">{{ t('friday.workspacePath') }}</label>
+        <div class="ws-dialog-title">{{ t('ohino.newWorkspace') }}</div>
+        <label class="ws-dialog-label">{{ t('ohino.workspaceName') }}</label>
+        <input v-model="newWorkspaceName" class="ws-dialog-input" type="text" :placeholder="t('ohino.workspaceName')" />
+        <label class="ws-dialog-label">{{ t('ohino.workspacePath') }}</label>
         <div class="ws-dialog-path">
-          <input v-model="newWorkspacePath" class="ws-dialog-input" type="text" :placeholder="t('friday.workspaceHint')" />
+          <input v-model="newWorkspacePath" class="ws-dialog-input" type="text" :placeholder="t('ohino.workspaceHint')" />
           <button class="ws-dialog-browse" type="button" @click="browseWorkspacePath">…</button>
         </div>
         <div class="ws-dialog-actions">
-          <button class="ws-dialog-btn" type="button" @click="showWorkspaceDialog = false">{{ t('friday.workspaceCancel') }}</button>
-          <button class="ws-dialog-btn primary" type="button" @click="createWorkspace">{{ t('friday.workspaceCreate') }}</button>
+          <button class="ws-dialog-btn" type="button" @click="showWorkspaceDialog = false">{{ t('ohino.workspaceCancel') }}</button>
+          <button class="ws-dialog-btn primary" type="button" @click="createWorkspace">{{ t('ohino.workspaceCreate') }}</button>
         </div>
       </div>
     </div>
@@ -382,12 +382,12 @@ import { useI18n } from 'vue-i18n';
 import ChatInputBox from '@/components/chat/ChatInputBox.vue';
 import SelectNoteDialog from '@/views/knowledge/components/SelectNoteDialog.vue';
 import KbFileDialog from '@/views/knowledge/components/KbFileDialog.vue';
-import { useFridayStore } from '@/store';
-import { useKnowledgeBaseList } from '@/views/friday/composables/useKnowledgeBaseList';
-import { useModelCatalog } from '@/views/friday/composables/useModelCatalog';
-import { useWorkspaces } from '@/views/friday/composables/useWorkspaces';
-import { refreshHistorySessions } from '@/views/friday/composables/useConversationHistory';
-import { CHAT_MODES, CREATE_TARGETS, providerIcons, recommendCreateTarget } from '@/views/friday/constants';
+import { useOhinoStore } from '@/store';
+import { useKnowledgeBaseList } from '@/views/ohino/composables/useKnowledgeBaseList';
+import { useModelCatalog } from '@/views/ohino/composables/useModelCatalog';
+import { useWorkspaces } from '@/views/ohino/composables/useWorkspaces';
+import { refreshHistorySessions } from '@/views/ohino/composables/useConversationHistory';
+import { CHAT_MODES, CREATE_TARGETS, providerIcons, recommendCreateTarget } from '@/views/ohino/constants';
 import { electronService } from '@/services/electron';
 
 const props = defineProps({
@@ -402,7 +402,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'send', 'stop']);
 
 const { t } = useI18n();
-const fridayStore = useFridayStore();
+const ohinoStore = useOhinoStore();
 const { selectableKbList, loadKbListFromDisk } = useKnowledgeBaseList();
 const { customModels, modelList, loadCustomModels } = useModelCatalog();
 const {
@@ -420,7 +420,7 @@ const inputText = computed(() => {
   return props.modelValue || '';
 });
 
-// 非绑定模式下仍保持 v-model 兼容（FridayHome 等旧用法）
+// 非绑定模式下仍保持 v-model 兼容（OhinoHome 等旧用法）
 function handleInputUpdate(value) {
   if (!props.modelBinding) emit('update:modelValue', value);
 }
@@ -477,12 +477,12 @@ const mcpList = ref([]);
 
 const chatModes = computed(() => CHAT_MODES);
 const createTargets = computed(() => CREATE_TARGETS);
-const isCreateMode = computed(() => fridayStore.mode === 'create');
+const isCreateMode = computed(() => ohinoStore.mode === 'create');
 
 // 根据当前输入推荐的创建目标；手动选择后不再覆盖。
 const recommendedTarget = computed(() => recommendCreateTarget(inputText.value));
 const effectiveCreateTarget = computed(() => {
-  if (fridayStore.createTarget.manual) return fridayStore.createTarget.value;
+  if (ohinoStore.createTarget.manual) return ohinoStore.createTarget.value;
   return recommendedTarget.value.value;
 });
 const effectiveTargetMeta = computed(() => (
@@ -490,20 +490,20 @@ const effectiveTargetMeta = computed(() => (
 ));
 
 const currentModeLabel = computed(() => {
-  const mode = CHAT_MODES.find(item => item.value === fridayStore.mode);
-  return mode ? t(`friday.${mode.i18n}`) : t('friday.modeChat');
+  const mode = CHAT_MODES.find(item => item.value === ohinoStore.mode);
+  return mode ? t(`ohino.${mode.i18n}`) : t('ohino.modeChat');
 });
 
-const currentModel = computed(() => customModels.value.find(item => item.id === fridayStore.modelId) || null);
-const isArenaMode = computed(() => fridayStore.mode === 'arena');
+const currentModel = computed(() => customModels.value.find(item => item.id === ohinoStore.modelId) || null);
+const isArenaMode = computed(() => ohinoStore.mode === 'arena');
 
 const currentModelName = computed(() => {
   if (isArenaMode.value) {
-    const count = fridayStore.arenaModelIds.length;
-    return count ? `${t('friday.modeArena')} · ${count}` : t('friday.modeArena');
+    const count = ohinoStore.arenaModelIds.length;
+    return count ? `${t('ohino.modeArena')} · ${count}` : t('ohino.modeArena');
   }
-  if (!currentModel.value) return t('friday.selectModel');
-  const thinkLabel = fridayStore.thinkMode === 'deep' ? `· ${t('friday.thinkDeep')}` : `· ${t('friday.thinkFast')}`;
+  if (!currentModel.value) return t('ohino.selectModel');
+  const thinkLabel = ohinoStore.thinkMode === 'deep' ? `· ${t('ohino.thinkDeep')}` : `· ${t('ohino.thinkFast')}`;
   return `${currentModel.value.modelName} ${thinkLabel}`;
 });
 const currentModelIcon = computed(() => {
@@ -513,7 +513,7 @@ const currentModelIcon = computed(() => {
 
 const workspaceLabel = computed(() => {
   const ws = selectedWorkspace.value;
-  return ws && ws.id !== 'none' ? ws.name : t('friday.selectWorkspace');
+  return ws && ws.id !== 'none' ? ws.name : t('ohino.selectWorkspace');
 });
 
 const filteredWorkspaces = computed(() => {
@@ -528,7 +528,7 @@ const filteredWorkspaces = computed(() => {
 
 // 只列出带工作目录的历史会话，供“从历史对话添加”恢复为项目
 const historyWorkspaces = computed(() => (
-  (fridayStore.historySessions || []).filter(session => (
+  (ohinoStore.historySessions || []).filter(session => (
     session && typeof session.folderPath === 'string' && session.folderPath.trim()
   ))
 ));
@@ -548,7 +548,7 @@ const groupedModels = computed(() => {
   });
   const groups = new Map();
   for (const model of matched) {
-    const label = model.providerLabel || t('friday.selectModel');
+    const label = model.providerLabel || t('ohino.selectModel');
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label).push(model);
   }
@@ -604,27 +604,27 @@ function toggleDropdown(name, event) {
 }
 
 function selectMode(mode) {
-  fridayStore.setMode(mode);
+  ohinoStore.setMode(mode);
   showModeDropdown.value = false;
 }
 
 function selectCreateTarget(value) {
-  fridayStore.setCreateTarget(value, true);
+  ohinoStore.setCreateTarget(value, true);
   showCreateTargetDropdown.value = false;
 }
 
 function selectModel(modelId) {
-  fridayStore.setModelId(modelId);
+  ohinoStore.setModelId(modelId);
   showModelDropdown.value = false;
 }
 
 function toggleArenaModel(modelId) {
-  fridayStore.toggleArenaModelId(modelId);
+  ohinoStore.toggleArenaModelId(modelId);
 }
 
 function selectWorkspace(id) {
   if (selectWorkspaceById(id)) {
-    fridayStore.setWorkspaceId(id);
+    ohinoStore.setWorkspaceId(id);
     showWorkspaceDropdown.value = false;
   }
 }
@@ -640,13 +640,13 @@ function addWorkspaceFromSession(session) {
   const folderPath = String(session?.folderPath || '').trim();
   if (!folderPath) return;
   const dirName = baseName(folderPath);
-  let name = String(session.title || dirName || t('friday.untitledSession')).slice(0, 30);
+  let name = String(session.title || dirName || t('ohino.untitledSession')).slice(0, 30);
   let created = addWorkspace({ name, path: folderPath });
   if (!created && dirName) {
     created = addWorkspace({ name: `${dirName}-${Date.now().toString(36).slice(-4)}`, path: folderPath });
   }
   if (created) {
-    fridayStore.setWorkspaceId(created.id);
+    ohinoStore.setWorkspaceId(created.id);
     selectWorkspaceById(created.id);
   }
   showWorkspaceDropdown.value = false;
@@ -654,7 +654,7 @@ function addWorkspaceFromSession(session) {
 
 function removeWorkspaceItem(id) {
   if (removeWorkspace(id)) {
-    fridayStore.setWorkspaceId(selectedWorkspaceId.value);
+    ohinoStore.setWorkspaceId(selectedWorkspaceId.value);
   }
 }
 
@@ -680,7 +680,7 @@ async function browseWorkspacePath() {
 function createWorkspace() {
   const created = addWorkspace({ name: newWorkspaceName.value, path: newWorkspacePath.value });
   if (!created) return;
-  fridayStore.setWorkspaceId(created.id);
+  ohinoStore.setWorkspaceId(created.id);
   selectWorkspaceById(created.id);
   showWorkspaceDialog.value = false;
 }
@@ -704,7 +704,7 @@ async function loadPlusSources() {
 async function uploadFiles(imageOnly) {
   showPlusDropdown.value = false;
   const filters = imageOnly
-    ? [{ name: t('friday.uploadImage'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'] }]
+    ? [{ name: t('ohino.uploadImage'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'] }]
     : [];
   const paths = await electronService.invoke('open-file-dialog', {
     properties: ['openFile', 'multiSelections'],
@@ -718,7 +718,7 @@ async function uploadFiles(imageOnly) {
     attachments.value.push({
       id: ++attachmentIdCounter,
       type: isImage ? 'image' : 'file',
-      typeLabel: isImage ? t('friday.tagImage') : t('friday.tagFile'),
+      typeLabel: isImage ? t('ohino.tagImage') : t('ohino.tagFile'),
       name,
       path: filePath
     });
@@ -749,7 +749,7 @@ function handleSelectKb({ name, categoryId }) {
   attachments.value.push({
     id: ++attachmentIdCounter,
     type: 'kb',
-    typeLabel: t('friday.tagKb'),
+    typeLabel: t('ohino.tagKb'),
     name,
     categoryId: categoryId ?? null
   });
@@ -762,8 +762,8 @@ function handleNoteConfirm(selectedNotes) {
     attachments.value.push({
       id: ++attachmentIdCounter,
       type: 'note',
-      typeLabel: t('friday.tagNote'),
-      name: note.title || t('friday.untitledNote'),
+      typeLabel: t('ohino.tagNote'),
+      name: note.title || t('ohino.untitledNote'),
       noteId: note.id,
       content: note.contentText || ''
     });
@@ -775,7 +775,7 @@ function selectKbFile(file) {
   attachments.value.push({
     id: ++attachmentIdCounter,
     type: 'kb-file',
-    typeLabel: t('friday.tagFile'),
+    typeLabel: t('ohino.tagFile'),
     name: file.name,
     path: file.path
   });
@@ -792,8 +792,8 @@ function buildAttachmentData(text) {
   if (!noteAttachments.length && !fileAttachments.length) return null;
 
   const refLines = [
-    ...noteAttachments.map(note => `${t('friday.refNote')}${note.name}`),
-    ...fileAttachments.map(file => `${t('friday.refDoc')}${file.name}`)
+    ...noteAttachments.map(note => `${t('ohino.refNote')}${note.name}`),
+    ...fileAttachments.map(file => `${t('ohino.refDoc')}${file.name}`)
   ];
 
   return {
@@ -817,36 +817,36 @@ function handleSend() {
     attachments: attData?.attachments || [],
     kbName: kbAttachment?.name || '',
     kbCategoryId: kbAttachment?.categoryId || '',
-    mode: fridayStore.mode,
+    mode: ohinoStore.mode,
     createTarget: isCreateMode.value ? effectiveCreateTarget.value : '',
-    modelId: fridayStore.modelId,
-    thinkMode: fridayStore.thinkMode,
+    modelId: ohinoStore.modelId,
+    thinkMode: ohinoStore.thinkMode,
     workspaceId: workspace?.id || 'none',
-    workspaceName: workspace?.id === 'none' ? t('friday.noWorkspace') : (workspace?.name || t('friday.noWorkspace')),
+    workspaceName: workspace?.id === 'none' ? t('ohino.noWorkspace') : (workspace?.name || t('ohino.noWorkspace')),
     folderPath: workspace?.path || '',
     workbenchConnectorId: workbenchTarget.value?.id || '',
-    arenaModelIds: [...fridayStore.arenaModelIds]
+    arenaModelIds: [...ohinoStore.arenaModelIds]
   });
   attachments.value = [];
   workbenchTarget.value = null;
 }
 
-watch(() => fridayStore.mode, (mode) => {
+watch(() => ohinoStore.mode, (mode) => {
   if (mode === 'agent') {
     attachments.value = attachments.value.filter(item => item.type !== 'kb');
   }
 });
 
 watch(selectedWorkspaceId, (id) => {
-  if (id && fridayStore.workspaceId !== id) fridayStore.setWorkspaceId(id);
+  if (id && ohinoStore.workspaceId !== id) ohinoStore.setWorkspaceId(id);
 }, { immediate: true });
 
 onMounted(() => {
   loadCustomModels();
   loadKbListFromDisk();
   reloadWorkspaces();
-  if (fridayStore.workspaceId && workspaces.value.some(item => item.id === fridayStore.workspaceId)) {
-    selectWorkspaceById(fridayStore.workspaceId);
+  if (ohinoStore.workspaceId && workspaces.value.some(item => item.id === ohinoStore.workspaceId)) {
+    selectWorkspaceById(ohinoStore.workspaceId);
   }
 });
 
@@ -859,22 +859,22 @@ onDeactivated(closeAllDropdowns);
 </script>
 
 <style scoped>
-.friday-composer.is-home :deep(.chat-input-box) {
+.ohino-composer.is-home :deep(.chat-input-box) {
   padding: 0;
 }
 
-.friday-composer.is-home :deep(.input-wrapper) {
+.ohino-composer.is-home :deep(.input-wrapper) {
   max-width: 750px;
   border-radius: 28px;
 }
 
 /* Conversation input follows the same fluid content width as the message list. */
-.friday-composer.is-conversation :deep(.input-wrapper) {
+.ohino-composer.is-conversation :deep(.input-wrapper) {
   width: 100%;
   max-width: 900px;
 }
 
-.friday-composer.is-home :deep(.main-input) {
+.ohino-composer.is-home :deep(.main-input) {
   padding: 18px 28px 6px;
   font-size: 16px;
   min-height: 52px;
@@ -891,7 +891,7 @@ onDeactivated(closeAllDropdowns);
   margin: 0 auto 10px;
 }
 
-.friday-composer.is-conversation .composer-context-bar {
+.ohino-composer.is-conversation .composer-context-bar {
   max-width: 900px;
 }
 

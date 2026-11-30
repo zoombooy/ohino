@@ -137,7 +137,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Check, Settings } from 'lucide-vue-next';
 import { useAppStore } from '@/store';
-import { fridayMenuConfig, sidebarMenuConfig, sidebarBottomMenuConfig, sidebarModuleConfig } from '@/config/menu';
+import { ohinoMenuConfig, sidebarMenuConfig, sidebarBottomMenuConfig, sidebarModuleConfig } from '@/config/menu';
 import { electronService } from '@/services/electron';
 
 const router = useRouter();
@@ -156,14 +156,14 @@ const isEnabled = (key) => appStore.sidebarModules[key] !== false;
 // ========== 启动行为设置：首页 + 启动时收起侧边栏 ==========
 const homeSelectRef = ref(null);
 const showHomeDropdown = ref(false);
-const homePage = ref('/friday');
+const homePage = ref('/ohino');
 const collapseOnLaunch = ref(false);
 
 const homeOptions = computed(() =>
-  [fridayMenuConfig, ...sidebarModuleConfig].map((item) => ({ value: item.path, label: t(item.i18nKey) }))
+  [ohinoMenuConfig, ...sidebarModuleConfig].map((item) => ({ value: item.path, label: t(item.i18nKey) }))
 );
 const currentHomePageLabel = computed(
-  () => homeOptions.value.find((option) => option.value === homePage.value)?.label || t('friday.title')
+  () => homeOptions.value.find((option) => option.value === homePage.value)?.label || t('ohino.title')
 );
 
 const saveConfigPatch = async (patch) => {
