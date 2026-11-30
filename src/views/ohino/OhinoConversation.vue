@@ -35,6 +35,11 @@
             :show-rollback="currentMode === 'chat'"
             @action="(type) => handleAction(type, index)"
           />
+          <FollowUpSuggestions
+            v-if="!isShareMode && msg.role === 'assistant' && msg.suggestions && msg.suggestions.length"
+            :suggestions="msg.suggestions"
+            @select="handleSuggestionSelect"
+          />
           <ArenaComparison
             v-if="msg.role === 'user' && msg.arenaRunId && arenaRunByUserMessage[msg.id]"
             :run="arenaRunByUserMessage[msg.id]"
@@ -113,6 +118,7 @@ import ToolApprovalDialog from '@/components/chat/ToolApprovalDialog.vue';
 import AgentMessageBlock from '@/views/ohino/components/AgentMessageBlock.vue';
 import StreamingAssistantMessage from '@/components/chat/StreamingAssistantMessage.vue';
 import ArenaComparison from '@/views/ohino/components/ArenaComparison.vue';
+import FollowUpSuggestions from '@/views/ohino/components/FollowUpSuggestions.vue';
 import OhinoComposer from '@/views/ohino/components/OhinoComposer.vue';
 import { useChatStream } from '@/views/ohino/composables/useChatStream';
 import { refreshHistorySessions } from '@/views/ohino/composables/useConversationHistory';
@@ -138,6 +144,8 @@ const ownTabKey = getOhinoTabId(route, tabStore);
 const isShareMode = computed(() => route.meta?.share === true || !electronService.isElectron);
 const historyCollapsed = computed(() => !!injectedHistoryCollapsed.value);
 const inputText = ref('');
+// 记录上一次发送的上下文，供回答下方的建议提示词点击后复用（工作区/模型/工作台系统等）
+const lastSendContext = ref({});
 // 输入文本通过稳定对象交给输入框组件承载，模板不读取其值，避免逐字符触发整页重渲染
 const composerBinding = { ref: inputText };
 const messagesContainer = ref(null);
@@ -422,6 +430,7 @@ async function initConversation() {
 
 async function handleComposerSend(payload) {
   if (isRollingBack.value) return;
+  lastSendContext.value = { ...(payload || {}) };
   const sent = await sendChatMessage(payload);
   if (sent) {
     inputText.value = '';
@@ -429,6 +438,24 @@ async function handleComposerSend(payload) {
     showScrollDownBtn.value = false;
     scrollToBottom(true);
   }
+}
+
+function handleSuggestionSelect(text) {
+  if (isStreaming.value || !text) return;
+  const base = lastSendContext.value || {};
+  // 不复用上一轮的附件/知识库引用，避免重复注入；其余上下文保持原样
+  handleComposerSend({
+    text,
+    userMessage: text,
+    mode: base.mode || currentMode.value,
+    modelId: base.modelId || ohinoStore.modelId,
+    thinkMode: base.thinkMode || ohinoStore.thinkMode,
+    folderPath: base.folderPath || '',
+    workspaceId: base.workspaceId,
+    workspaceName: base.workspaceName,
+    workbenchConnectorId: base.workbenchConnectorId,
+    createTarget: base.createTarget
+  });
 }
 
 function handleAction(action, index) {

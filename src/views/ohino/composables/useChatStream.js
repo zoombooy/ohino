@@ -330,7 +330,9 @@ function createChatStreamRuntime({ key, router, ohinoStore, t }) {
       workbenchConnectorId: workbenchConnectorId || '',
       kbName: kbName || '',
       kbCategoryId: kbCategoryId || '',
-      folderPath: folderPath || ''
+      folderPath: folderPath || '',
+      // 竞技模式是多模型并发生成对比卡片，不需要为每条模型答案额外调用建议生成
+      skipSuggestions: mode === 'arena'
     });
     // 竞技模式由 createArenaRun 显式指定 chat_without_memory 通道，避免多模型工具审批冲突
     if (channel) return electronService.invoke(channel, args);
@@ -642,6 +644,7 @@ function createChatStreamRuntime({ key, router, ohinoStore, t }) {
   let unlistenReasoning = null;
   let unlistenSessionCreated = null;
   let unlistenDone = null;
+  let unlistenSuggestions = null;
   let unlistenRagSources = null;
   let unlistenError = null;
   let unlistenTitle = null;
@@ -724,6 +727,22 @@ function createChatStreamRuntime({ key, router, ohinoStore, t }) {
       state.streamingSources = [];
       state.agentSegments = [];
       maybeDispose();
+    });
+
+    // 回答结束后异步到达的后续建议，挂到对应助手消息上（点击即可继续发送）
+    unlistenSuggestions = electronService.listen('chat-suggestions', (event) => {
+      const data = event.payload;
+      const state = findStateByRequest(data.requestId);
+      if (!state || !Array.isArray(data.suggestions) || !data.suggestions.length) return;
+      let target = data.messageId
+        ? state.messages.find(m => m.role === 'assistant' && m.id === data.messageId)
+        : null;
+      if (!target) {
+        for (let i = state.messages.length - 1; i >= 0; i--) {
+          if (state.messages[i].role === 'assistant') { target = state.messages[i]; break; }
+        }
+      }
+      if (target) target.suggestions = data.suggestions;
     });
 
     unlistenError = electronService.listen('chat-error', (event) => {
@@ -856,6 +875,7 @@ function createChatStreamRuntime({ key, router, ohinoStore, t }) {
     if (unlistenReasoning) unlistenReasoning();
     if (unlistenSessionCreated) unlistenSessionCreated();
     if (unlistenDone) unlistenDone();
+    if (unlistenSuggestions) unlistenSuggestions();
     if (unlistenRagSources) unlistenRagSources();
     if (unlistenError) unlistenError();
     if (unlistenTitle) unlistenTitle();

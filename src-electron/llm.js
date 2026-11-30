@@ -8,10 +8,12 @@ import { formatRagSources } from './rag/sources.js'
 import {
   FIM_SYSTEM_PROMPT,
   SESSION_TITLE_SYSTEM_PROMPT,
+  FOLLOW_UP_SUGGESTIONS_SYSTEM_PROMPT,
   buildFimUserPrompt,
   buildNoteAISystemPrompt,
   buildNoteAIUserPrompt
 } from '../src/config/prompts.js'
+import { parseSuggestions } from './suggestions.js'
 
 // 从 SSE 解析出的 usage 对象构造并落库一条用量记录
 function recordUsageFromChunk(parsed, model, source) {
@@ -395,6 +397,73 @@ export async function generateTitle(model, userMessage) {
     return fallbackTitle
   } catch (_e) {
     return fallbackTitle
+  }
+}
+
+/**
+ * 回答结束后生成 2-3 条「接下来可以…」快捷提示词。
+ * 与主回答共用同一个模型配置；失败时静默返回空数组，绝不影响主对话。
+ */
+export async function generateFollowUps(model, userMessage, assistantContent) {
+  if (!model?.baseUrl || !model?.modelName || !model?.apiKey) return []
+
+  const content = [
+    '用户问题：',
+    String(userMessage || '').slice(0, 600),
+    '',
+    '助手回答：',
+    String(assistantContent || '').slice(0, 1600)
+  ].join('\n')
+
+  const messages = [
+    { role: 'system', content: FOLLOW_UP_SUGGESTIONS_SYSTEM_PROMPT },
+    { role: 'user', content }
+  ]
+
+  const sendRequest = async (disableThinking) => {
+    const body = {
+      model: model.modelName,
+      messages,
+      stream: false,
+      max_tokens: 220
+    }
+    if (disableThinking) {
+      switch (model.provider) {
+        case 'qwen':
+          body.enable_thinking = false
+          break
+        case 'deepseek':
+        case 'zhipu':
+        case 'kimi':
+        case 'doubao':
+          body.thinking = { type: 'disabled' }
+          break
+        default:
+          break
+      }
+    }
+    const response = await fetch(buildApiUrl(model.baseUrl), {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${model.apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    })
+    if (!response.ok) return ''
+    const parsed = await response.json()
+    if (parsed?.usage) recordUsageFromChunk(parsed, model, 'suggestions')
+    return parsed.choices?.[0]?.message?.content || ''
+  }
+
+  try {
+    let suggestions = parseSuggestions(await sendRequest(true))
+    if (suggestions.length) return suggestions
+    // 部分思考模型关闭思考时会返回空内容，再按原样请求一次
+    suggestions = parseSuggestions(await sendRequest(false))
+    return suggestions
+  } catch (_e) {
+    return []
   }
 }
 

@@ -5,6 +5,8 @@ export const CHAT_CHUNK = 'chat-chunk'
 export const CHAT_REASONING_CHUNK = 'chat-reasoning-chunk'
 export const CHAT_RAG_SOURCES = 'chat-rag-sources'
 export const CHAT_DONE = 'chat-done'
+// 回答完成后的后续建议提示词（异步生成，失败时不发送）
+export const CHAT_SUGGESTIONS = 'chat-suggestions'
 export const CHAT_ERROR = 'chat-error'
 // 新会话创建完成：通知渲染进程把正在流式输出的临时会话绑定到真实 sessionId
 export const CHAT_SESSION_CREATED = 'chat-session-created'

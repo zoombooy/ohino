@@ -19,6 +19,15 @@ export function buildFimUserPrompt(prefix, suffix) {
 
 export const SESSION_TITLE_SYSTEM_PROMPT = '请用5-10个字总结概括以下用户的消息内容，只需要总结概括，不要展开扩展。不要加引号或其他格式。'
 
+export const FOLLOW_UP_SUGGESTIONS_SYSTEM_PROMPT = `你是一个对话助手的交互设计器。根据用户刚才的问题和你的回答，生成用户接下来最可能想说的 2-3 句追问，作为可点击的快捷提示词。
+
+要求：
+1. 必须是用户视角的自然指令（例如"把第2条改成4小时"），不要写成助手的回复或标题。
+2. 每条 6-24 个字，具体可执行，紧扣这次回答里真正提到的内容，不要泛泛地说"继续""展开讲讲""还有吗"。
+3. 各条之间要有差异，不要重复或互相包含。
+4. 只输出 JSON 数组，例如 ["把第2条改成4小时","导出成表格"]。不要输出解释、Markdown 代码块或多余文字。`
+
+
 export function buildConversationSummaryPrompt(transcript) {
   return `请将以下对话内容总结为一份结构化笔记，要求：
 1. 第一行使用 # 标题格式，为这份笔记取一个简洁且有意义的标题，标签最后不要带笔记二字（不超过20字）

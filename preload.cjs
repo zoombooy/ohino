@@ -248,6 +248,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'chat-reasoning-chunk',
       'chat-rag-sources',
       'chat-done',
+      'chat-suggestions',
       'chat-error',
       'chat-session-created',
       'session-title-updated',

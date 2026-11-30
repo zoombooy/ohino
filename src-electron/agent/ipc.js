@@ -52,6 +52,7 @@ import {
 import { createThread, touchThread } from './memory.js'
 import { listMemoryFiles, readMemoryFile, writeMemoryFile } from './memoryFiles.js'
 import { resolveSessionForMessage } from '../session-recovery.js'
+import { emitFollowUpSuggestions } from '../suggestion-emitter.js'
 
 const log = createLogger('IPC')
 
@@ -222,6 +223,16 @@ export function registerAgentCommands(mainWindow) {
         reasoningContent: fullReasoning,
         messageId: assistantMsg.id,
         userMessageId
+      })
+
+      emitFollowUpSuggestions({
+        mainWindow,
+        requestId,
+        sessionId: currentSessionId,
+        messageId: assistantMsg.id,
+        model: effectiveModel,
+        userMessage: message,
+        assistantContent: fullContent
       })
 
       log.info(`====== agent-invoke 完成: requestId=${requestId} ======`)

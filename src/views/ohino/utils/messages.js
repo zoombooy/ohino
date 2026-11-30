@@ -43,6 +43,9 @@ export function mapHistoryMessage(raw) {
   if (metadata?.sources && Array.isArray(metadata.sources)) {
     msg.sources = metadata.sources;
   }
+  if (metadata?.suggestions && Array.isArray(metadata.suggestions)) {
+    msg.suggestions = metadata.suggestions.filter(s => typeof s === 'string' && s.trim());
+  }
   // 竞技模式：用户消息带 arenaRunId，模型答案带 arena 标记与模型信息
   if (metadata?.arenaRunId) {
     msg.arenaRunId = metadata.arenaRunId;

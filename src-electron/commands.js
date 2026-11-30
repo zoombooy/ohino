@@ -5,6 +5,7 @@ import TurndownService from 'turndown'
 import { CancellationTokens } from './cancellation.js'
 import { loadConfig, saveConfig, getDataDir } from './config.js'
 import { resolveSessionForMessage } from './session-recovery.js'
+import { emitFollowUpSuggestions } from './suggestion-emitter.js'
 import * as db from './db.js'
 import { streamChat, streamChatWithRagAgent, generateTitle, streamNoteAI, fimCompletion } from './llm.js'
 import { exportHtmlToPdf, exportMarkdown } from './pdf.js'
@@ -470,6 +471,16 @@ export function registerCommands(mainWindow) {
         userMessageId
       })
 
+      emitFollowUpSuggestions({
+        mainWindow,
+        requestId,
+        sessionId: currentSessionId,
+        messageId: assistantMsg.id,
+        model: effectiveModel,
+        userMessage: message,
+        assistantContent: fullContent
+      })
+
       return { sessionId: currentSessionId }
     } catch (e) {
       // 将异常也作为助手消息保存，历史记录再次打开时不会出现用户消息后空白。
@@ -489,7 +500,7 @@ export function registerCommands(mainWindow) {
   })
 
   ipcMain.handle('chat_without_memory', async (_event, args) => {
-    const { requestId, model, message, enableThinking, useKnowledgeBase, kbName, kbCategoryId, folderPath, topK, attachments } = args
+    const { requestId, model, message, enableThinking, useKnowledgeBase, kbName, kbCategoryId, folderPath, topK, attachments, skipSuggestions } = args
 
     // 校验模型配置：确保用户已配置自己的大模型
     const effectiveModel = validateModelConfig(model)
@@ -541,6 +552,18 @@ export function registerCommands(mainWindow) {
         messageId: null,
         userMessageId: null
       })
+
+      if (!skipSuggestions) {
+        emitFollowUpSuggestions({
+          mainWindow,
+          requestId,
+          sessionId: null,
+          messageId: null,
+          model: effectiveModel,
+          userMessage: message,
+          assistantContent: fullContent
+        })
+      }
 
       return {}
     } catch (e) {

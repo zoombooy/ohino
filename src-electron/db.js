@@ -729,6 +729,20 @@ export function buildAssistantMetadata({ reasoning, segments, extra } = {}) {
   return Object.keys(metadata).length ? metadata : null
 }
 
+/** 合并更新某条消息的 metadata（用于回答完成后回填后续建议等异步字段）。 */
+export function updateMessageMetadata(messageId, patch = {}) {
+  const rows = queryAll('SELECT metadata FROM messages WHERE id = ?', [messageId])
+  if (!rows.length) return null
+  let metadata = {}
+  if (rows[0].metadata) {
+    try { metadata = JSON.parse(rows[0].metadata) || {} } catch (_e) { metadata = {} }
+  }
+  metadata = { ...metadata, ...patch }
+  db.run('UPDATE messages SET metadata = ? WHERE id = ?', [JSON.stringify(metadata), messageId])
+  saveDb()
+  return metadata
+}
+
 export function saveMessage(sessionId, role, content, metadata = null) {
   const now = nowISO()
   const metadataStr = metadata ? JSON.stringify(metadata) : null
