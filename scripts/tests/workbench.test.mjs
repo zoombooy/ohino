@@ -81,3 +81,34 @@ test('工作台骨架：连接器保存、登录状态与写操作审批状态�
   closeDb()
   fs.rmSync(dir, { recursive: true, force: true })
 })
+
+test('报工查询：单元格清洗与待报工窗口选择', async () => {
+  const { cleanCell, selectPendingWindow } = await import('../../src-electron/workbench-autopilot.js')
+
+  // 列表返回的单元格是 HTML 片段，需要清洗成可读文本
+  assert.equal(cleanCell('<div class="cube-list-select-tag"><div>未报工</div></div>'), '未报工')
+  assert.equal(cleanCell('<a href=javascript:openhrm(1400)>黄凯</a> '), '黄凯')
+  assert.equal(cleanCell('<div class=\'empty-columns\'></div>  '), '')
+  assert.equal(cleanCell(undefined), '')
+
+  const rows = [
+    { billId: 'c', date: '2026-12-03' },
+    { billId: 'a', date: '2026-12-01' },
+    { billId: 'e', date: '2026-12-20' },
+    { billId: 'b', date: '2026-12-02' }
+  ]
+  const now = new Date('2026-11-30T02:00:00Z')
+
+  // 默认 7 天窗口：升序保留 from~to 内记录，窗口外的不丢（totalPending 保留全量）
+  const w = selectPendingWindow(rows, 7, now)
+  assert.deepEqual(w.records.map((r) => r.billId), ['a', 'b', 'c'])
+  assert.equal(w.sorted.length, 4)
+  assert.deepEqual(w.window, { from: '2026-11-30', to: '2026-12-07', days: 7 })
+
+  // 窗口内为空时回退全量，避免把真实待报工日藏起来
+  const empty = selectPendingWindow(rows, 1, new Date('2026-11-01T02:00:00Z'))
+  assert.equal(empty.records.length, 4)
+
+  // 非法 days 归一化为 1，不会产生空窗口
+  assert.equal(selectPendingWindow(rows, 0, now).window.days, 1)
+})

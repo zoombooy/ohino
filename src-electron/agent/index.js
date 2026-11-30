@@ -275,8 +275,14 @@ function buildWorkbenchPrompt(connectorId, connector) {
     '工作台允许用户配置第三方系统（含账号密码与自动化提示词）。相关工具：\n' +
     '- `list_workbench_systems`（只读）：列出已配置的系统\n' +
     '- `get_workbench_tasks`（只读）：查看某系统的缓存任务\n' +
-    '- `query_workbench_report`（只读）：查询某系统最近报工/未报工情况\n' +
-    '- `submit_workbench_report`（需审批）：提交报工（提交前必须把记录逐条列给用户确认）\n'
+    '- `query_workbench_report`（只读）：查询某系统真实的待报工日清单（含单据 ID、日期、项目、报工表单地址）\n' +
+    '- `submit_workbench_report`（写操作，需审批）：提交报工\n' +
+    '\n' +
+    '### 报工流程（用户说「进行报工」「最近一周没报工」等时必须遵守）\n' +
+    '1. 先调用 `query_workbench_report` 取得真实待报工清单；查询失败时如实说明原因，绝不编造报工记录。\n' +
+    '2. 把清单逐条列给用户（日期、单据 ID、项目、状态），让用户选择要报哪几天，并询问每条的工作内容与工时。\n' +
+    '3. 等用户明确确认后，把选中的 billId、date、hours、content、project 原样传给 `submit_workbench_report`。\n' +
+    '4. 该工具是写操作，只会生成待审批动作；如实告知用户「已提交审批、尚未真正写入系统」，不要声称报工已完成。\n'
   if (!connectorId) {
     return toolsIntro +
       '本条消息未指定系统。当用户提到报工、签到、任务等第三方系统操作时，先调用 `list_workbench_systems` 确定目标系统。\n'
@@ -293,7 +299,7 @@ function buildWorkbenchPrompt(connectorId, connector) {
   return toolsIntro +
     `## 用户当前选中的系统\n本条消息通过工作台菜单指定了系统：\n${info}\n系统 ID: \`${connectorId}\`\n` +
     '用户消息中的"报工/签到/查看任务"等操作默认针对该系统执行（工具的 connectorId 传此 ID）。\n' +
-    '报工等写操作仍需先把具体内容列给用户确认，再调用需审批的工具。\n'
+    '报工必须先查询真实待报工清单、逐条列给用户选择并确认内容，再调用需审批的写工具。\n'
 }
 
 /**

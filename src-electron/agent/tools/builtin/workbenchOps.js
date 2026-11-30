@@ -16,10 +16,13 @@ const connectorIdSchema = z
   .describe('工作台系统 ID（先用 list_workbench_systems 获取）')
 
 const reportRecordSchema = z.object({
+  billId: z.string().optional().describe('报工单据 ID（从 query_workbench_report 的结果里取，提交已有待报工日时必须带上）'),
   date: z.string().describe('报工日期，格式 YYYY-MM-DD'),
   hours: z.string().describe('工时，如 8 或 4'),
   content: z.string().describe('工作内容描述'),
-  project: z.string().optional().describe('可选。所属项目/模块')
+  project: z.string().optional().describe('可选。所属项目/模块'),
+  taskType: z.string().optional().describe('可选。任务类型，如 开发/设计/测试/会议/文档编写'),
+  cardUrl: z.string().optional().describe('可选。该单据的报工表单地址（从查询结果里取）')
 })
 
 function formatConnector(c) {
@@ -65,34 +68,57 @@ registerTool({
 
 registerTool({
   name: 'query_workbench_report',
-  description: '查询指定系统最近一段时间（默认 7 天）的报工记录/未报工情况。返回真实数据；若数据源尚未接入会明确说明，此时不得编造记录。',
+  description: '查询指定系统最近一段时间（默认 7 天）尚待报工的记录。返回第三方系统里的真实待报工日（含单据 ID、日期、项目、状态、报工表单地址）；查询失败会明确说明原因，此时不得编造记录。用户说「进行报工」「最近一周没报工」时先调用本工具，把结果逐条列给用户选择。',
   schema: z.object({
     connectorId: connectorIdSchema,
-    days: z.number().int().min(1).max(31).optional().describe('查询最近多少天，默认 7')
+    days: z.number().int().min(1).max(31).optional().describe('查询从今天起多少天内的待报工日，默认 7')
   }),
   handler: async (args, ctx) => {
     const { fetchReportRecords } = await import('../../../workbench-autopilot.js')
     const db = await import('../../../db.js')
     const connector = db.getWorkbenchConnector(args.connectorId)
     if (!connector) return `未找到系统: ${args.connectorId}`
-    const result = await fetchReportRecords(args.connectorId)
-    ctx.logger.info(`[query_workbench_report] connector=${args.connectorId} available=${result.available}`)
+    const days = args.days || 7
+    const result = await fetchReportRecords(args.connectorId, days)
+    ctx.logger.info(`[query_workbench_report] connector=${args.connectorId} available=${result.available} count=${result.records?.length || 0}`)
     if (!result.available) {
       return [
-        `系统「${connector.name}」的报工数据源状态：`,
+        `系统「${connector.name}」的报工数据源状态：查询未成功。`,
         result.reason,
-        '请如实告知用户：需要一次真实报工提交的抓包数据（F12 → Network → 提交一次报工，把请求的 API 路径、参数与响应发出来）才能接入。不要编造报工记录。'
+        '请如实告知用户当前无法取得真实报工数据及原因，不要编造报工记录，也不要声称已报工。'
       ].join('\n')
     }
-    return `系统「${connector.name}」最近 ${args.days || 7} 天报工记录：\n` +
-      JSON.stringify(result.records, null, 2)
+    if (!result.records.length) {
+      return `系统「${connector.name}」在 ${result.window.from} ~ ${result.window.to} 内没有查到待报工记录（数据源：${result.source}）。请如实告知用户，不要编造。`
+    }
+    const lines = result.records.map((r, i) => {
+      const parts = [
+        `${i + 1}. ${r.date}`,
+        `   单据 ID: ${r.billId}`,
+        `   状态: ${r.status || r.statusCode || '未知'} / ${r.canReport || ''}`
+      ]
+      if (r.projectNo || r.projectName) parts.push(`   项目: ${[r.projectNo, r.projectName].filter(Boolean).join(' ')}`)
+      if (r.costEntity || r.costTeam) parts.push(`   成本归属: ${[r.costEntity, r.costTeam].filter(Boolean).join(' / ')}`)
+      if (r.reviewer) parts.push(`   审核人: ${r.reviewer}`)
+      if (r.content) parts.push(`   已有工作内容: ${r.content}`)
+      if (r.cardUrl) parts.push(`   报工表单: ${r.cardUrl}`)
+      return parts.join('\n')
+    })
+    return [
+      `系统「${connector.name}」待报工清单（数据源：${result.source}）`,
+      `查询窗口 ${result.window.from} ~ ${result.window.to}，共 ${result.totalPending} 条待报工日，本次列出 ${result.records.length} 条：`,
+      '',
+      ...lines,
+      '',
+      result.hint
+    ].join('\n')
   },
   meta: { requireApproval: false, exposedViaMcp: true }
 })
 
 registerTool({
   name: 'submit_workbench_report',
-  description: '向指定系统提交报工（写操作，需用户审批）。提交前必须把要提交的记录（日期/工时/内容）逐条列给用户确认。',
+  description: '向指定系统提交报工（写操作，需用户审批）。必须先用 query_workbench_report 查出待报工日、把记录逐条列给用户选择，并等用户明确确认每条的日期/工时/工作内容后才可调用；提交时把用户选中的 billId、date、content、hours 原样带回。',
   schema: z.object({
     connectorId: connectorIdSchema,
     records: z.array(reportRecordSchema).min(1).max(10).describe('要提交的报工记录列表')
@@ -106,9 +132,11 @@ registerTool({
     ctx.logger.info(`[submit_workbench_report] connector=${args.connectorId} submitted=${result.submitted} action=${result.actionId}`)
     if (!result.submitted) {
       return [
-        `系统「${connector.name}」的报工提交接口尚未接入，本次报工请求（${args.records.length} 条）已记录为工作台待审批动作（ID: ${result.actionId}）。`,
+        `已为系统「${connector.name}」生成报工待审批动作（ID: ${result.actionId}），共 ${args.records.length} 条：`,
+        ...args.records.map((r, i) => `${i + 1}. ${r.date}${r.billId ? `（单据 ${r.billId}）` : ''}｜${r.hours} 小时｜${r.content}${r.project ? `｜${r.project}` : ''}`),
+        '',
         result.message,
-        '请如实告知用户当前状态与原因，不要声称报工已完成。'
+        '请如实告知用户：这是写操作，已提交审批，尚未真正写入第三方系统，不要声称报工已完成。'
       ].join('\n')
     }
     return `已向系统「${connector.name}」提交 ${args.records.length} 条报工记录。`

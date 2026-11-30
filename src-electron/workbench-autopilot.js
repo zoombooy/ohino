@@ -221,26 +221,140 @@ export async function run(connectorId) {
 }
 
 /**
- * 拉取最近一段时间的报工记录（供对话查询"最近一周未报工"等）。
- *
- * 说明：该第三方系统的报工页面为泛微建模（cube）SPA，其数据/提交接口尚未从
- * 真实浏览器抓包确认，因此本函数在接口接入前只返回明确的数据源状态，
- * 绝不编造报工记录。接口接入后在此实现真实拉取并返回
- * { available: true, records: [{ date, hours, content, ... }] }。
+ * 报工查询适配器（泛微 e-cology E9「新每日报工」建模列表，现场实测链路）。
+ * 查询为只读：登录 → /api/cube/search/getList 取 dataKey → /api/ec/dev/table/datas 取行。
+ * 列表条件：19943=0,,（全部日期）、169274=0（仅「可报工」），因此返回的都是待报工日。
  */
-export async function fetchReportRecords(connectorId) {
+const REPORT_CUSTOM_ID = 52013
+const REPORT_MODE_ID = 44005
+const REPORT_FORM_ID = -38
+const REPORT_SESSION_TTL = 5 * 60 * 1000
+let reportSessionCache = null
+
+async function getReportSession(connectorId) {
+  if (reportSessionCache &&
+      reportSessionCache.connectorId === connectorId &&
+      Date.now() - reportSessionCache.ts < REPORT_SESSION_TTL) {
+    return reportSessionCache.session
+  }
+  const session = await login(connectorId)
+  session.connectorId = connectorId
+  reportSessionCache = { connectorId, session, ts: Date.now() }
+  return session
+}
+
+/** 去掉单元格里的 HTML 标签与空白，保留可读文本。 */
+export function cleanCell(value) {
+  return String(value ?? '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * 从「可报工且未报工」的待报工日中选出展示窗口。
+ * 规则：按日期升序；保留从今天起 days 天内的记录；若窗口内为空则返回全部（不丢数据，
+ * 由用户自行选择）。纯函数，便于单测。
+ */
+export function selectPendingWindow(rows = [], days = 7, now = new Date()) {
+  // 未传/非数字 → 默认 7 天；传了但非法（0、负数）→ 归一到最小 1 天
+  const raw = days === undefined || days === null || days === '' ? NaN : Number(days)
+  const span = Number.isFinite(raw) ? Math.max(1, Math.floor(raw)) : 7
+  const sorted = rows.slice().sort((a, b) => a.date.localeCompare(b.date))
+  const from = now.toISOString().slice(0, 10)
+  const to = new Date(now.getTime() + span * 86400000).toISOString().slice(0, 10)
+  const inWindow = sorted.filter((r) => r.date >= from && r.date <= to)
+  return { sorted, records: inWindow.length ? inWindow : sorted, window: { from, to, days: span } }
+}
+
+export async function queryPendingReports(session) {
+  const xhr = {
+    'Referer': session.base + '/spa/cube/index.html',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Accept': 'application/json, text/plain, */*'
+  }
+  const listBody =
+    '19943=0%2C%2C&169274=0&customid=' + REPORT_CUSTOM_ID +
+    '&guid=search&canIsQuickSearch=1&isNewTableSearch=1&displayType=&isTempSearch=&windowWidth=1028&isTreeType=&'
+  const listRes = await request(session.base, session.jar, '/api/cube/search/getList', {
+    method: 'POST', headers: xhr, body: listBody
+  })
+  const list = await listRes.json().catch(() => ({}))
+  const dataKey = list.datas
+  if (!dataKey || list.status !== '1') {
+    throw new Error('报工列表未返回数据标识（status=' + (list.status ?? '?') + '）')
+  }
+  const rowsRes = await request(session.base, session.jar, '/api/ec/dev/table/datas', {
+    method: 'POST', headers: xhr,
+    body: 'dataKey=' + encodeURIComponent(dataKey) + '&current=1&sortParams=%5B%5D&'
+  })
+  const payload = await rowsRes.json().catch(() => ({}))
+  const rows = Array.isArray(payload.datas) ? payload.datas : []
+  return rows.map((row) => {
+    const billId = String(row.id ?? '')
+    return {
+      billId,
+      date: String(row.job_date ?? ''),
+      status: cleanCell(row.bgztspan) || (row.bgzt === '0' ? '未报工' : ''),
+      statusCode: String(row.bgzt ?? ''),
+      canReport: cleanCell(row.sfkbgspan),
+      projectNo: cleanCell(row.project_idspan),
+      projectName: cleanCell(row.xmmcspan),
+      costEntity: cleanCell(row.dept_unit_jx_xmspan),
+      costTeam: cleanCell(row.dept_id_jx_xmspan),
+      reviewer: cleanCell(row.app_operspan),
+      content: cleanCell(row.job_taskspan),
+      person: String(row.person_id ?? ''),
+      cardUrl: billId
+        ? `${session.base}/spa/cube/index.html#/main/cube/card?type=2&modeId=${REPORT_MODE_ID}&formId=${REPORT_FORM_ID}&billid=${billId}`
+        : ''
+    }
+  }).filter((r) => r.date && r.billId)
+}
+
+/**
+ * 拉取待报工记录（供对话查询「最近一周未报工」等）。
+ * 返回真实数据；登录/接口失败时返回 available:false 与原因，绝不编造记录。
+ */
+export async function fetchReportRecords(connectorId, days = 7) {
   const connector = db.getWorkbenchConnector(connectorId)
   if (!connector) throw new Error('连接器不存在')
-  return {
-    available: false,
-    connectorId,
-    reason: '该系统的报工数据接口尚未接入（需要一次真实报工提交的抓包数据来完成对接）。'
+  try {
+    const session = await getReportSession(connectorId)
+    let rows
+    try {
+      rows = await queryPendingReports(session)
+    } catch (err) {
+      // 会话可能已失效，清缓存重登一次再试
+      reportSessionCache = null
+      const fresh = await getReportSession(connectorId)
+      rows = await queryPendingReports(fresh)
+    }
+    const { sorted, records, window } = selectPendingWindow(rows, days)
+    return {
+      available: true,
+      connectorId,
+      source: `${connector.name} / 新每日报工（建模列表 ${REPORT_CUSTOM_ID}）`,
+      window,
+      totalPending: sorted.length,
+      records,
+      // 供 Agent 提示用户：提交前仍需用户确认具体内容
+      hint: '以上为该系统中「可报工且未报工」的真实待报工日。请逐条列给用户选择并确认工作内容/工时后，再调用需审批的提交工具。'
+    }
+  } catch (err) {
+    return {
+      available: false,
+      connectorId,
+      reason: `报工数据查询失败：${err.message}。可到工作台点「立即运行」确认登录状态后重试；不要编造报工记录。`
+    }
   }
 }
 
 /**
- * 提交报工。接口未接入前：把报工请求固化为待审批动作（工作台卡片可见、可批准/拒绝），
- * 并向调用方返回明确状态，供 Agent 如实转述。
+ * 提交报工。写操作：仅把用户已确认的记录固化为待审批动作（工作台卡片可见、可批准/拒绝），
+ * 并附带真实单据 ID 与表单地址，供后续执行适配器使用。生产写接口
+ * （/api/cube/new/card/doSubmit）参数含动态表单字段，未取得一次真实提交抓包前不擅自调用。
  */
 export async function submitReport(connectorId, records = []) {
   const connector = db.getWorkbenchConnector(connectorId)
@@ -250,11 +364,16 @@ export async function submitReport(connectorId, records = []) {
     connectorId,
     type: 'report',
     title: connector.name,
-    payload: { source: 'agent', records }
+    payload: {
+      source: 'agent',
+      records,
+      submitApi: '/api/cube/new/card/doSubmit',
+      note: '审批通过后由报工执行适配器按 billId 逐条打开建模表单并提交；参数需以一次真实提交抓包为准。'
+    }
   })
   return {
     submitted: false,
     actionId: action.id,
-    message: '报工提交接口尚未接入：本次报工请求已记录为待审批动作，可在工作台卡片查看。'
+    message: '报工提交为写操作，已生成待审批动作（含真实单据 ID 与表单地址）。执行适配器需以一次真实报工提交的抓包数据确认 doSubmit 参数后接入，未接入前不会改动生产数据。'
   }
 }
