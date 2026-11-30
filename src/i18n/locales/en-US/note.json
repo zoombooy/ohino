@@ -45,6 +45,7 @@
     "deleteConfirm": "Are you sure you want to delete notebook \"{name}\"?\n\nNote: Notes in the notebook will not be deleted, but will become \"uncategorized\"."
   },
   "contextMenu": {
+    "rename": "Rename",
     "addToKnowledge": "Add to knowledge base",
     "moveToNotebook": "Move to notebook",
     "newNotebook": "New notebook",
@@ -52,6 +53,10 @@
     "noNotebooks": "No notebooks",
     "duplicate": "Duplicate",
     "delete": "Delete"
+  },
+  "renameNote": {
+    "title": "Rename note",
+    "namePlaceholder": "Please enter a new note name"
   },
   "toc": {
     "title": "Contents",

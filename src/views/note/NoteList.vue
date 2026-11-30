@@ -124,6 +124,10 @@
 
       <Teleport to="body">
         <div ref="contextMenuRef" v-if="contextMenu.visible" class="context-menu" :style="contextMenu.style" @click.stop>
+          <div class="context-item" @click="handleAction('rename')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+            {{ t('note.contextMenu.rename') }}
+          </div>
           <div class="context-item" @click="handleAction('addToKnowledge')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v8M8 12h8"></path></svg>
             {{ t('note.contextMenu.addToKnowledge') }}
@@ -367,6 +371,41 @@
           </div>
         </div>
       </div>
+
+      <div v-if="renameNoteDialogVisible" class="create-notebook-overlay" @click.self="closeRenameNoteDialog">
+        <div class="create-notebook-dialog">
+          <div class="create-notebook-header">
+            <div class="create-notebook-title">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              {{ t('note.renameNote.title') }}
+            </div>
+            <button class="create-notebook-close" @click="closeRenameNoteDialog">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+
+          <div class="create-notebook-content">
+            <input
+              ref="renameNoteInputRef"
+              v-model="renameNoteNewName"
+              type="text"
+              :placeholder="t('note.renameNote.namePlaceholder')"
+              class="notebook-name-input"
+              @keydown.enter="confirmRenameNote"
+            />
+          </div>
+
+          <div class="create-notebook-footer">
+            <button
+              class="create-notebook-btn"
+              :disabled="!renameNoteNewName.trim()"
+              @click="confirmRenameNote"
+            >
+              {{ t('note.confirm') }}
+            </button>
+          </div>
+        </div>
+      </div>
     </Teleport>
   </div>
 </template>
@@ -421,6 +460,10 @@ const selectedFolderForAction = ref(null);
 const renameNotebookDialogVisible = ref(false);
 const renameNotebookNewName = ref('');
 const renameNotebookInputRef = ref(null);
+const renameNoteDialogVisible = ref(false);
+const renameNoteNewName = ref('');
+const renameNoteInputRef = ref(null);
+const renamingNoteId = ref(null);
 
 const SIDEBAR_MIN_WIDTH = 200;
 const SIDEBAR_MAX_WIDTH = 280;
@@ -1024,6 +1067,96 @@ const moveNoteToNotebook = async (noteId, notebookId) => {
   }
 };
 
+// 重命名笔记时同步改写正文标题，避免下一次编辑又被正文首行覆盖回旧标题
+const applyTitleToContent = (content, title, oldTitle) => {
+  const container = document.createElement('div');
+  container.innerHTML = content || '';
+
+  let titleEl = container.querySelector('h1[data-note-title="true"]') || container.querySelector('h1');
+  if (!titleEl) {
+    const first = container.firstElementChild;
+    if (first && first.tagName === 'P' && first.textContent.trim() === (oldTitle || '').trim()) {
+      titleEl = first;
+    } else {
+      titleEl = document.createElement('h1');
+      if (first) {
+        container.insertBefore(titleEl, first);
+      } else {
+        container.appendChild(titleEl);
+      }
+    }
+  }
+
+  titleEl.setAttribute('data-note-title', 'true');
+  titleEl.textContent = title;
+  return container.innerHTML;
+};
+
+const openRenameNoteDialog = () => {
+  const note = noteStore.notes.find(n => n.id === contextMenu.targetNoteId);
+  hideContextMenu();
+  if (!note) return;
+
+  renamingNoteId.value = note.id;
+  renameNoteNewName.value = note.title || '';
+  renameNoteDialogVisible.value = true;
+  nextTick(() => {
+    if (renameNoteInputRef.value) {
+      renameNoteInputRef.value.focus();
+      renameNoteInputRef.value.select();
+    }
+  });
+};
+
+const closeRenameNoteDialog = () => {
+  renameNoteDialogVisible.value = false;
+  renameNoteNewName.value = '';
+  renamingNoteId.value = null;
+};
+
+const confirmRenameNote = async () => {
+  const title = renameNoteNewName.value.trim();
+  if (!title || !renamingNoteId.value) return;
+
+  // 先落盘正在防抖的正文，否则重命名后旧内容会把标题覆盖回去
+  await noteStore.flushPendingSave();
+
+  const note = noteStore.notes.find(n => n.id === renamingNoteId.value);
+  if (!note) {
+    closeRenameNoteDialog();
+    return;
+  }
+
+  const oldTitle = note.title || '';
+  if (title === oldTitle) {
+    closeRenameNoteDialog();
+    return;
+  }
+
+  const content = applyTitleToContent(note.content || '', title, oldTitle);
+  const contentText = extractPlainText(content).replace(/\s+/g, ' ').trim();
+
+  const updated = await electronService.invoke('update_note', {
+    noteId: note.id,
+    title,
+    content,
+    contentText,
+    notebookId: note.notebookId ?? null,
+    ...(note.marpContent !== undefined ? { marpContent: note.marpContent } : {})
+  });
+
+  note.title = updated?.title ?? title;
+  note.content = updated?.content ?? content;
+  note.contentText = updated?.contentText ?? contentText;
+  note.updatedAt = updated?.updatedAt ?? new Date().toISOString();
+
+  if (noteStore.currentNoteId === note.id) {
+    editorModelContent.value = note.content;
+  }
+
+  closeRenameNoteDialog();
+};
+
 const duplicateNote = async () => {
   if (!contextMenu.targetNoteId) return;
 
@@ -1050,6 +1183,10 @@ const duplicateNote = async () => {
 };
 
 const handleAction = async (action) => {
+  if (action === 'rename') {
+    openRenameNoteDialog();
+    return;
+  }
   if (action === 'delete' && contextMenu.targetNoteId) {
     await noteStore.deleteNote(contextMenu.targetNoteId);
   } else if (action === 'addToKnowledge') {
@@ -1118,6 +1255,7 @@ onDeactivated(() => {
   contextMenu.visible = false;
   notebookSubmenuVisible.value = false;
   createNotebookDialogVisible.value = false;
+  renameNoteDialogVisible.value = false;
 });
 </script>
 

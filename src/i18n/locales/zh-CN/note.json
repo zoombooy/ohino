@@ -45,6 +45,7 @@
     "deleteConfirm": "确定要删除笔记本\"{name}\"吗？\n\n注意：笔记本中的笔记不会被删除，但会变为\"未分类\"状态。"
   },
   "contextMenu": {
+    "rename": "重命名",
     "addToKnowledge": "添加到知识库",
     "moveToNotebook": "移动到笔记本",
     "newNotebook": "新建笔记本",
@@ -52,6 +53,10 @@
     "noNotebooks": "暂无笔记本",
     "duplicate": "创建副本",
     "delete": "删除"
+  },
+  "renameNote": {
+    "title": "重命名笔记",
+    "namePlaceholder": "请输入新的笔记名称"
   },
   "toc": {
     "title": "目录",
