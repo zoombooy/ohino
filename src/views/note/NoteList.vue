@@ -99,6 +99,42 @@
 
       </div>
 
+      <div class="notebook-list">
+        <div class="notebook-list-header">
+          <span>{{ t('note.sidebar.notebooks') }}</span>
+          <button
+            class="notebook-list-add"
+            :title="t('note.folder.createNotebook')"
+            @click="openCreateNotebookDialog"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          </button>
+        </div>
+
+        <div class="notebook-list-items">
+          <div v-if="notebookStore.loading" class="notebook-list-hint">{{ t('note.contextMenu.loading') }}</div>
+          <template v-else-if="notebookStore.notebooks.length > 0">
+            <div
+              v-for="notebook in notebookStore.notebooks"
+              :key="notebook.id"
+              :class="['notebook-list-item', { active: currentFolder === notebook.id }]"
+              @click="selectFolder(notebook.id)"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+              <span class="notebook-list-name">{{ notebook.name }}</span>
+              <span class="notebook-list-count">{{ noteStore.notes.filter(n => n.notebookId === notebook.id).length }}</span>
+              <div
+                class="notebook-list-more"
+                @click.stop="toggleFolderItemMenu($event, { id: notebook.id, name: notebook.name })"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+              </div>
+            </div>
+          </template>
+          <div v-else class="notebook-list-hint">{{ t('note.sidebar.noNotebooksHint') }}</div>
+        </div>
+      </div>
+
       <div class="note-items" @contextmenu.prevent>
         <div
           v-for="note in notes"
@@ -1507,6 +1543,108 @@ onDeactivated(() => {
 
 .folder-name {
   line-height: 1;
+}
+
+.notebook-list {
+  padding: 0 8px 8px;
+  border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+}
+
+.notebook-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.notebook-list-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.notebook-list-add:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.notebook-list-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.notebook-list-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.notebook-list-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.notebook-list-item.active {
+  background-color: var(--bg-hover);
+  color: var(--accent-color, var(--text-primary));
+}
+
+.notebook-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notebook-list-count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.notebook-list-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.notebook-list-item:hover .notebook-list-more {
+  display: inline-flex;
+}
+
+.notebook-list-more:hover {
+  background-color: var(--bg-primary);
+}
+
+.notebook-list-hint {
+  padding: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
 }
 
 .note-items {

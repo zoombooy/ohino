@@ -33,7 +33,9 @@
     "all": "All",
     "uncategorized": "Uncategorized",
     "unknownNotebook": "Unknown notebook",
-    "copySuffix": "-copy"
+    "copySuffix": "-copy",
+    "notebooks": "Notebooks",
+    "noNotebooksHint": "No notebooks yet, click + to create one"
   },
   "folder": {
     "rename": "Rename",

@@ -33,7 +33,9 @@
     "all": "全部",
     "uncategorized": "未分类",
     "unknownNotebook": "未知笔记本",
-    "copySuffix": "-副本"
+    "copySuffix": "-副本",
+    "notebooks": "笔记本",
+    "noNotebooksHint": "暂无笔记本，点击 + 新建"
   },
   "folder": {
     "rename": "重命名",
