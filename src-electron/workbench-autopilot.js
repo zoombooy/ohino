@@ -269,7 +269,8 @@ export function selectPendingWindow(rows = [], days = 7, now = new Date()) {
   return { sorted, records: inWindow.length ? inWindow : sorted, window: { from, to, days: span } }
 }
 
-export async function queryPendingReports(session) {
+/** 只读：拉取报工列表原始行，供诊断与映射到卡片字段。 */
+export async function fetchReportRowsRaw(session) {
   const xhr = {
     'Referer': session.base + '/spa/cube/index.html',
     'X-Requested-With': 'XMLHttpRequest',
@@ -291,7 +292,11 @@ export async function queryPendingReports(session) {
     body: 'dataKey=' + encodeURIComponent(dataKey) + '&current=1&sortParams=%5B%5D&'
   })
   const payload = await rowsRes.json().catch(() => ({}))
-  const rows = Array.isArray(payload.datas) ? payload.datas : []
+  return Array.isArray(payload.datas) ? payload.datas : []
+}
+
+export async function queryPendingReports(session) {
+  const rows = await fetchReportRowsRaw(session)
   return rows.map((row) => {
     const billId = String(row.id ?? '')
     return {
@@ -312,6 +317,100 @@ export async function queryPendingReports(session) {
         : ''
     }
   }).filter((r) => r.date && r.billId)
+}
+
+/**
+ * 诊断探针：用当前已登录会话读取报工卡片的字段元数据。
+ * 只调用只读的 checkCardRight / getModeBase / mainFields / layoutBase，
+ * 不触碰 checkCardDataChange 与 doSubmit，绝不写生产数据。
+ */
+export async function probeReportCard(connectorId, options = {}) {
+  const session = await getReportSession(connectorId)
+  const record = options.record || (await queryPendingReports(session))[0]
+  if (!record) throw new Error('没有可探测的待报工记录')
+
+  const uuid = crypto.randomUUID()
+  const baseParams = {
+    type: '2',
+    modeid: String(REPORT_MODE_ID),
+    modeId: String(REPORT_MODE_ID),
+    formid: String(REPORT_FORM_ID),
+    formId: String(REPORT_FORM_ID),
+    customid: String(REPORT_CUSTOM_ID),
+    billid: String(record.billId),
+    menuIds: '-24,-163',
+    menuPathIds: '-24,-163',
+    guid: 'search',
+    pageexpandid: '48173',
+    isFormMode: '1',
+    uuid
+  }
+  const xhr = {
+    'Referer': session.base + '/spa/cube/index.html#/main/cube/card',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Accept': 'application/json, text/plain, */*',
+    'Authorization': `Bearer ${session.token}`
+  }
+  const call = async (api, extra = {}) => {
+    const qs = new URLSearchParams({ ...baseParams, ...extra }).toString()
+    const res = await request(session.base, session.jar, `/api/cube/new/card/${api}?${qs}`, { headers: xhr })
+    const text = await res.text()
+    let data
+    try {
+      // 泛微部分 JS 对象带 unquoted 数字键（如 {0:"x"}），不是严格 JSON
+      const loose = text.replace(/\{\s*(\d+)\s*:/g, '{"$1":')
+      data = JSON.parse(loose)
+      // 有些接口返回的是 JSON 字符串（双层编码），需要再解析一层
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data.replace(/\{\s*(\d+)\s*:/g, '{"$1":')) } catch (_e) { /* 保留原字符串 */ }
+      }
+    } catch (parseError) {
+      data = { raw: text, parseError: String(parseError) }
+    }
+    return { status: res.status, data }
+  }
+
+  const [right, modeBase, mainFields, layoutBase] = await Promise.all([
+    call('checkCardRight'),
+    call('getModeBase'),
+    call('mainFields'),
+    call('layoutBase', { modedatastatus: '' })
+  ])
+
+  // 明细表：工时等业务数据通常落在建模子表里
+  const layoutid = String(layoutBase?.data?.layoutid || '')
+  let initDetail = null
+  const detailFields = []
+  if (layoutid) {
+    initDetail = await call('initDetail', { layoutid })
+    const tables = initDetail?.data?.detailTable || {}
+    const detailParams = { ...baseParams, layoutid }
+    for (const table of Object.values(tables)) {
+      const fields = await call('getDetailFields', {
+        ...detailParams,
+        tablename: table.tablename,
+        formId: table.formId || REPORT_FORM_ID,
+        groupid: String((Number(table.orderid) || 1) - 1)
+      })
+      detailFields.push({ table, fields })
+    }
+  }
+
+  const rawRows = await fetchReportRowsRaw(session)
+  const rawRow = rawRows.find((row) => String(row.id ?? '') === String(record.billId)) || rawRows[0] || null
+
+  return {
+    billId: record.billId,
+    date: record.date,
+    rawRow,
+    baseParams,
+    right,
+    modeBase,
+    mainFields,
+    layoutBase,
+    initDetail,
+    detailFields
+  }
 }
 
 /**

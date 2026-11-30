@@ -243,6 +243,13 @@ app.whenReady().then(async () => {
     console.warn('[Main] Failed to apply runtime log setting:', e.message)
   }
 
+  // 诊断探针：仅在显式开启时读取报工卡片字段元数据，不执行任何写操作。
+  if (process.env.OA_CARD_PROBE === '1') {
+    import('./src-electron/report-card-probe-runner.js')
+      .then(({ runReportCardProbe }) => runReportCardProbe())
+      .catch((error) => console.error('[OA_PROBE] runner failed:', error))
+  }
+
   console.log('[Main] Registering IPC commands...')
   try {
     registerCommands(mainWindow)
