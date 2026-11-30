@@ -249,6 +249,12 @@ app.whenReady().then(async () => {
       .then(({ runReportCardProbe }) => runReportCardProbe())
       .catch((error) => console.error('[OA_PROBE] runner failed:', error))
   }
+  // 只读校验探针：调用 checkCardDataChange 验证报工 payload，绝不执行 doSubmit 写操作。
+  if (process.env.OA_REPORT_VERIFY === '1') {
+    import('./src-electron/report-verify-runner.js')
+      .then(({ runReportVerify }) => runReportVerify())
+      .catch((error) => console.error('[OA_VERIFY] runner failed:', error))
+  }
 
   console.log('[Main] Registering IPC commands...')
   try {

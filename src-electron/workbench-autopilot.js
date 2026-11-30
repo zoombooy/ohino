@@ -452,6 +452,48 @@ export async function fetchReportRecords(connectorId, days = 7) {
 }
 
 /**
+ * 只读校验：用当前已登录会话重新打开卡片，取最新的 token/changeDataTime/layoutid，
+ * 然后调用 checkCardDataChange（提交前的并发校验接口，不写入）验证 payload 能否通过平台校验。
+ * 绝不涉及 doSubmit 或任何写接口；结果写临时文件供核对。
+ */
+export async function verifyReportPayload(connectorId, options = {}) {
+  const session = await getReportSession(connectorId)
+  const probe = await probeReportCard(connectorId, options)
+  const changeDataTime = String(probe.mainFields?.data?.changeDataTime || '')
+  const cardParams = probe.baseParams || buildReportCardParams({ billId: probe.billId })
+  const body = new URLSearchParams({ ...cardParams, changeDataTime }).toString()
+  const xhr = {
+    'Referer': session.base + '/spa/cube/index.html#/main/cube/card',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Accept': 'application/json, text/plain, */*',
+    'Authorization': `Bearer ${session.token}`
+  }
+  const res = await request(session.base, session.jar, '/api/cube/new/card/checkCardDataChange', {
+    method: 'POST', headers: xhr, body
+  })
+  const text = await res.text()
+  let data
+  try {
+    const loose = text.replace(/\{\s*(\d+)\s*:/g, '{"$1":')
+    data = JSON.parse(loose)
+    if (typeof data === 'string') {
+      try { data = JSON.parse(data) } catch (_e) { /* 保留字符串 */ }
+    }
+  } catch (_e) {
+    data = { raw: text.slice(0, 4000) }
+  }
+  return {
+    billId: probe.billId,
+    date: probe.date,
+    status: res.status,
+    changeDataTime,
+    cardParams,
+    checkResult: data,
+    checkedAt: new Date().toISOString()
+  }
+}
+
+/**
  * 提交报工。写操作：仅把用户已确认的记录固化为待审批动作（工作台卡片可见、可批准/拒绝）。
  * doSubmit 的请求结构已从泛微前端脚本静态逆向确认，但 JSONStr 里的建模字段值仍需在
  * 审批执行时按卡片字段元数据填充，未接入字段映射前不会改动生产数据。
