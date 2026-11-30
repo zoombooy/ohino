@@ -62,7 +62,7 @@ export function getCheckpointer() {
  * @returns {Promise<Object>} DeepAgent 实例
  */
 export async function createAgent(modelConfig, options = {}) {
-  const { folderPath = '', unattended = false, createTarget = '' } = options
+  const { folderPath = '', unattended = false, createTarget = '', workbenchConnectorId = '', workbenchConnector = null } = options
   log.info('====== 开始创建 DeepAgent ======')
   if (folderPath) {
     log.info(`用户当前工作目录（虚拟路径）: ${folderPath}`)
@@ -206,6 +206,7 @@ export async function createAgent(modelConfig, options = {}) {
           '当用户的请求涉及"当前目录"、"这个文件夹"、"这里的文件"等指代时，应理解为指此目录。\n' +
           '若用户在消息中通过 @ 附件指定了具体文件或文件夹，则以 @ 指定的路径为准。\n\n'
         : '') +
+      buildWorkbenchPrompt(workbenchConnectorId, workbenchConnector) +
       '## 行为准则\n' +
       '1. 优先使用工具获取信息，避免凭空回答\n' +
       '2. 写操作（创建笔记/日程/文件、执行 Python 代码、POST/PUT/PATCH/DELETE 请求）需用户审批后执行\n' +
@@ -264,6 +265,38 @@ function buildCreateTargetPrompt(createTarget) {
 }
 
 /**
+ * 工作台系统上下文提示词。
+ * 用户在对话框加号菜单选择了某个第三方系统后，消息会携带 workbenchConnectorId，
+ * 这里注入该系统信息与对话驱动的操作指引（报工/签到/任务浏览等）。
+ */
+function buildWorkbenchPrompt(connectorId, connector) {
+  const toolsIntro =
+    '## 工作台第三方系统操作\n' +
+    '工作台允许用户配置第三方系统（含账号密码与自动化提示词）。相关工具：\n' +
+    '- `list_workbench_systems`（只读）：列出已配置的系统\n' +
+    '- `get_workbench_tasks`（只读）：查看某系统的缓存任务\n' +
+    '- `query_workbench_report`（只读）：查询某系统最近报工/未报工情况\n' +
+    '- `submit_workbench_report`（需审批）：提交报工（提交前必须把记录逐条列给用户确认）\n'
+  if (!connectorId) {
+    return toolsIntro +
+      '本条消息未指定系统。当用户提到报工、签到、任务等第三方系统操作时，先调用 `list_workbench_systems` 确定目标系统。\n'
+  }
+  const info = connector
+    ? [
+        `  名称: ${connector.name}`,
+        `  登录地址: ${connector.loginUrl}`,
+        connector.username ? `  账号: ${connector.username}` : '',
+        connector.description ? `  描述: ${connector.description}` : '',
+        connector.prompt ? `  自动化提示词: ${connector.prompt}` : ''
+      ].filter(Boolean).join('\n')
+    : `  （ID ${connectorId} 未找到配置，请先调用 list_workbench_systems 核实）`
+  return toolsIntro +
+    `## 用户当前选中的系统\n本条消息通过工作台菜单指定了系统：\n${info}\n系统 ID: \`${connectorId}\`\n` +
+    '用户消息中的"报工/签到/查看任务"等操作默认针对该系统执行（工具的 connectorId 传此 ID）。\n' +
+    '报工等写操作仍需先把具体内容列给用户确认，再调用需审批的工具。\n'
+}
+
+/**
  * 创建带上下文的 Agent（用于每次 invoke）
  * 在 createAgent 基础上，注入运行时 ctx（mainWindow/requestId/threadId 等）
  *
@@ -272,9 +305,18 @@ function buildCreateTargetPrompt(createTarget) {
  * @returns {Promise<{ agent, rootDir }>}
  */
 export async function createAgentWithContext(modelConfig, runtimeCtx) {
+  let workbenchConnector = null
+  if (runtimeCtx?.workbenchConnectorId) {
+    try {
+      const db = await import('../db.js')
+      workbenchConnector = db.getWorkbenchConnector(runtimeCtx.workbenchConnectorId)
+    } catch (_e) { /* ignore */ }
+  }
   const { agent, toolCtx, rootDir } = await createAgent(modelConfig, {
     folderPath: runtimeCtx?.folderPath || '',
     createTarget: runtimeCtx?.createTarget || '',
+    workbenchConnectorId: runtimeCtx?.workbenchConnectorId || '',
+    workbenchConnector,
     unattended: !!runtimeCtx?.unattended
   })
 

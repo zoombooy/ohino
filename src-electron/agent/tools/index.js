@@ -25,6 +25,9 @@ import './builtin/scheduleOps.js'
 // 自动化任务操作工具（list/create/update/delete）
 import './builtin/automationOps.js'
 
+// 工作台第三方系统操作工具（list/tasks/report query/submit）
+import './builtin/workbenchOps.js'
+
 // Agent 文件操作工具（list/read/write）
 import './builtin/fileOps.js'
 

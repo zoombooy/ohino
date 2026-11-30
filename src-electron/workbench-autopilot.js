@@ -219,3 +219,42 @@ export async function run(connectorId) {
   }
   return { success: true, message: messages.join('；') || '未识别出可执行操作', intents }
 }
+
+/**
+ * 拉取最近一段时间的报工记录（供对话查询"最近一周未报工"等）。
+ *
+ * 说明：该第三方系统的报工页面为泛微建模（cube）SPA，其数据/提交接口尚未从
+ * 真实浏览器抓包确认，因此本函数在接口接入前只返回明确的数据源状态，
+ * 绝不编造报工记录。接口接入后在此实现真实拉取并返回
+ * { available: true, records: [{ date, hours, content, ... }] }。
+ */
+export async function fetchReportRecords(connectorId) {
+  const connector = db.getWorkbenchConnector(connectorId)
+  if (!connector) throw new Error('连接器不存在')
+  return {
+    available: false,
+    connectorId,
+    reason: '该系统的报工数据接口尚未接入（需要一次真实报工提交的抓包数据来完成对接）。'
+  }
+}
+
+/**
+ * 提交报工。接口未接入前：把报工请求固化为待审批动作（工作台卡片可见、可批准/拒绝），
+ * 并向调用方返回明确状态，供 Agent 如实转述。
+ */
+export async function submitReport(connectorId, records = []) {
+  const connector = db.getWorkbenchConnector(connectorId)
+  if (!connector) throw new Error('连接器不存在')
+  if (!Array.isArray(records) || records.length === 0) throw new Error('报工记录为空')
+  const action = db.createWorkbenchAction({
+    connectorId,
+    type: 'report',
+    title: connector.name,
+    payload: { source: 'agent', records }
+  })
+  return {
+    submitted: false,
+    actionId: action.id,
+    message: '报工提交接口尚未接入：本次报工请求已记录为待审批动作，可在工作台卡片查看。'
+  }
+}

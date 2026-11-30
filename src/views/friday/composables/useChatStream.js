@@ -317,7 +317,7 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
     return merged;
   }
 
-  async function invokeChat(state, { mode, createTarget, model, userMessage, attachments, thinkMode, kbName, kbCategoryId, folderPath, channel }) {
+  async function invokeChat(state, { mode, createTarget, model, userMessage, attachments, thinkMode, kbName, kbCategoryId, folderPath, channel, workbenchConnectorId }) {
     const enableThinking = thinkMode === 'deep';
     const args = toIpcPayload({
       requestId: state.activeRequestId,
@@ -327,6 +327,7 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
       attachments: attachments || [],
       enableThinking,
       createTarget: createTarget || '',
+      workbenchConnectorId: workbenchConnectorId || '',
       kbName: kbName || '',
       kbCategoryId: kbCategoryId || '',
       folderPath: folderPath || ''
@@ -549,7 +550,8 @@ function createChatStreamRuntime({ key, router, fridayStore, t }) {
       thinkMode: data.thinkMode || fridayStore.thinkMode,
       kbName: data.kbName || '',
       kbCategoryId: data.kbCategoryId || '',
-      folderPath: data.folderPath || ''
+      folderPath: data.folderPath || '',
+      workbenchConnectorId: mode === 'agent' || mode === 'create' ? (data.workbenchConnectorId || '') : ''
     }).catch((err) => {
       console.error('Chat invoke error:', err);
       pushErrorMessage(state, `${hooks.t('friday.requestFailed')}${err?.message || hooks.t('friday.retryLater')}`);

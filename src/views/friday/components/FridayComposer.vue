@@ -36,6 +36,21 @@
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
+      <button
+        v-if="workbenchTarget"
+        class="context-btn workbench-target-btn"
+        type="button"
+        :title="workbenchTarget.name"
+        @click.stop
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+        <span>{{ workbenchTarget.name }}</span>
+        <button class="workbench-target-del" type="button" @click.stop="removeWorkbenchTarget">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </button>
     </div>
 
     <ChatInputBox
@@ -222,6 +237,11 @@
             <span>{{ t('friday.selectMcp') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
+          <div class="plus-menu-item has-sub" @mouseenter="openWorkbenchSub">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+            <span>{{ t('friday.selectWorkbench') }}</span>
+            <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </div>
 
           <!-- 二级菜单 -->
           <div v-if="activeSub" class="plus-sub-panel" @mouseenter="activeSub = activeSub" @mouseleave="activeSub = null">
@@ -249,6 +269,21 @@
               <div class="sub-title">{{ t('friday.selectMcp') }}</div>
               <div v-if="!mcpList.length" class="sub-empty">—</div>
               <div v-for="mcp in mcpList" :key="mcp.name || mcp.id" class="sub-item" @click="mentionItem(mcp.name || mcp.id)">{{ mcp.name || mcp.id }}</div>
+            </template>
+            <template v-else-if="activeSub === 'workbench'">
+              <div class="sub-title">{{ t('friday.selectWorkbench') }}</div>
+              <div v-if="!workbenchConnectors.length" class="sub-empty">{{ t('friday.workbenchEmpty') }}</div>
+              <div
+                v-for="c in workbenchConnectors"
+                :key="c.id"
+                class="sub-item workbench-sub-item"
+                :class="{ active: workbenchTarget?.id === c.id }"
+                :title="c.loginUrl"
+                @click="selectWorkbenchTarget(c)"
+              >
+                <span class="wb-name">{{ c.name }}</span>
+                <span v-if="c.status === 'connected'" class="wb-status">{{ t('friday.wbLoggedIn') }}</span>
+              </div>
             </template>
           </div>
         </div>
@@ -408,6 +443,33 @@ const modelSearch = ref('');
 const workspaceSearch = ref('');
 const showHistorySub = ref(false);
 const activeSub = ref(null);
+const workbenchConnectors = ref([]);
+const workbenchTarget = ref(null);
+
+async function loadWorkbenchConnectors() {
+  try {
+    const res = await electronService.invoke('workbench_list_connectors');
+    const list = res?.success ? (res.connectors || res.result || []) : (Array.isArray(res) ? res : []);
+    workbenchConnectors.value = list;
+  } catch (_e) {
+    workbenchConnectors.value = [];
+  }
+}
+
+function openWorkbenchSub() {
+  activeSub.value = 'workbench';
+  if (!workbenchConnectors.value.length) loadWorkbenchConnectors();
+}
+
+function selectWorkbenchTarget(connector) {
+  workbenchTarget.value = { id: connector.id, name: connector.name };
+  activeSub.value = null;
+  showPlusDropdown.value = false;
+}
+
+function removeWorkbenchTarget() {
+  workbenchTarget.value = null;
+}
 
 const toolList = ref([]);
 const skillList = ref([]);
@@ -762,9 +824,11 @@ function handleSend() {
     workspaceId: workspace?.id || 'none',
     workspaceName: workspace?.id === 'none' ? t('friday.noWorkspace') : (workspace?.name || t('friday.noWorkspace')),
     folderPath: workspace?.path || '',
+    workbenchConnectorId: workbenchTarget.value?.id || '',
     arenaModelIds: [...fridayStore.arenaModelIds]
   });
   attachments.value = [];
+  workbenchTarget.value = null;
 }
 
 watch(() => fridayStore.mode, (mode) => {
@@ -1214,6 +1278,53 @@ onDeactivated(closeAllDropdowns);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.workbench-sub-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workbench-sub-item .wb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-sub-item .wb-status {
+  flex: none;
+  font-size: 11px;
+  color: #10b981;
+}
+
+.workbench-sub-item.active {
+  background: var(--bg-hover);
+}
+
+.workbench-target-btn {
+  color: var(--text-primary);
+  border-color: var(--primary-color, #5B8CFF);
+}
+
+.workbench-target-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.workbench-target-del:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .sub-item:hover {
