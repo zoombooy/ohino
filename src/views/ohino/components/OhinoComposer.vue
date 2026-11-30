@@ -36,10 +36,9 @@
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
-      <button
+      <div
         v-if="workbenchTarget"
         class="context-btn workbench-target-btn"
-        type="button"
         :title="workbenchTarget.name"
         @click.stop
       >
@@ -50,7 +49,7 @@
         <button class="workbench-target-del" type="button" @click.stop="removeWorkbenchTarget">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
-      </button>
+      </div>
     </div>
 
     <ChatInputBox
