@@ -160,6 +160,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n';
 import NoteReferenceTag from './NoteReferenceTag.vue';
 import { coverOptions } from '@/views/knowledge/constants';
+import { computeDropdownPlacement } from '@/utils/viewportDropdown';
 
 const { t } = useI18n();
 
@@ -229,22 +230,11 @@ const toggleDropdown = (name, event) => {
   if (wasOpen) return;
   const rect = event.currentTarget.getBoundingClientRect();
   showRef.value = true;
-  if (props.dropdownDirection === 'up') {
-    // 向上弹出：以按钮顶部为基准，使用 bottom 定位让面板向上展开
-    styleRef.value = {
-      position: 'fixed',
-      bottom: (window.innerHeight - rect.top) + 8 + 'px',
-      left: rect.left + 'px',
-      zIndex: '9999'
-    };
-  } else {
-    styleRef.value = {
-      position: 'fixed',
-      top: rect.bottom + 8 + 'px',
-      left: rect.left + 'px',
-      zIndex: '9999'
-    };
-  }
+  styleRef.value = computeDropdownPlacement(rect, {
+    width: isLink ? 180 : 280,
+    height: isLink ? 160 : 360,
+    preferred: props.dropdownDirection === 'up' ? 'up' : 'auto'
+  }).style;
 };
 
 const toggleLinkDropdown = (event) => toggleDropdown('link', event);
@@ -610,6 +600,9 @@ onBeforeUnmount(() => {
 }
 
 .dropdown-panel {
+  box-sizing: border-box;
+  max-height: var(--dropdown-max-height, none);
+  overflow-y: auto;
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
   border-radius: 16px;
@@ -650,7 +643,7 @@ onBeforeUnmount(() => {
 .kb-dropdown {
   min-width: 220px;
   max-width: 280px;
-  max-height: 360px;
+  max-height: var(--dropdown-max-height, 360px);
   overflow-y: auto;
   padding: 6px;
 }

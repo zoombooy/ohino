@@ -437,6 +437,7 @@ import { ref, computed, onMounted, onUnmounted, onDeactivated } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { electronService } from '@/services/electron';
+import { computeDropdownPlacement } from '@/utils/viewportDropdown';
 
 const router = useRouter();
 const { t, locale } = useI18n();
@@ -614,12 +615,10 @@ const executeDelete = () => {
 const dropdownPosition = computed(() => {
   if (!modelSelectRef.value) return {};
   const rect = modelSelectRef.value.getBoundingClientRect();
+  const width = Math.max(rect.width, 280);
   return {
-    position: 'fixed',
-    top: `${rect.bottom + 6}px`,
-    left: `${rect.left}px`,
-    width: `${Math.max(rect.width, 280)}px`,
-    zIndex: 1050
+    ...computeDropdownPlacement(rect, { width, height: 300, zIndex: 1050 }).style,
+    width: `${width}px`
   };
 });
 
@@ -1210,7 +1209,7 @@ function formatTime(ts) {
   border: 1px solid var(--border-color);
   border-radius: 12px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  max-height: 300px;
+  max-height: var(--dropdown-max-height, 300px);
   overflow-y: auto;
   animation: modelDropdownIn 0.2s ease;
   padding: 6px;

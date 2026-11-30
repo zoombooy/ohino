@@ -149,6 +149,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, onActivated, nextTick } from 'vue';
 import AgentFileSelectDialog from './AgentFileSelectDialog.vue';
+import { computeDropdownPlacement } from '@/utils/viewportDropdown';
 
 const props = defineProps({
   isFolder: { type: Boolean, default: false },
@@ -307,7 +308,7 @@ const toggleModeDropdown = (event) => {
   showModeDropdown.value = !showModeDropdown.value;
   showModelDropdown.value = false;
   if (showModeDropdown.value) {
-    modeDropdownStyle.value = computeDropdownStyle(rect);
+    modeDropdownStyle.value = computeDropdownStyle(rect, 'mode');
   }
 };
 
@@ -317,19 +318,16 @@ const toggleModelDropdown = (event) => {
   showModelDropdown.value = !showModelDropdown.value;
   showModeDropdown.value = false;
   if (showModelDropdown.value) {
-    modelDropdownStyle.value = computeDropdownStyle(rect);
+    modelDropdownStyle.value = computeDropdownStyle(rect, 'model');
   }
 };
 
-// 所有输入框下拉菜单均锚定在触发按钮上方。
-function computeDropdownStyle(rect) {
-  const gap = 8;
-  return {
-    position: 'fixed',
-    bottom: (window.innerHeight - rect.top + gap) + 'px',
-    left: rect.left + 'px',
-    zIndex: '9999'
-  };
+function computeDropdownStyle(rect, name) {
+  return computeDropdownPlacement(rect, {
+    width: name === 'model' ? 280 : 140,
+    height: name === 'model' ? 380 : 190,
+    preferred: 'up'
+  }).style;
 }
 
 const selectMode = (mode) => {
@@ -657,6 +655,9 @@ onActivated(() => {
 }
 
 .dropdown-panel {
+  box-sizing: border-box;
+  max-height: var(--dropdown-max-height, none);
+  overflow-y: auto;
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
   border-radius: 16px;

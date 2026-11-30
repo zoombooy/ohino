@@ -396,6 +396,7 @@ import { useWorkspaces } from '@/views/ohino/composables/useWorkspaces';
 import { refreshHistorySessions } from '@/views/ohino/composables/useConversationHistory';
 import { CHAT_MODES, CREATE_TARGETS, providerIcons, recommendCreateTarget } from '@/views/ohino/constants';
 import { electronService } from '@/services/electron';
+import { computeDropdownPlacement } from '@/utils/viewportDropdown';
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -610,7 +611,6 @@ function closeAllDropdowns() {
   plusSubDropdownStyle.value = {};
 }
 
-// 下拉菜单按可用空间自动向上/向下展开；窗口较矮时限制高度并允许滚动。
 const DROPDOWN_LAYOUT = {
   mode: { width: 160, height: 190 },
   createTarget: { width: 340, height: 320 },
@@ -620,30 +620,10 @@ const DROPDOWN_LAYOUT = {
 };
 
 function computeDropdownStyle(name, rect) {
-  const gap = 8;
-  const edge = 8;
-  const meta = DROPDOWN_LAYOUT[name] || { width: 300, height: 320 };
-  const above = Math.max(0, rect.top - gap - edge);
-  const below = Math.max(0, window.innerHeight - rect.bottom - gap - edge);
-  const preferredUp = props.variant === 'conversation';
-  const openUp = preferredUp
-    ? above >= Math.min(meta.height, below) || above >= below
-    : below < meta.height && above > below;
-  const available = openUp ? above : below;
-  const maxHeight = Math.max(120, Math.min(meta.height, available));
-  const left = Math.max(edge, Math.min(rect.left, window.innerWidth - meta.width - edge));
-  const style = {
-    position: 'fixed',
-    left: `${left}px`,
-    zIndex: '9999',
-    '--dropdown-max-height': `${maxHeight}px`
-  };
-  if (openUp) {
-    style.bottom = `${window.innerHeight - rect.top + gap}px`;
-  } else {
-    style.top = `${rect.bottom + gap}px`;
-  }
-  return style;
+  return computeDropdownPlacement(rect, {
+    ...(DROPDOWN_LAYOUT[name] || { width: 300, height: 320 }),
+    preferred: props.variant === 'conversation' ? 'up' : 'auto'
+  }).style;
 }
 
 function toggleDropdown(name, event) {
