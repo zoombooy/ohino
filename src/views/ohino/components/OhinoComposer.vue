@@ -50,6 +50,18 @@
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
+      <button
+        class="context-btn ui-mode-btn"
+        :class="{ active: generativeUi }"
+        type="button"
+        :title="t('ohino.generativeUi')"
+        @click.stop="generativeUi = !generativeUi"
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+        <span>{{ t('ohino.generativeUi') }}</span>
+      </button>
     </div>
 
     <ChatInputBox
@@ -456,6 +468,8 @@ const activeSub = ref(null);
 const activeSubAnchor = ref(null);
 const workbenchConnectors = ref([]);
 const workbenchTarget = ref(null);
+// 生成式 UI：开启后模型用 OpenUI Lang 回答，客户端流式渲染为可交互组件
+const generativeUi = ref(false);
 
 async function loadWorkbenchConnectors() {
   try {
@@ -870,6 +884,7 @@ function handleSend() {
     workspaceName: workspace?.id === 'none' ? t('ohino.noWorkspace') : (workspace?.name || t('ohino.noWorkspace')),
     folderPath: workspace?.path || '',
     workbenchConnectorId: workbenchTarget.value?.id || '',
+    uiMode: generativeUi.value,
     arenaModelIds: [...ohinoStore.arenaModelIds]
   });
   attachments.value = [];
@@ -929,6 +944,7 @@ onDeactivated(closeAllDropdowns);
 /* 与输入框采用相同的宽度约束和居中方式，保证上下文条与输入框左右对齐 */
 .composer-context-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   box-sizing: border-box;
   width: 100%;
@@ -1354,6 +1370,12 @@ onDeactivated(closeAllDropdowns);
 .workbench-target-btn {
   color: var(--text-primary);
   border-color: var(--primary-color, #5B8CFF);
+}
+
+.ui-mode-btn.active {
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.08);
 }
 
 .workbench-target-del {

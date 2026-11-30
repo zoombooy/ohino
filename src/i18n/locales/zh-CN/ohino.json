@@ -59,6 +59,7 @@
   "selectSkill": "技能",
   "selectMcp": "MCP",
   "selectWorkbench": "工作台",
+  "generativeUi": "生成式 UI",
   "workbenchEmpty": "还没有配置系统，请到工作台新增",
   "wbLoggedIn": "已登录",
   "workspace": "工作区",

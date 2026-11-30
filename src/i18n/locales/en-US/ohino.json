@@ -59,6 +59,7 @@
   "selectSkill": "Skills",
   "selectMcp": "MCP",
   "selectWorkbench": "Workbench",
+  "generativeUi": "Generative UI",
   "workbenchEmpty": "No systems configured yet, add one in Workbench",
   "wbLoggedIn": "Signed in",
   "workspace": "Workspace",

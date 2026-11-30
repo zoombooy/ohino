@@ -33,7 +33,13 @@
       </div>
 
       <div class="ai-body">
-        <div class="markdown-body" v-html="renderedContent"></div>
+        <OpenUiView
+          v-if="looksLikeOpenUi(content)"
+          :content="normalizeOpenUiContent(content)"
+          :streaming="isStreaming"
+          @action="$emit('openui-action', $event)"
+        />
+        <div v-else class="markdown-body" v-html="renderedContent"></div>
         <span v-if="isStreaming" class="streaming-cursor"></span>
       </div>
 
@@ -108,6 +114,8 @@ import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { Check, ChevronDown, Copy, ExternalLink } from 'lucide-vue-next';
 import { handleCodeCopyClick, renderMarkdown, stripMarkdown } from '@/utils/markdown';
 import { electronService } from '@/services/electron';
+import OpenUiView from '@/components/chat/OpenUiView.vue';
+import { looksLikeOpenUi, normalizeOpenUiContent } from '@/ai/openUiContent';
 
 const props = defineProps({
   content: { type: String, default: '' },
@@ -121,7 +129,7 @@ const props = defineProps({
   sources: { type: Array, default: () => [] }
 });
 
-defineEmits(['action']);
+defineEmits(['action', 'openui-action']);
 
 const copied = ref(false);
 const copiedSourceKey = ref('');

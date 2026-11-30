@@ -6,6 +6,7 @@
     :is-reasoning-streaming="state.reasoningStreaming ? state.reasoningStreaming.value : false"
     :is-streaming="state.streaming.value"
     :thinking="state.thinking ? state.thinking.value : false"
+    @openui-action="$emit('openui-action', $event)"
   />
   <AIMessage
     v-else-if="state.streaming.value"
@@ -17,6 +18,7 @@
     :show-divider="false"
     :show-actions="showActions"
     :show-rollback="showRollback"
+    @openui-action="$emit('openui-action', $event)"
   />
 </template>
 
@@ -26,6 +28,8 @@ import AgentMessageBlock from '@/views/ohino/components/AgentMessageBlock.vue';
 
 // 流式消息独立成组件：父组件只传入由 ref 组成的稳定 state 对象，
 // 不在自己的模板里读取流式文本，从而避免每个 token 触发整个会话/弹窗重渲染。
+defineEmits(['openui-action']);
+
 defineProps({
   // 稳定对象，字段均为 ref：streaming / content / reasoning / sources / segments / reasoningStreaming / thinking
   state: { type: Object, required: true },

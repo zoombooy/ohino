@@ -84,7 +84,7 @@ export function registerAgentCommands(mainWindow) {
 
   // ========== agent-invoke: 发起 Agent 调用 ==========
   ipcMain.handle('agent-invoke', async (_event, args) => {
-    const { requestId, sessionId, model, message, enableThinking, attachments, folderPath, createTarget, workbenchConnectorId } = args
+    const { requestId, sessionId, model, message, enableThinking, attachments, folderPath, createTarget, workbenchConnectorId, uiMode } = args
     log.info(`====== agent-invoke 开始: requestId=${requestId} ======`)
     log.info(`model=${model?.modelName}, enableThinking=${!!enableThinking}, sessionId=${sessionId || '(new)'}, folderPath=${folderPath || '(none)'}, createTarget=${createTarget || '(none)'}, workbench=${workbenchConnectorId || '(none)'}`)
 
@@ -141,7 +141,8 @@ export function registerAgentCommands(mainWindow) {
         dataDir: getDataDir(),
         folderPath: folderPath || '',
         createTarget: createTarget || '',
-        workbenchConnectorId: workbenchConnectorId || ''
+        workbenchConnectorId: workbenchConnectorId || '',
+        uiMode: !!uiMode
       }
       const { agent, rootDir } = await createAgentWithContext(modelConfig, runtimeCtx)
       log.info(`Agent 创建完成, rootDir=${rootDir}`)

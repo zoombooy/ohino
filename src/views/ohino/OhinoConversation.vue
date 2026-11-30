@@ -23,6 +23,7 @@
             :show-actions="!isShareMode"
             :show-divider="true"
             @action="(type) => handleAction(type, index)"
+            @openui-action="(event) => handleOpenUiAction(event)"
           />
           <AIMessage
             v-else
@@ -34,6 +35,7 @@
             :show-actions="!isShareMode"
             :show-rollback="currentMode === 'chat'"
             @action="(type) => handleAction(type, index)"
+            @openui-action="(event) => handleOpenUiAction(event)"
           />
           <FollowUpSuggestions
             v-if="!isShareMode && msg.role === 'assistant' && msg.suggestions && msg.suggestions.length"
@@ -56,6 +58,7 @@
           :mode="currentMode"
           :display-name="t('ohino.assistantName')"
           :show-rollback="currentMode === 'chat'"
+          @openui-action="handleOpenUiAction"
         />
       </div>
     </main>
@@ -454,8 +457,13 @@ function handleSuggestionSelect(text) {
     workspaceId: base.workspaceId,
     workspaceName: base.workspaceName,
     workbenchConnectorId: base.workbenchConnectorId,
-    createTarget: base.createTarget
+    createTarget: base.createTarget,
+    uiMode: base.uiMode
   });
+}
+
+function handleOpenUiAction(event) {
+  handleSuggestionSelect(event?.prompt || event?.humanFriendlyMessage || '');
 }
 
 function handleAction(action, index) {

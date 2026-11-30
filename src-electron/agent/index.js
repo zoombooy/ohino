@@ -23,6 +23,7 @@
 import { createDeepAgent } from 'deepagents'
 import { MemorySaver } from '@langchain/langgraph'
 import path from 'path'
+import { buildGenerativeUiPrompt } from '../../src/ai/openui-definitions.js'
 import { createLogger } from './logger.js'
 import { createLangChainModel } from './modelAdapter.js'
 import { buildBackend, getAgentRootDir, getSharedStore } from './backend.js'
@@ -62,7 +63,7 @@ export function getCheckpointer() {
  * @returns {Promise<Object>} DeepAgent 实例
  */
 export async function createAgent(modelConfig, options = {}) {
-  const { folderPath = '', unattended = false, createTarget = '', workbenchConnectorId = '', workbenchConnector = null } = options
+  const { folderPath = '', unattended = false, createTarget = '', workbenchConnectorId = '', workbenchConnector = null, uiMode = false } = options
   log.info('====== 开始创建 DeepAgent ======')
   if (folderPath) {
     log.info(`用户当前工作目录（虚拟路径）: ${folderPath}`)
@@ -222,7 +223,8 @@ export async function createAgent(modelConfig, options = {}) {
       '（以当前内容片段作为 `old_string`，新内容作为 `new_string`）。更新会立即落盘并在下次对话生效。' +
       '更新应精炼、去重，避免冗长。\n' +
       '注意：`write_file` 无法覆盖已存在的文件，修改记忆文件请务必使用 `edit_file`。\n' +
-      buildCreateTargetPrompt(createTarget)
+      buildCreateTargetPrompt(createTarget) +
+      buildGenerativeUiPrompt(uiMode)
   })
 
   log.info('====== DeepAgent 创建完成 ======')
@@ -323,6 +325,7 @@ export async function createAgentWithContext(modelConfig, runtimeCtx) {
     createTarget: runtimeCtx?.createTarget || '',
     workbenchConnectorId: runtimeCtx?.workbenchConnectorId || '',
     workbenchConnector,
+    uiMode: !!runtimeCtx?.uiMode,
     unattended: !!runtimeCtx?.unattended
   })
 

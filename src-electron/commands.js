@@ -5,6 +5,7 @@ import TurndownService from 'turndown'
 import { CancellationTokens } from './cancellation.js'
 import { loadConfig, saveConfig, getDataDir } from './config.js'
 import { resolveSessionForMessage } from './session-recovery.js'
+import { buildGenerativeUiPrompt } from '../src/ai/openui-definitions.js'
 import { emitFollowUpSuggestions } from './suggestion-emitter.js'
 import * as db from './db.js'
 import { streamChat, streamChatWithRagAgent, generateTitle, streamNoteAI, fimCompletion } from './llm.js'
@@ -364,7 +365,7 @@ export function registerCommands(mainWindow) {
   })
 
   ipcMain.handle('chat_with_memory', async (_event, args) => {
-    const { requestId, sessionId, model, message, enableThinking, systemPrompt, useKnowledgeBase, kbName, kbCategoryId, folderPath, topK, attachments } = args
+    const { requestId, sessionId, model, message, enableThinking, systemPrompt, useKnowledgeBase, kbName, kbCategoryId, folderPath, topK, attachments, uiMode } = args
 
     let currentSessionId = sessionId
     let isNewSession = false
@@ -421,7 +422,7 @@ export function registerCommands(mainWindow) {
       }
 
       const appConfig = loadConfig()
-      const effectiveSystemPrompt = systemPrompt || appConfig.systemPrompt
+      const effectiveSystemPrompt = (systemPrompt || appConfig.systemPrompt) + buildGenerativeUiPrompt(uiMode)
       const allMessages = [
         { role: 'system', content: effectiveSystemPrompt },
         ...historyMessages
@@ -500,7 +501,7 @@ export function registerCommands(mainWindow) {
   })
 
   ipcMain.handle('chat_without_memory', async (_event, args) => {
-    const { requestId, model, message, enableThinking, useKnowledgeBase, kbName, kbCategoryId, folderPath, topK, attachments, skipSuggestions } = args
+    const { requestId, model, message, enableThinking, useKnowledgeBase, kbName, kbCategoryId, folderPath, topK, attachments, skipSuggestions, uiMode } = args
 
     // 校验模型配置：确保用户已配置自己的大模型
     const effectiveModel = validateModelConfig(model)
@@ -512,7 +513,7 @@ export function registerCommands(mainWindow) {
         ? buildLlmMessage(message, attachments, 'memoryless')
         : message
       const messages = [
-        { role: 'system', content: appConfig.systemPrompt },
+        { role: 'system', content: appConfig.systemPrompt + buildGenerativeUiPrompt(uiMode) },
         { role: 'user', content: userContent }
       ]
 

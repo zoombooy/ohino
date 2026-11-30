@@ -23,7 +23,13 @@
       </div>
       <template v-for="(seg, si) in segments" :key="seg.id || `${si}`">
         <div v-if="seg.type === 'text' && seg.content" class="agent-text-body">
-          <div class="markdown-body" v-html="renderSegmentMarkdown(seg)"></div>
+          <OpenUiView
+            v-if="looksLikeOpenUi(seg.content)"
+            :content="normalizeOpenUiContent(seg.content)"
+            :streaming="!!seg.isStreaming"
+            @action="$emit('openui-action', $event)"
+          />
+          <div v-else class="markdown-body" v-html="renderSegmentMarkdown(seg)"></div>
           <span v-if="seg.isStreaming" class="streaming-cursor"></span>
         </div>
         <ToolCallSection
@@ -72,6 +78,8 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ToolCallSection from '@/components/chat/ToolCallSection.vue';
+import OpenUiView from '@/components/chat/OpenUiView.vue';
+import { looksLikeOpenUi, normalizeOpenUiContent } from '@/ai/openUiContent';
 import { renderMarkdown } from '@/utils/markdown';
 
 const props = defineProps({
@@ -85,7 +93,7 @@ const props = defineProps({
   showDivider: { type: Boolean, default: false }
 });
 
-defineEmits(['action']);
+defineEmits(['action', 'openui-action']);
 
 const { t } = useI18n();
 const thinkingCollapsed = ref(!props.isStreaming);

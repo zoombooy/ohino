@@ -30,6 +30,14 @@ function pdfjsWasmAssets() {
 }
 
 export default defineConfig(() => ({
+  // 允许通过环境变量指定依赖预构建缓存目录；依赖升级后旧缓存清理可能被
+  // 外部沙箱拦截，此时换一个空目录即可启动，不影响正常默认值。
+  cacheDir: process.env.VITE_CACHE_DIR || undefined,
+  // 只扫描应用入口，避免把 app-data / public/skills 里的浏览器 profile
+  // 与模板 HTML 误当成依赖入口（会产生大量无意义的解析错误）。
+  optimizeDeps: {
+    entries: ["index.html"],
+  },
   plugins: [
     vue(),
     pdfjsWasmAssets(),
