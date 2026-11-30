@@ -68361,7 +68361,7 @@ function App() {
                 onClick: () => setAiCollapsed((v) => !v),
                 children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rb-big-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(GensparkMark, { size: 26 }) }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Friday" })
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "o-hino" })
                 ]
               }
             ),

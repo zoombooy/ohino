@@ -447773,7 +447773,7 @@ function Ribbon({
           onClick: onAiToggle,
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tool-icon-row", children: /* @__PURE__ */ jsxRuntimeExports.jsx(GensparkMark, { size: 26 }) }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Friday" }) })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "o-hino" }) })
           ]
         }
       ),
