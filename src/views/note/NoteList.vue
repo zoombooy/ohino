@@ -112,6 +112,15 @@
         </div>
 
         <div class="notebook-list-items">
+          <div
+            :class="['notebook-list-item', { active: currentFolder === UNCATEGORIZED_FOLDER_ID }]"
+            @click="selectFolder(UNCATEGORIZED_FOLDER_ID)"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+            <span class="notebook-list-name">{{ t('note.sidebar.uncategorized') }}</span>
+            <span class="notebook-list-count">{{ noteStore.notes.filter(n => !n.notebookId).length }}</span>
+          </div>
+
           <div v-if="notebookStore.loading" class="notebook-list-hint">{{ t('note.contextMenu.loading') }}</div>
           <template v-else-if="notebookStore.notebooks.length > 0">
             <div
@@ -468,6 +477,7 @@ const tabStore = useTabStore();
 
 const noteEditorRef = ref(null);
 const currentFolder = ref('all');
+const UNCATEGORIZED_FOLDER_ID = 'uncategorized';
 
 // Agent 写笔记工具完成后需要刷新列表
 const NOTE_WRITE_TOOLS = ['create_note', 'update_note'];
@@ -576,7 +586,10 @@ const onResizeStart = (e) => {
 const folders = computed(() => {
   const allNotes = noteStore.notes;
   const allCount = allNotes.length;
-  const list = [{ id: 'all', name: t('note.sidebar.all'), count: allCount }];
+  const list = [
+    { id: 'all', name: t('note.sidebar.all'), count: allCount },
+    { id: UNCATEGORIZED_FOLDER_ID, name: t('note.sidebar.uncategorized'), count: allNotes.filter(n => !n.notebookId).length }
+  ];
   for (const nb of notebookStore.notebooks) {
     const nbCount = allNotes.filter(n => n.notebookId === nb.id).length;
     list.push({ id: nb.id, name: nb.name, count: nbCount });
@@ -589,7 +602,13 @@ const currentFolderName = computed(() => {
   return f ? f.name : t('note.sidebar.all');
 });
 
-const notes = computed(() => noteStore.notes);
+const notes = computed(() => {
+  if (currentFolder.value === 'all') return noteStore.notes;
+  if (currentFolder.value === UNCATEGORIZED_FOLDER_ID) {
+    return noteStore.notes.filter(n => !n.notebookId);
+  }
+  return noteStore.notes.filter(n => n.notebookId === currentFolder.value);
+});
 const selectedNoteId = computed(() => noteStore.currentNoteId);
 const selectedNote = computed(() => noteStore.currentNote);
 
@@ -680,7 +699,7 @@ const selectNote = (id) => {
 
 const createNewNote = async () => {
   newNoteMenuVisible.value = false;
-  const notebookId = currentFolder.value !== 'all' ? currentFolder.value : null;
+  const notebookId = ['all', UNCATEGORIZED_FOLDER_ID].includes(currentFolder.value) ? null : currentFolder.value;
   const note = await noteStore.createNote(null, null, notebookId);
   if (!note) {
     console.error('Failed to create note: Electron API not available or create_note returned null');
@@ -786,7 +805,7 @@ const processFiles = async (files) => {
     return;
   }
 
-  const notebookId = currentFolder.value !== 'all' ? currentFolder.value : null;
+  const notebookId = ['all', UNCATEGORIZED_FOLDER_ID].includes(currentFolder.value) ? null : currentFolder.value;
   let importedCount = 0;
 
   for (const file of validFiles) {
@@ -806,9 +825,9 @@ const processFiles = async (files) => {
   }
 
   if (importedCount > 0) {
-    await noteStore.fetchNotes(null, notebookId);
-    if (noteStore.notes.length > 0) {
-      noteStore.selectNote(noteStore.notes[0].id);
+    await noteStore.fetchNotes();
+    if (notes.value.length > 0) {
+      noteStore.selectNote(notes.value[0].id);
     }
   }
 
@@ -858,13 +877,9 @@ const toggleFolderMenu = async () => {
 const selectFolder = async (id) => {
   currentFolder.value = id;
   folderMenuVisible.value = false;
-  if (id === 'all') {
-    await noteStore.fetchNotes();
-  } else {
-    await noteStore.fetchNotes(null, id);
-  }
-  if (noteStore.notes.length > 0) {
-    noteStore.selectNote(noteStore.notes[0].id);
+  await noteStore.fetchNotes();
+  if (notes.value.length > 0) {
+    noteStore.selectNote(notes.value[0].id);
   } else {
     noteStore.currentNoteId = null;
   }
@@ -1101,6 +1116,12 @@ const moveNoteToNotebook = async (noteId, notebookId) => {
     note.notebookId = notebookId;
     note.updatedAt = new Date().toISOString();
   }
+
+  // 如果当前正在编辑的笔记被移出当前分类，切换到该分类下的第一篇
+  const visibleIds = new Set(notes.value.map(n => n.id));
+  if (noteStore.currentNoteId && !visibleIds.has(noteStore.currentNoteId)) {
+    noteStore.currentNoteId = notes.value[0]?.id ?? null;
+  }
 };
 
 // 重命名笔记时同步改写正文标题，避免下一次编辑又被正文首行覆盖回旧标题
@@ -1249,8 +1270,8 @@ onMounted(async () => {
   document.addEventListener('click', handleClickOutside);
   await noteStore.fetchNotes();
   await notebookStore.fetchNotebooks();
-  if (noteStore.notes.length > 0 && !noteStore.currentNoteId) {
-    noteStore.selectNote(noteStore.notes[0].id);
+  if (notes.value.length > 0 && !noteStore.currentNoteId) {
+    noteStore.selectNote(notes.value[0].id);
   }
 
   // 监听 agent 工具调用结果，写笔记操作完成后刷新列表
@@ -1258,12 +1279,8 @@ onMounted(async () => {
     const data = event.payload;
     if (data.status !== 'success') return;
     if (!NOTE_WRITE_TOOLS.includes(data.toolName)) return;
-    // 按当前文件夹过滤刷新
-    if (currentFolder.value === 'all') {
-      await noteStore.fetchNotes();
-    } else {
-      await noteStore.fetchNotes(null, currentFolder.value);
-    }
+    // 始终刷新全量笔记，列表再按当前分类过滤，保证各分类数量准确
+    await noteStore.fetchNotes();
   });
 });
 
