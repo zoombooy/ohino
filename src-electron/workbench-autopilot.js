@@ -16,6 +16,7 @@ import crypto from 'crypto'
 import { execFileSync } from 'child_process'
 import * as db from './db.js'
 import { getCredentials } from './workbench.js'
+import { buildReportCardParams, buildDoSubmitPayload, buildCheckCardDataChangePayload } from './report-submit-payload.js'
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
 
@@ -352,14 +353,16 @@ export async function fetchReportRecords(connectorId, days = 7) {
 }
 
 /**
- * 提交报工。写操作：仅把用户已确认的记录固化为待审批动作（工作台卡片可见、可批准/拒绝），
- * 并附带真实单据 ID 与表单地址，供后续执行适配器使用。生产写接口
- * （/api/cube/new/card/doSubmit）参数含动态表单字段，未取得一次真实提交抓包前不擅自调用。
+ * 提交报工。写操作：仅把用户已确认的记录固化为待审批动作（工作台卡片可见、可批准/拒绝）。
+ * doSubmit 的请求结构已从泛微前端脚本静态逆向确认，但 JSONStr 里的建模字段值仍需在
+ * 审批执行时按卡片字段元数据填充，未接入字段映射前不会改动生产数据。
  */
 export async function submitReport(connectorId, records = []) {
   const connector = db.getWorkbenchConnector(connectorId)
   if (!connector) throw new Error('连接器不存在')
   if (!Array.isArray(records) || records.length === 0) throw new Error('报工记录为空')
+  const first = records[0]
+  const cardParams = buildReportCardParams(first)
   const action = db.createWorkbenchAction({
     connectorId,
     type: 'report',
@@ -367,13 +370,18 @@ export async function submitReport(connectorId, records = []) {
     payload: {
       source: 'agent',
       records,
+      checkApi: '/api/cube/new/card/checkCardDataChange',
       submitApi: '/api/cube/new/card/doSubmit',
-      note: '审批通过后由报工执行适配器按 billId 逐条打开建模表单并提交；参数需以一次真实提交抓包为准。'
+      requestTemplate: {
+        check: buildCheckCardDataChangePayload({ cardParams }),
+        submit: buildDoSubmitPayload({ cardParams })
+      },
+      note: 'doSubmit 参数结构已静态逆向确认；执行前仍需按建模卡片字段元数据填充 JSONStr，未接入字段映射前不会改动生产数据。'
     }
   })
   return {
     submitted: false,
     actionId: action.id,
-    message: '报工提交为写操作，已生成待审批动作（含真实单据 ID 与表单地址）。执行适配器需以一次真实报工提交的抓包数据确认 doSubmit 参数后接入，未接入前不会改动生产数据。'
+    message: '报工提交为写操作，已生成待审批动作。已固化 doSubmit 请求结构；实际写入仍需完成卡片字段映射，未接入前不会改动生产数据。'
   }
 }

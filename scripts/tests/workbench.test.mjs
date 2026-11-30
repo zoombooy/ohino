@@ -5,6 +5,7 @@ import os from 'os'
 import path from 'path'
 import { setDataDir, initDb, closeDb } from '../../src-electron/db.js'
 import { setDataDir as setConfigDataDir } from '../../src-electron/config.js'
+import { buildReportCardParams, buildDoSubmitPayload, buildCheckCardDataChangePayload } from '../../src-electron/report-submit-payload.js'
 
 function makeTmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-'))
@@ -111,4 +112,36 @@ test('报工查询：单元格清洗与待报工窗口选择', async () => {
 
   // 非法 days 归一化为 1，不会产生空窗口
   assert.equal(selectPendingWindow(rows, 0, now).window.days, 1)
+})
+
+test('doSubmit 参数结构按泛微建模卡片静态逆向结果固化', () => {
+  const cardParams = buildReportCardParams({ billId: '16027174' })
+  assert.equal(cardParams.billid, '16027174')
+  assert.equal(cardParams.modeId, '44005')
+  assert.equal(cardParams.customid, '52013')
+
+  const check = buildCheckCardDataChangePayload({ cardParams, changeDataTime: '123' })
+  assert.equal(check.changeDataTime, '123')
+  assert.equal(check.billid, '16027174')
+
+  const payload = buildDoSubmitPayload({
+    cardParams,
+    token: 'tk',
+    layoutid: '99',
+    pageexpandid: '48173',
+    formValues: { 'field-1': '2026-12-07' },
+    changeDataTime: '123',
+    modeDataStatus: '1',
+    submitParam: { extra: 'x' }
+  })
+  assert.equal(payload.billid, '16027174')
+  assert.equal(payload.layoutid, '99')
+  assert.equal(payload.currentLayoutId, '99')
+  assert.equal(payload.pageexpandid, '48173')
+  assert.equal(payload.isFormMode, '1')
+  assert.equal(payload.iscreate, '2')
+  assert.equal(payload.src, 'submit')
+  assert.equal(payload.oldmodedatastatus, 1)
+  assert.equal(payload.JSONStr, JSON.stringify({ 'field-1': '2026-12-07' }))
+  assert.equal(payload.extra, 'x')
 })
