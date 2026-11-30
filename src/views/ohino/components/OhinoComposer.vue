@@ -52,15 +52,16 @@
       </div>
       <button
         class="context-btn ui-mode-btn"
-        :class="{ active: generativeUi }"
+        :class="`ui-mode-${uiMode}`"
         type="button"
-        :title="t('ohino.generativeUi')"
-        @click.stop="generativeUi = !generativeUi"
+        :title="t('ohino.generativeUiHint')"
+        @click.stop="cycleUiMode"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>
         </svg>
-        <span>{{ t('ohino.generativeUi') }}</span>
+        <span>{{ uiModeLabel }}</span>
+        <span class="ui-mode-dot"></span>
       </button>
     </div>
 
@@ -408,6 +409,7 @@ import { refreshHistorySessions } from '@/views/ohino/composables/useConversatio
 import { CHAT_MODES, CREATE_TARGETS, providerIcons, recommendCreateTarget } from '@/views/ohino/constants';
 import { electronService } from '@/services/electron';
 import { computeDropdownPlacement } from '@/utils/viewportDropdown';
+import { normalizeUiMode, UI_MODES } from '@/ai/openUiIntent';
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -468,8 +470,28 @@ const activeSub = ref(null);
 const activeSubAnchor = ref(null);
 const workbenchConnectors = ref([]);
 const workbenchTarget = ref(null);
-// 生成式 UI：开启后模型用 OpenUI Lang 回答，客户端流式渲染为可交互组件
-const generativeUi = ref(false);
+// 生成式 UI 三态：auto（按意图自动）/ force（始终）/ off（关闭）。默认 auto。
+const UI_MODE_STORAGE_KEY = 'ohino.uiMode';
+function readInitialUiMode() {
+  try {
+    const raw = localStorage.getItem(UI_MODE_STORAGE_KEY);
+    if (raw === 'true') return 'force';   // 兼容旧版本存的 boolean
+    if (raw === 'false') return 'auto';
+    if (raw) return normalizeUiMode(raw);
+  } catch (_e) { /* localStorage 不可用时用默认值 */ }
+  return 'auto';
+}
+const uiMode = ref(readInitialUiMode());
+const uiModeLabel = computed(() => t({
+  auto: 'ohino.generativeUiAuto',
+  force: 'ohino.generativeUiForce',
+  off: 'ohino.generativeUiOff'
+}[uiMode.value] || 'ohino.generativeUiAuto'));
+function cycleUiMode() {
+  const idx = UI_MODES.indexOf(uiMode.value);
+  uiMode.value = UI_MODES[(idx + 1) % UI_MODES.length];
+  try { localStorage.setItem(UI_MODE_STORAGE_KEY, uiMode.value); } catch (_e) { /* 忽略 */ }
+}
 
 async function loadWorkbenchConnectors() {
   try {
@@ -884,7 +906,7 @@ function handleSend() {
     workspaceName: workspace?.id === 'none' ? t('ohino.noWorkspace') : (workspace?.name || t('ohino.noWorkspace')),
     folderPath: workspace?.path || '',
     workbenchConnectorId: workbenchTarget.value?.id || '',
-    uiMode: generativeUi.value,
+    uiMode: uiMode.value,
     arenaModelIds: [...ohinoStore.arenaModelIds]
   });
   attachments.value = [];
@@ -1372,11 +1394,30 @@ onDeactivated(closeAllDropdowns);
   border-color: var(--primary-color, #5B8CFF);
 }
 
-.ui-mode-btn.active {
-  color: #059669;
-  border-color: rgba(16, 185, 129, 0.55);
-  background: rgba(16, 185, 129, 0.08);
+.ui-mode-btn.ui-mode-auto {
+  color: var(--text-secondary);
 }
+
+.ui-mode-btn.ui-mode-force {
+  color: var(--primary-color, #5B8CFF);
+  border-color: var(--primary-color, #5B8CFF);
+  background: rgba(91, 140, 255, 0.08);
+}
+
+.ui-mode-btn.ui-mode-off {
+  opacity: 0.6;
+}
+
+.ui-mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.ui-mode-force .ui-mode-dot { opacity: 1; }
+.ui-mode-off .ui-mode-dot { opacity: 0.2; }
 
 .workbench-target-del {
   display: inline-flex;

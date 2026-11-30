@@ -27,6 +27,7 @@ import { CancellationTokens } from '../cancellation.js'
 import { getDataDir, loadConfig } from '../config.js'
 import * as db from '../db.js'
 import { buildLlmMessage } from '../attachmentContext.js'
+import { shouldInjectGenerativeUiPrompt } from '../../src/ai/openUiIntent.js'
 import { createAgentWithContext } from './index.js'
 import { createLogger } from './logger.js'
 import { listSkills, generateSkillIndex, deleteSkill, importSkill, restoreBuiltinSkills, isBuiltinSkill } from './skills.js'
@@ -142,7 +143,7 @@ export function registerAgentCommands(mainWindow) {
         folderPath: folderPath || '',
         createTarget: createTarget || '',
         workbenchConnectorId: workbenchConnectorId || '',
-        uiMode: !!uiMode
+        uiMode: shouldInjectGenerativeUiPrompt(uiMode, message)
       }
       const { agent, rootDir } = await createAgentWithContext(modelConfig, runtimeCtx)
       log.info(`Agent 创建完成, rootDir=${rootDir}`)

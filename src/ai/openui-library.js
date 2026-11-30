@@ -137,10 +137,15 @@ const ActionList = defineComponent({
             cursor: streaming.value ? 'not-allowed' : 'pointer',
             opacity: streaming.value ? '0.5' : '1'
           },
-          onClick: () => triggerAction(option.prompt, undefined, {
-            type: 'ohino-followup',
-            params: { prompt: option.prompt }
-          })
+          onClick: () => {
+            const params = {
+              prompt: option.prompt,
+              intent: option.intent || 'followup',
+              connectorId: option.connectorId || '',
+              records: Array.isArray(option.records) ? option.records : []
+            };
+            triggerAction(option.prompt, undefined, { type: 'ohino-followup', params });
+          }
         }, option.label || option.prompt || ''))));
         return h('div', { style: { display: 'flex', flexDirection: 'column' } }, children);
       };

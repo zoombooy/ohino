@@ -6,6 +6,7 @@ import { CancellationTokens } from './cancellation.js'
 import { loadConfig, saveConfig, getDataDir } from './config.js'
 import { resolveSessionForMessage } from './session-recovery.js'
 import { buildGenerativeUiPrompt } from '../src/ai/openui-definitions.js'
+import { shouldInjectGenerativeUiPrompt } from '../src/ai/openUiIntent.js'
 import { emitFollowUpSuggestions } from './suggestion-emitter.js'
 import * as db from './db.js'
 import { streamChat, streamChatWithRagAgent, generateTitle, streamNoteAI, fimCompletion } from './llm.js'
@@ -35,6 +36,7 @@ import { listToolLogs, getToolHealth } from './agent/memory.js'
 import { diagnose as flywheelDiagnose, runOptimization, promoteRun, rollbackRun } from './flywheel.js'
 import * as workbench from './workbench.js'
 import * as workbenchAutopilot from './workbench-autopilot.js'
+import { sanitizeReportUiAction } from './report-ui-actions.js'
 import {
   registerHarnessCommands,
   syncHarnessConfigurationIfRunning
@@ -422,7 +424,7 @@ export function registerCommands(mainWindow) {
       }
 
       const appConfig = loadConfig()
-      const effectiveSystemPrompt = (systemPrompt || appConfig.systemPrompt) + buildGenerativeUiPrompt(uiMode)
+      const effectiveSystemPrompt = (systemPrompt || appConfig.systemPrompt) + buildGenerativeUiPrompt(shouldInjectGenerativeUiPrompt(uiMode, message))
       const allMessages = [
         { role: 'system', content: effectiveSystemPrompt },
         ...historyMessages
@@ -513,7 +515,7 @@ export function registerCommands(mainWindow) {
         ? buildLlmMessage(message, attachments, 'memoryless')
         : message
       const messages = [
-        { role: 'system', content: appConfig.systemPrompt + buildGenerativeUiPrompt(uiMode) },
+        { role: 'system', content: appConfig.systemPrompt + buildGenerativeUiPrompt(shouldInjectGenerativeUiPrompt(uiMode, message)) },
         { role: 'user', content: userContent }
       ]
 
@@ -756,6 +758,23 @@ export function registerCommands(mainWindow) {
   ipcMain.handle('workbench_request_action', (_event, args) => {
     try { return { success: true, action: workbench.requestAction(args || {}) } }
     catch (e) { return { success: false, error: e.message } }
+  })
+
+  // 生成式 UI 的「生成报工审批」按钮：只生成本地待审批动作，不写第三方系统。
+  ipcMain.handle('workbench_submit_report_from_ui', async (_event, args) => {
+    try {
+      const parsed = sanitizeReportUiAction(args || {})
+      if (!parsed.ok) return { success: false, error: parsed.error }
+      const result = await workbenchAutopilot.submitReport(parsed.connectorId, parsed.records)
+      return {
+        success: true,
+        actionId: result.actionId,
+        submitted: false,
+        message: result.message
+      }
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
   })
 
   ipcMain.handle('workbench_approve_action', (_event, args) => {

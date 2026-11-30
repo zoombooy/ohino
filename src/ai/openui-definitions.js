@@ -39,9 +39,19 @@ const CalloutSchema = z.object({
   tone: z.enum(['info', 'success', 'warning']).optional().describe('语气，默认 info')
 });
 
+const ReportRecordSchema = z.object({
+  billId: z.string().describe('报工单据 ID，必须来自工具返回的真实结果，不得编造'),
+  date: z.string().describe('报工日期，格式 YYYY-MM-DD'),
+  hours: z.string().describe('工时，默认填 "8"'),
+  content: z.string().describe('工作内容，例如「日常开发」')
+});
+
 const ActionOptionSchema = z.object({
   label: z.string().describe('按钮上显示的文字'),
-  prompt: z.string().describe('点击后作为下一条用户消息发出的完整提示词')
+  prompt: z.string().describe('followup 动作点击后作为下一条用户消息发出的完整中文指令'),
+  intent: z.enum(['followup', 'submit_report']).optional().describe('followup=发消息继续对话（默认）；submit_report=直接生成报工待审批动作'),
+  connectorId: z.string().optional().describe('intent=submit_report 时必填：工作台系统 ID，来自工具调用参数'),
+  records: z.array(ReportRecordSchema).optional().describe('intent=submit_report 时必填：来自查询结果的真实待报工记录')
 });
 
 const ActionListSchema = z.object({
@@ -131,11 +141,31 @@ export const openUiLibrarySpec = library.toSpec();
 const OUTPUT_RULES = [
   '',
   '## 本次回答的输出协议（最高优先级）',
-  '- 用户已开启「生成式 UI」。本次回答必须只输出 OpenUI Lang，不要输出 Markdown、代码块标记、解释性前后缀或寒暄。',
-  '- 第一行必须是 `root = Stack(...)`，整个回答只能有一个 root 赋值。',
+  '- 本次回答启用生成式 UI 协议：必须只输出 OpenUI Lang，不要输出 Markdown、代码块标记、解释性前后缀或寒暄。',
+  '- 第一行必须是 `root = Stack(...)`，整个回答只能有一个 root 赋值，且根组件只能是 Stack。',
   '- 只能使用上面声明过的组件；不要发明组件名，不要引用外部文件、HTML、CSS 或脚本。',
   '- 优先把结果做成表格、指标卡或提示块；纯文本只作为补充说明，不要输出大段连续文字。',
   '- 需要给用户下一步操作时，使用 ActionList；每个 prompt 写成用户可以直接发送的中文指令。',
+  '',
+  '## 语法硬性约束（违反会直接导致渲染降级）',
+  '- 组件一律用位置参数，禁止命名参数：写 `Heading("标题", "h2")`，不要写 `Heading(text="标题")`。',
+  '- 对象字面量的键后用冒号：`{ key: "date", title: "日期" }`；禁止 `key="date"` 这种赋值写法。',
+  '- 数组直接内联即可；若使用中间变量，每个变量都必须被引用。',
+  '- 输出结束前逐个检查括号：每个 `(` 有 `)`、每个 `[` 有 `]`、每个 `{` 有 `}`。括号不闭合会直接导致渲染降级，这是最常见的错误。',
+  '- 每个组件的参数个数固定，多传参数会被丢弃并导致校验失败。',
+  '',
+  '## 报工查询场景的固定模板',
+  '- 调用 query_workbench_report 拿到待报工日后，依次输出：Heading 标题、StatCard（待报工天数）、DataTable（列至少含日期与单据 ID）、ActionList。',
+  '- DataTable 每行必须是真实数据：date 与 billId 取自工具返回，不得编造日期、单据 ID 或系统 ID。',
+  '- 「生成报工审批」按钮用 intent="submit_report"，connectorId 填工具调用时的系统 ID，records 逐条取自表格真实行（hours 用 "8"，content 用 "日常开发"）。该按钮只生成本地待审批动作，不会写入第三方系统。',
+  '- 可照抄这个结构（替换成真实值）：',
+  '  root = Stack([h, s, t, a])',
+  '  h = Heading("最近一周待报工", "h2")',
+  '  s = StatCard("待报工天数", "5 天", "截止 2026-12-07")',
+  '  t = DataTable("明细", [{ key: "date", title: "日期" }, { key: "billId", title: "单据 ID" }], [{ date: "2026-12-07", billId: "16027174" }])',
+  '  a = ActionList("下一步", [{ label: "生成报工审批", prompt: "生成这 5 天的报工审批", intent: "submit_report", connectorId: "<系统ID>", records: [{ billId: "16027174", date: "2026-12-07", hours: "8", content: "日常开发" }] }])',
+  '- 若查询失败、没有真实 billId 或没有拿到系统 ID，不要输出提交动作；只用 Callout 如实说明原因。',
+  '',
   '- 如果问题确实不适合结构化展示（例如闲聊或需要长篇推理），仍可正常用中文回答，但不要混入半截 OpenUI Lang。'
 ].join('\n');
 
@@ -144,8 +174,10 @@ export const OPENUI_SYSTEM_PROMPT = generateSystemPrompt({
   promptOptions: {
     preamble: '下面是 o-hino 本次回答允许使用的 UI 组件协议。',
     additionalRules: [
-      '每次输出必须从 root 赋值开始。',
+      '每次输出必须从 root 赋值开始，且根组件只能是 Stack。',
       '所有字符串使用双引号，对象键使用合法标识符或字符串。',
+      '组件调用只用位置参数，禁止 title="..." 这类命名参数。',
+      '对象字面量写成 { key: "date", title: "日期" }，键与值之间用冒号，禁止 key="date"。',
       '定义的中间变量必须被后续语句引用，否则会被丢弃。'
     ]
   }

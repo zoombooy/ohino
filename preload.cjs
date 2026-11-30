@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'workbench_sync_tasks',
       'workbench_list_actions',
       'workbench_request_action',
+      'workbench_submit_report_from_ui',
       'workbench_approve_action',
       'workbench_reject_action',
       'workbench_delete_action',

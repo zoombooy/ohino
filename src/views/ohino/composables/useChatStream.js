@@ -317,7 +317,7 @@ function createChatStreamRuntime({ key, router, ohinoStore, t }) {
     return merged;
   }
 
-  async function invokeChat(state, { mode, createTarget, model, userMessage, attachments, thinkMode, kbName, kbCategoryId, folderPath, channel, workbenchConnectorId, uiMode = false }) {
+  async function invokeChat(state, { mode, createTarget, model, userMessage, attachments, thinkMode, kbName, kbCategoryId, folderPath, channel, workbenchConnectorId, uiMode = 'auto' }) {
     const enableThinking = thinkMode === 'deep';
     const args = toIpcPayload({
       requestId: state.activeRequestId,
@@ -328,7 +328,7 @@ function createChatStreamRuntime({ key, router, ohinoStore, t }) {
       enableThinking,
       createTarget: createTarget || '',
       workbenchConnectorId: workbenchConnectorId || '',
-      uiMode: !!uiMode,
+      uiMode: uiMode || 'auto',
       kbName: kbName || '',
       kbCategoryId: kbCategoryId || '',
       folderPath: folderPath || '',
@@ -555,7 +555,7 @@ function createChatStreamRuntime({ key, router, ohinoStore, t }) {
       kbCategoryId: data.kbCategoryId || '',
       folderPath: data.folderPath || '',
       workbenchConnectorId: mode === 'agent' || mode === 'create' ? (data.workbenchConnectorId || '') : '',
-      uiMode: !!data.uiMode
+      uiMode: data.uiMode || 'auto'
     }).catch((err) => {
       console.error('Chat invoke error:', err);
       pushErrorMessage(state, `${hooks.t('ohino.requestFailed')}${err?.message || hooks.t('ohino.retryLater')}`);

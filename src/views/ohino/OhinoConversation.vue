@@ -462,7 +462,23 @@ function handleSuggestionSelect(text) {
   });
 }
 
-function handleOpenUiAction(event) {
+async function handleOpenUiAction(event) {
+  const params = event?.params || {};
+  const intent = params.intent || event?.intent || 'followup';
+  // 报工动作按钮直达审批：只生成本地待审批动作，不写入 OA 生产数据。
+  if (intent === 'submit_report' && params.connectorId) {
+    try {
+      const res = await electronService.invoke('workbench_submit_report_from_ui', {
+        connectorId: params.connectorId,
+        records: Array.isArray(params.records) ? params.records : []
+      });
+      showToast(res?.success ? t('ohino.reportActionCreated') : (res?.error || t('ohino.reportActionFailed')));
+    } catch (err) {
+      console.error('[OpenUI] submit report action failed:', err);
+      showToast(t('ohino.reportActionFailed'));
+    }
+    return;
+  }
   handleSuggestionSelect(event?.prompt || event?.humanFriendlyMessage || '');
 }
 
