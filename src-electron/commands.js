@@ -4,6 +4,7 @@ import path from 'path'
 import TurndownService from 'turndown'
 import { CancellationTokens } from './cancellation.js'
 import { loadConfig, saveConfig, getDataDir } from './config.js'
+import { resolveSessionForMessage } from './session-recovery.js'
 import * as db from './db.js'
 import { streamChat, streamChatWithRagAgent, generateTitle, streamNoteAI, fimCompletion } from './llm.js'
 import { exportHtmlToPdf, exportMarkdown } from './pdf.js'
@@ -372,17 +373,10 @@ export function registerCommands(mainWindow) {
     const effectiveModel = validateModelConfig(model)
 
     try {
-      if (!currentSessionId) {
-        const session = db.createSession(message.slice(0, 20) || '新对话', 'chat', folderPath)
-        currentSessionId = session.id
-        isNewSession = true
-      } else {
-        const existing = db.getSession(currentSessionId)
-        if (!existing) {
-          throw new Error('Session not found')
-        }
-        db.updateSessionFolderPath(currentSessionId, folderPath)
-      }
+      // 标签页里带着已删除的 sessionId 时自动建新会话并换绑，避免 Session not found
+      const resolved = resolveSessionForMessage(db, sessionId, message, 'chat', folderPath)
+      currentSessionId = resolved.sessionId
+      isNewSession = resolved.isNewSession
 
       // 保存用户消息到数据库（简洁引用格式）
       const userMsg = db.saveMessage(currentSessionId, 'user', message)

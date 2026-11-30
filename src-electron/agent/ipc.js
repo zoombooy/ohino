@@ -51,6 +51,7 @@ import {
 } from './humanInTheLoop.js'
 import { createThread, touchThread } from './memory.js'
 import { listMemoryFiles, readMemoryFile, writeMemoryFile } from './memoryFiles.js'
+import { resolveSessionForMessage } from '../session-recovery.js'
 
 const log = createLogger('IPC')
 
@@ -91,19 +92,11 @@ export function registerAgentCommands(mainWindow) {
     let userMessageId = null
 
     try {
-      // 1. 会话管理：复用 sessions 表（前端兼容），同时在 agent_threads 表记录
-      if (!currentSessionId) {
-        const session = db.createSession(message.slice(0, 20) || '新 Agent 对话', 'agent', folderPath)
-        currentSessionId = session.id
-        isNewSession = true
-        log.info(`创建新会话: ${currentSessionId}`)
-      } else {
-        const existing = db.getSession(currentSessionId)
-        if (!existing) {
-          throw new Error(`会话不存在: ${currentSessionId}`)
-        }
-        db.updateSessionFolderPath(currentSessionId, folderPath)
-      }
+      // 1. 会话管理：标签页里带着已删除的 sessionId 时自动建新会话并换绑
+      const resolved = resolveSessionForMessage(db, sessionId, message, 'agent', folderPath)
+      currentSessionId = resolved.sessionId
+      isNewSession = resolved.isNewSession
+      if (isNewSession) log.info(`创建新会话: ${currentSessionId}`)
 
       // 在 agent_threads 表也记录一份（独立追踪 Agent 会话）
       createThread(message.slice(0, 20) || '新 Agent 对话')
