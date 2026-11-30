@@ -160,7 +160,7 @@ const { t } = useI18n();
 
 const emit = defineEmits(['close']);
 
-const avatarSrc = `${import.meta.env.BASE_URL}images/icon.png`;
+const avatarSrc = `${import.meta.env.BASE_URL}images/avatar.svg`;
 
 // ---- 记忆文件 ----
 const memoryFiles = ref([]);

@@ -326,8 +326,8 @@ function attachView(entry) {
   // 编辑器内全屏（如 Slides 放映）：从"窗口内全屏"升级为整个屏幕的系统全屏
   view.webContents.on('enter-html-full-screen', enterHtmlFullScreen)
   view.webContents.on('leave-html-full-screen', leaveHtmlFullScreen)
-  view.webContents.once('render-process-gone', () => {
-    console.error(`[Office] ${viewId} renderer crashed`)
+  view.webContents.once('render-process-gone', (_event, details) => {
+    console.error(`[Office] ${viewId} renderer gone:`, JSON.stringify(details || {}))
     // 保留崩溃现场供上层提示恢复；关闭视图并通知前端（对应 Tab 激活时会重建）
     hideView(viewId, true)
     notifyVue('office-view-closed', { type, viewId })

@@ -44,7 +44,7 @@ const inputText = ref('');
 const composerBinding = { ref: inputText };
 
 const isDark = computed(() => appStore.theme === 'dark');
-const logoImage = new URL('@/assets/images/friday-w.webp', import.meta.url).href;
+const logoImage = `${import.meta.env.BASE_URL}images/avatar.svg`;
 const oHinoTextImage = computed(() => (
   isDark.value
     ? new URL('@/assets/images/HPTEXT-w.png', import.meta.url).href

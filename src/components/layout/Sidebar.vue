@@ -68,7 +68,7 @@ const visibleSidebarMenuConfig = computed(() => sidebarMenuConfig.filter(isModul
 const visibleSidebarBottomMenuConfig = computed(() => sidebarBottomMenuConfig.filter(isModuleVisible));
 
 // Use Vite's base URL so the avatar also resolves from Electron's file:// build.
-const avatarSrc = `${import.meta.env.BASE_URL}images/icon.png`;
+const avatarSrc = `${import.meta.env.BASE_URL}images/avatar.svg`;
 
 // 悬浮提示直接用 DOM 操作更新，避免鼠标扫过菜单时反复触发 Sidebar 重渲染
 const tooltipEl = ref(null);

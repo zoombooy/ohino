@@ -39,13 +39,18 @@ if (process.platform === 'darwin') {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 }
 
+// Windows 上 Office 编辑器视图以 sandbox:true 创建时会直接 renderer crash（exitCode 5），
+// 必须在进程启动前禁用沙箱；Linux/macOS 的沙箱可正常工作，保持默认不变。
+if (process.platform === 'win32') {
+  app.commandLine.appendSwitch('no-sandbox')
+}
+
 if (isDev) {
   app.commandLine.appendSwitch('disable-gpu-sandbox')
-  // 注意：不能追加 no-sandbox / disable-setuid-sandbox。
-  // office 编辑器视图（resources/office/*/main）以 webPreferences.sandbox:true 创建，
-  // 全局禁用沙箱会导致沙箱化 zygote 未建立，此类 renderer 启动时在
-  // platform_shared_memory_region_posix.cc 处 FATAL（/dev/shm 共享内存分配失败，ESRCH）。
-  // Linux 上 Chromium 会自动改用 userns 沙箱，无需禁用沙箱即可正常启动。
+  // Linux 上不要追加 no-sandbox / disable-setuid-sandbox：
+  // office 编辑器视图以 webPreferences.sandbox:true 创建，全局禁用沙箱会导致
+  // 沙箱化 zygote 未建立，renderer 在 platform_shared_memory_region_posix.cc FATAL。
+  // Linux 会自动改用 userns 沙箱；Windows 的兼容开关见上方平台判断。
   app.setPath('userData', path.join(__dirname, 'app-data', 'electron-user-data'))
 }
 

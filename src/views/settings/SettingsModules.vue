@@ -145,7 +145,7 @@ const appStore = useAppStore();
 const { t } = useI18n();
 
 const highlightedKey = ref('');
-const avatarSrc = `${import.meta.env.BASE_URL}images/icon.png`;
+const avatarSrc = `${import.meta.env.BASE_URL}images/avatar.svg`;
 const utilityItems = sidebarBottomMenuConfig.filter((item) => item.key !== 'settings');
 const sidebarModuleCount = sidebarModuleConfig.length;
 
