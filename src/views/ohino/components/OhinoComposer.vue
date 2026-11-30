@@ -207,7 +207,7 @@
 
       <!-- 加号菜单 -->
       <div v-if="showPlusDropdown" class="dropdown-overlay" :style="plusDropdownStyle" @click.stop>
-        <div class="dropdown-panel plus-dropdown">
+        <div ref="plusPanelRef" class="dropdown-panel plus-dropdown">
           <div class="plus-menu-item" @click="uploadFiles(false)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
             <span>{{ t('ohino.addAttachment') }}</span>
@@ -217,22 +217,22 @@
             <span>{{ t('ohino.uploadImage') }}</span>
           </div>
           <div class="plus-menu-sep"></div>
-          <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'kb'">
+          <div class="plus-menu-item has-sub" @mouseenter="openSub('kb', $event)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
             <span>{{ t('ohino.selectKnowledge') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
-          <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'tool'">
+          <div class="plus-menu-item has-sub" @mouseenter="openSub('tool', $event)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
             <span>{{ t('ohino.selectTool') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
-          <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'skill'">
+          <div class="plus-menu-item has-sub" @mouseenter="openSub('skill', $event)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 6.9L21 12l-6.6 3.1L12 22l-2.4-6.9L3 12l6.6-3.1L12 2z"></path></svg>
             <span>{{ t('ohino.selectSkill') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
-          <div class="plus-menu-item has-sub" @mouseenter="activeSub = 'mcp'">
+          <div class="plus-menu-item has-sub" @mouseenter="openSub('mcp', $event)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v7M12 15v7M2 12h7M15 12h7"></path></svg>
             <span>{{ t('ohino.selectMcp') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
@@ -242,50 +242,57 @@
             <span>{{ t('ohino.selectWorkbench') }}</span>
             <svg class="sub-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </div>
+        </div>
 
-          <!-- 二级菜单 -->
-          <div v-if="activeSub" class="plus-sub-panel" @mouseenter="activeSub = activeSub" @mouseleave="activeSub = null">
-            <template v-if="activeSub === 'kb'">
-              <div class="sub-title">{{ t('ohino.selectKnowledge') }}</div>
-              <div v-if="!selectableKbList || selectableKbList.length === 0" class="sub-empty">{{ t('ohino.kbEmpty') }}</div>
-              <template v-else>
-                <div class="sub-item" @click="handleSelectKb({ name: t('ohino.allKb'), categoryId: null })">{{ t('ohino.allKb') }}</div>
-                <template v-for="category in selectableKbList" :key="category.id">
-                  <div v-for="item in category.items" :key="item.id" class="sub-item" @click="handleSelectKb({ name: item.name, categoryId: category.id })">{{ item.name }}</div>
-                </template>
+        <!-- 二级菜单独立定位，避免主菜单滚动时被裁切 -->
+        <div
+          v-if="activeSub"
+          ref="plusSubRef"
+          class="dropdown-panel plus-sub-panel"
+          :style="plusSubDropdownStyle"
+          @mouseenter="activeSub = activeSub"
+          @mouseleave="activeSub = null"
+        >
+          <template v-if="activeSub === 'kb'">
+            <div class="sub-title">{{ t('ohino.selectKnowledge') }}</div>
+            <div v-if="!selectableKbList || selectableKbList.length === 0" class="sub-empty">{{ t('ohino.kbEmpty') }}</div>
+            <template v-else>
+              <div class="sub-item" @click="handleSelectKb({ name: t('ohino.allKb'), categoryId: null })">{{ t('ohino.allKb') }}</div>
+              <template v-for="category in selectableKbList" :key="category.id">
+                <div v-for="item in category.items" :key="item.id" class="sub-item" @click="handleSelectKb({ name: item.name, categoryId: category.id })">{{ item.name }}</div>
               </template>
             </template>
-            <template v-else-if="activeSub === 'tool'">
-              <div class="sub-title">{{ t('ohino.selectTool') }}</div>
-              <div v-if="!toolList.length" class="sub-empty">—</div>
-              <div v-for="tool in toolList" :key="tool.name" class="sub-item" :title="tool.description" @click="mentionItem(tool.name)">{{ tool.name }}</div>
-            </template>
-            <template v-else-if="activeSub === 'skill'">
-              <div class="sub-title">{{ t('ohino.selectSkill') }}</div>
-              <div v-if="!skillList.length" class="sub-empty">—</div>
-              <div v-for="skill in skillList" :key="skill.id" class="sub-item" :title="skill.description" @click="mentionItem(skill.name)">{{ skill.name }}</div>
-            </template>
-            <template v-else-if="activeSub === 'mcp'">
-              <div class="sub-title">{{ t('ohino.selectMcp') }}</div>
-              <div v-if="!mcpList.length" class="sub-empty">—</div>
-              <div v-for="mcp in mcpList" :key="mcp.name || mcp.id" class="sub-item" @click="mentionItem(mcp.name || mcp.id)">{{ mcp.name || mcp.id }}</div>
-            </template>
-            <template v-else-if="activeSub === 'workbench'">
-              <div class="sub-title">{{ t('ohino.selectWorkbench') }}</div>
-              <div v-if="!workbenchConnectors.length" class="sub-empty">{{ t('ohino.workbenchEmpty') }}</div>
-              <div
-                v-for="c in workbenchConnectors"
-                :key="c.id"
-                class="sub-item workbench-sub-item"
-                :class="{ active: workbenchTarget?.id === c.id }"
-                :title="c.loginUrl"
-                @click="selectWorkbenchTarget(c)"
-              >
-                <span class="wb-name">{{ c.name }}</span>
-                <span v-if="c.status === 'connected'" class="wb-status">{{ t('ohino.wbLoggedIn') }}</span>
-              </div>
-            </template>
-          </div>
+          </template>
+          <template v-else-if="activeSub === 'tool'">
+            <div class="sub-title">{{ t('ohino.selectTool') }}</div>
+            <div v-if="!toolList.length" class="sub-empty">—</div>
+            <div v-for="tool in toolList" :key="tool.name" class="sub-item" :title="tool.description" @click="mentionItem(tool.name)">{{ tool.name }}</div>
+          </template>
+          <template v-else-if="activeSub === 'skill'">
+            <div class="sub-title">{{ t('ohino.selectSkill') }}</div>
+            <div v-if="!skillList.length" class="sub-empty">—</div>
+            <div v-for="skill in skillList" :key="skill.id" class="sub-item" :title="skill.description" @click="mentionItem(skill.name)">{{ skill.name }}</div>
+          </template>
+          <template v-else-if="activeSub === 'mcp'">
+            <div class="sub-title">{{ t('ohino.selectMcp') }}</div>
+            <div v-if="!mcpList.length" class="sub-empty">—</div>
+            <div v-for="mcp in mcpList" :key="mcp.name || mcp.id" class="sub-item" @click="mentionItem(mcp.name || mcp.id)">{{ mcp.name || mcp.id }}</div>
+          </template>
+          <template v-else-if="activeSub === 'workbench'">
+            <div class="sub-title">{{ t('ohino.selectWorkbench') }}</div>
+            <div v-if="!workbenchConnectors.length" class="sub-empty">{{ t('ohino.workbenchEmpty') }}</div>
+            <div
+              v-for="c in workbenchConnectors"
+              :key="c.id"
+              class="sub-item workbench-sub-item"
+              :class="{ active: workbenchTarget?.id === c.id }"
+              :title="c.loginUrl"
+              @click="selectWorkbenchTarget(c)"
+            >
+              <span class="wb-name">{{ c.name }}</span>
+              <span v-if="c.status === 'connected'" class="wb-status">{{ t('ohino.wbLoggedIn') }}</span>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -377,7 +384,7 @@
 </template>
 
 <script setup>
-import { computed, onActivated, onDeactivated, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ChatInputBox from '@/components/chat/ChatInputBox.vue';
 import SelectNoteDialog from '@/views/knowledge/components/SelectNoteDialog.vue';
@@ -439,10 +446,14 @@ const createTargetDropdownStyle = ref({});
 const modelDropdownStyle = ref({});
 const workspaceDropdownStyle = ref({});
 const plusDropdownStyle = ref({});
+const plusPanelRef = ref(null);
+const plusSubRef = ref(null);
+const plusSubDropdownStyle = ref({});
 const modelSearch = ref('');
 const workspaceSearch = ref('');
 const showHistorySub = ref(false);
 const activeSub = ref(null);
+const activeSubAnchor = ref(null);
 const workbenchConnectors = ref([]);
 const workbenchTarget = ref(null);
 
@@ -454,11 +465,42 @@ async function loadWorkbenchConnectors() {
   } catch (_e) {
     workbenchConnectors.value = [];
   }
+  if (activeSub.value === 'workbench') nextTick(updatePlusSubPosition);
 }
 
-function openWorkbenchSub() {
-  activeSub.value = 'workbench';
+function openSub(name, event) {
+  activeSub.value = name;
+  activeSubAnchor.value = event?.currentTarget || null;
+  nextTick(updatePlusSubPosition);
+}
+
+function openWorkbenchSub(event) {
+  openSub('workbench', event);
   if (!workbenchConnectors.value.length) loadWorkbenchConnectors();
+}
+
+function updatePlusSubPosition() {
+  const anchor = activeSubAnchor.value;
+  const panel = plusPanelRef.value;
+  if (!anchor || !panel || !plusSubRef.value) return;
+
+  const anchorRect = anchor.getBoundingClientRect();
+  const panelRect = panel.getBoundingClientRect();
+  const width = plusSubRef.value.offsetWidth || 180;
+  const height = plusSubRef.value.offsetHeight || 340;
+  const edge = 8;
+
+  let top = anchorRect.top;
+  const maxTop = window.innerHeight - height - edge;
+  if (top > maxTop) top = Math.max(edge, maxTop);
+
+  const left = Math.max(edge, Math.min(panelRect.right + 6, window.innerWidth - width - edge));
+  plusSubDropdownStyle.value = {
+    position: 'fixed',
+    top: `${top}px`,
+    left: `${left}px`,
+    zIndex: '10000'
+  };
 }
 
 function selectWorkbenchTarget(connector) {
@@ -564,6 +606,44 @@ function closeAllDropdowns() {
   showHistorySub.value = false;
   workspaceSearch.value = '';
   activeSub.value = null;
+  activeSubAnchor.value = null;
+  plusSubDropdownStyle.value = {};
+}
+
+// 下拉菜单按可用空间自动向上/向下展开；窗口较矮时限制高度并允许滚动。
+const DROPDOWN_LAYOUT = {
+  mode: { width: 160, height: 190 },
+  createTarget: { width: 340, height: 320 },
+  model: { width: 400, height: 420 },
+  workspace: { width: 360, height: 430 },
+  plus: { width: 200, height: 340 }
+};
+
+function computeDropdownStyle(name, rect) {
+  const gap = 8;
+  const edge = 8;
+  const meta = DROPDOWN_LAYOUT[name] || { width: 300, height: 320 };
+  const above = Math.max(0, rect.top - gap - edge);
+  const below = Math.max(0, window.innerHeight - rect.bottom - gap - edge);
+  const preferredUp = props.variant === 'conversation';
+  const openUp = preferredUp
+    ? above >= Math.min(meta.height, below) || above >= below
+    : below < meta.height && above > below;
+  const available = openUp ? above : below;
+  const maxHeight = Math.max(120, Math.min(meta.height, available));
+  const left = Math.max(edge, Math.min(rect.left, window.innerWidth - meta.width - edge));
+  const style = {
+    position: 'fixed',
+    left: `${left}px`,
+    zIndex: '9999',
+    '--dropdown-max-height': `${maxHeight}px`
+  };
+  if (openUp) {
+    style.bottom = `${window.innerHeight - rect.top + gap}px`;
+  } else {
+    style.top = `${rect.bottom + gap}px`;
+  }
+  return style;
 }
 
 function toggleDropdown(name, event) {
@@ -586,21 +666,7 @@ function toggleDropdown(name, event) {
   }
   const rect = event.currentTarget.getBoundingClientRect();
   showRef.value = true;
-  if (props.variant === 'conversation') {
-    styleRef.value = {
-      position: 'fixed',
-      bottom: `${window.innerHeight - rect.top + 8}px`,
-      left: `${rect.left}px`,
-      zIndex: '9999'
-    };
-  } else {
-    styleRef.value = {
-      position: 'fixed',
-      top: `${rect.bottom + 8}px`,
-      left: `${rect.left}px`,
-      zIndex: '9999'
-    };
-  }
+  styleRef.value = computeDropdownStyle(name, rect);
 }
 
 function selectMode(mode) {
@@ -971,11 +1037,14 @@ onDeactivated(closeAllDropdowns);
 }
 
 @keyframes dropdownIn {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .dropdown-panel {
+  box-sizing: border-box;
+  max-height: var(--dropdown-max-height, none);
+  overflow-y: auto;
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
   border-radius: 16px;
@@ -1243,8 +1312,8 @@ onDeactivated(closeAllDropdowns);
 }
 
 .plus-sub-panel {
-  position: absolute;
-  left: calc(100% + 6px);
+  position: fixed;
+  left: 0;
   top: 0;
   min-width: 180px;
   max-height: 340px;
