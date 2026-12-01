@@ -22,10 +22,20 @@ const validCap = {
 test('LLM 异常提示：中止转成中文超时文案，普通错误原样保留', async () => {
   const { describeLlmError } = await import('../../src-electron/workbench-profile.js')
   const aborted = Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })
-  assert.match(describeLlmError(aborted), /大模型请求超时（60 秒）/)
+  assert.match(describeLlmError(aborted), /大模型请求超时（180 秒）/)
 
   const httpError = new Error('LLM 请求失败 (401)')
   assert.equal(describeLlmError(httpError), 'LLM 请求失败 (401)')
+})
+
+test('画像请求体：Qwen 系模型关闭思考链，其他模型不注入额外参数', async () => {
+  const { buildLlmRequestBody } = await import('../../src-electron/workbench-profile.js')
+  const qwen = buildLlmRequestBody({ provider: 'siliconflow', modelName: 'Qwen/Qwen3.8-27B' }, 'sys', 'user')
+  assert.equal(qwen.enable_thinking, false)
+
+  const deepseek = buildLlmRequestBody({ provider: 'deepseek', modelName: 'deepseek-flash' }, 'sys', 'user')
+  assert.equal('enable_thinking' in deepseek, false)
+  assert.equal(deepseek.messages.length, 2)
 })
 
 test('画像校验：合法输入归一化，非法输入明确拒绝', async () => {

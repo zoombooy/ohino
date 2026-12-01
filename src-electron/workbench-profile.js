@@ -17,7 +17,8 @@ const SYSTEM_TYPES = ['oa', 'rd-platform', 'database', 'file-service', 'custom']
 const INTENTS = ['inspect', 'checkin', 'report', 'claim', 'develop', 'custom']
 const MAX_CAPABILITIES = 8
 const MAX_TEXT = 400
-const LLM_TIMEOUT_MS = 60000
+// 硅基流动 / 通义等推理模型完成一次画像可能要 70~90 秒，60 秒会稳定超时
+const LLM_TIMEOUT_MS = 180000
 
 const SYSTEM_PROMPT = `你是 o-hino 工作台的系统能力分析器。根据一个第三方系统的基础信息，推断它最可能提供哪些能力，输出严格的 JSON。
 
@@ -100,6 +101,23 @@ export function extractJson(text) {
   }
 }
 
+/**
+ * 构造画像请求体。通义 / 硅基流动的 Qwen 推理模型默认会输出思考链，
+ * 这里显式关闭，能显著缩短一次性 JSON 生成的耗时。
+ */
+export function buildLlmRequestBody(model, systemPrompt, userPrompt, maxTokens = 1600) {
+  const body = {
+    model: model.modelName,
+    messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
+    stream: false,
+    max_tokens: maxTokens
+  }
+  if (['qwen', 'tongyi', 'siliconflow'].includes(model.provider)) {
+    body.enable_thinking = false
+  }
+  return body
+}
+
 /** 把底层网络异常转成用户能看懂的中文提示（不泄露密钥） */
 export function describeLlmError(error) {
   const name = error?.name || ''
@@ -122,12 +140,7 @@ async function callLlm(model, systemPrompt, userPrompt) {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${model.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: model.modelName,
-        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-        stream: false,
-        max_tokens: 1600
-      }),
+      body: JSON.stringify(buildLlmRequestBody(model, systemPrompt, userPrompt)),
       signal: controller.signal
     })
     if (!response.ok) {
