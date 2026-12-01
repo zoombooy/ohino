@@ -46,7 +46,7 @@ const HARNESS_CONSUMER = 'deepseek-harness'
 const HARNESS_PROVIDER = 'o-hino'
 const HARNESS_CREDENTIAL = 'O_HINO_HARNESS_API_KEY'
 const MCP_SERVER_NAME = TOOL_BRIDGE_SERVER_NAME
-// 默认只运行 Draymond 自带的轻量 PluginHost。完整 DSH web / SDK 通道降级为
+// 默认只运行 o-hino 自带的轻量 PluginHost。完整 DSH web / SDK 通道降级为
 // 可选实验能力，只有显式设置 O_HINO_LEGACY_DSH_WEB=1 才走旧路径。
 const LEGACY_DSH_ENABLED = process.env.O_HINO_LEGACY_DSH_WEB === '1'
 // Generous enough for a first boot on slow hardware (e.g. ARM boards): the

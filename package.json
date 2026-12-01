@@ -2,7 +2,7 @@
   "name": "o-hino",
   "version": "3.0.6",
   "description": "o-hino - Electron + Vue3",
-  "author": "Chen Jie <chenjie.plus@qq.com>",
+  "author": "zomboy",
   "license": "PolyForm-Noncommercial-1.0.0",
   "main": "main.js",
   "type": "module",
