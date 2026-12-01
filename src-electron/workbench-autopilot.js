@@ -15,6 +15,7 @@ import path from 'path'
 import crypto from 'crypto'
 import { execFileSync } from 'child_process'
 import * as db from './db.js'
+import { getPythonPath } from './python-env.js'
 import { getCredentials } from './workbench.js'
 import { buildReportCardParams, buildDoSubmitPayload, buildCheckCardDataChangePayload } from './report-submit-payload.js'
 
@@ -59,16 +60,34 @@ function rsaEncrypt(text, pubBase64, rsaCode, rsaFlag) {
   return encrypted.toString('base64') + String(rsaFlag || '')
 }
 
+/** 验证码 OCR 脚本：只依赖 ddddocr，输出最后一行作为识别结果 */
+export const OCR_CODE_SCRIPT = 'import ddddocr,sys;print(ddddocr.DdddOcr(show_ad=False).classification(open(sys.argv[1],"rb").read()),end="")'
+
+/** 把 OCR 输出规整为验证码：取最后一行非空文本 */
+export function parseOcrCode(output) {
+  const lines = String(output || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+  return lines[lines.length - 1] || ''
+}
+
 async function ocrCode(buffer) {
   const file = path.join(os.tmpdir(), `wb-vcode-${crypto.randomUUID()}.png`)
   fs.writeFileSync(file, buffer)
   try {
-    const py = 'import ddddocr,sys;print(ddddocr.DdddOcr(show_ad=False).classification(open(sys.argv[1],"rb").read()),end="")'
-    const out = execFileSync('python', ['-c', py, file], { encoding: 'utf8', timeout: 60000 })
-    const lines = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-    return lines[lines.length - 1] || ''
+    // 复用「设置 → 通用 → Python 环境」里配置的解释器；
+    // 之前硬编码 'python' 会绕过用户配置，在有多个 Python 的机器上找不到 ddddocr。
+    const pythonPath = await getPythonPath()
+    if (!pythonPath) {
+      throw new Error('未配置 Python 环境，无法识别验证码')
+    }
+    const out = execFileSync(pythonPath, ['-c', OCR_CODE_SCRIPT, file], { encoding: 'utf8', timeout: 60000 })
+    const code = parseOcrCode(out)
+    if (!code) throw new Error('验证码识别结果为空')
+    return code
   } catch (e) {
-    throw new Error(`验证码自动识别失败（需要本机 Python + ddddocr）：${e.message}`)
+    const hint = /未配置 Python/.test(e.message)
+      ? '请在「设置 → 通用 → Python 环境」中配置 Python 路径'
+      : `请在该 Python 环境安装 ddddocr（python -m pip install ddddocr）：${e.message}`
+    throw new Error(`验证码自动识别失败：${hint}`)
   } finally {
     try { fs.unlinkSync(file) } catch (_e) { /* ignore */ }
   }

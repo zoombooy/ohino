@@ -38,3 +38,6 @@ markitdown[all]
 # OCR 支持（用于扫描版 PDF 的 Tesseract OCR 识别，需系统安装 tesseract）
 pytesseract
 PyMuPDF
+
+# 工作台自动登录：泛微 e-cology 验证码识别（workbench-autopilot.js 调用）
+ddddocr
