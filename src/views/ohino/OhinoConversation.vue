@@ -749,12 +749,19 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  /* 左右各留出一个标题按钮的宽度，长标题不再硬切或顶到窗口边缘 */
+  max-width: calc(100% - 120px);
+  min-width: 0;
 }
 
 .header-title {
   font-size: 15px;
   font-weight: 600;
   color: var(--text-primary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-time {
@@ -766,7 +773,9 @@ onUnmounted(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 0;
+  /* 底部多留一段安全距离，窗口较矮时最后一条回复的标题/卡片不会贴住输入区 */
+  padding: 20px 0 36px;
+  scroll-padding-bottom: 36px;
   /* The app-wide reset disables selection; conversation text must remain copyable. */
   -webkit-user-select: text;
   user-select: text;
