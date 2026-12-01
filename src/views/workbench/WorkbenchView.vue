@@ -390,7 +390,7 @@ async function generateProfile() {
   try {
     const res = await electronService.invoke('workbench_generate_profile', {
       connectorId: connector.id,
-      model
+      model: plainValue(model)
     })
     if (!res?.ok) {
       profileError.value = res?.error || t('workbench.profileGenerateFailed')
@@ -410,6 +410,11 @@ function removeCapability(index) {
   profile.value.capabilities.splice(index, 1)
 }
 
+// IPC 走结构化克隆，Vue 的响应式代理对象不能直接传；确认前先转成普通对象
+function plainValue(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
 async function confirmProfile() {
   const connector = profileConnector.value
   if (!connector || !profile.value) return
@@ -417,7 +422,7 @@ async function confirmProfile() {
   try {
     const res = await electronService.invoke('workbench_confirm_profile', {
       connectorId: connector.id,
-      capabilities: profile.value.capabilities
+      capabilities: plainValue(profile.value.capabilities)
     })
     if (!res?.ok) {
       profileError.value = res?.error || t('workbench.profileConfirmFailed')
