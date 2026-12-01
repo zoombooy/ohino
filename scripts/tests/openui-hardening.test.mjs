@@ -7,6 +7,7 @@ import {
   validateOpenUiContent,
   isRenderableOpenUi,
   repairOpenUiContent,
+  stripOpenUiPreamble,
   countOpenUiComponentCalls,
   MAX_OPENUI_COMPONENT_CALLS
 } from '../../src/ai/openUiContent.js'
@@ -68,6 +69,38 @@ test('真实模型出现过的括号不闭合会被判为非法并降级', () =>
   assert.equal(r.ok, false)
   assert.equal(r.reason, 'incomplete')
   assert.equal(isRenderableOpenUi(unclosed), false)
+})
+
+test('真实客户端失败样本：同行中文前缀 + billid 笔误可被识别并修复', () => {
+  // 逐字复刻 deepseek-flash 在真实客户端的输出，上一轮 E2E 恰好没抽到这个变体而假阳性通过。
+  const raw = [
+    '我先查一下工作台里配置了哪些系统。root = Stack([h, s, t, c, a])',
+    'h = Heading("最近一周待报工日", "h2")',
+    's = StatCard("待报工天数", "4 天", "查询窗口 2026-12-01 ~ 2026-12-08")',
+    't = DataTable("明细", [{ key: "date", title: "日期" }, { key: "billid", title: "单据 ID" }, { key: "status", title: "状态" }], [{ date: "2026-12-03", billid: "16004794", status: "未报工 / 可报工" }])',
+    'c = Callout("提交前需要你确认", "以下按钮只生成待审批动作，不会写入第三方系统。", "warning")',
+    'a = ActionList("下一步", [{ label: "生成这 4 天的报工审批", prompt: "生成审批", intent: "submit_report", connectorId: "sys1", records: [{ billid: "16004794", date: "2026-12-03", hours: "8", content: "日常开发" }] }])'
+  ].join('\n')
+
+  // 识别层必须放行（前缀与 root 同行），否则源码裸奔。
+  assert.equal(looksLikeOpenUi(raw), true)
+  // 严格校验仍判非法，不掩盖模型问题。
+  assert.equal(validateOpenUiContent(raw).ok, false)
+  assert.equal(validateOpenUiContent(raw).reason, 'errors')
+
+  // 剥离工具只砍掉前缀，保留 root 及后续变量定义。
+  const stripped = stripOpenUiPreamble(raw)
+  assert.ok(stripped.startsWith('root = Stack('), stripped.slice(0, 40))
+  assert.ok(!stripped.includes('我先查一下'))
+  assert.ok(stripped.includes('h = Heading('))
+
+  // 渲染前修复必须成功，且修复结果能被官方 parser 接受。
+  const repaired = repairOpenUiContent(raw)
+  assert.equal(repaired.ok, true, JSON.stringify(repaired))
+  assert.equal(repaired.repaired, true)
+  assert.equal(validateOpenUiContent(repaired.content).ok, true)
+  assert.ok(repaired.content.includes('billId:'))
+  assert.ok(!repaired.content.includes('我先查一下'))
 })
 
 test('带代码围栏的内容规范化后仍可校验', () => {
@@ -150,6 +183,9 @@ test('提示词包含语法约束、报工模板与长文逃生舱', () => {
   assert.ok(OPENUI_SYSTEM_PROMPT.indexOf('最高优先级') < OPENUI_SYSTEM_PROMPT.indexOf('本次回答的输出协议'))
   assert.match(OPENUI_SYSTEM_PROMPT, /直接用中文正常回答/)
   assert.match(OPENUI_SYSTEM_PROMPT, /最多 6 个区块/)
+  // 前缀禁令与字段名大小写必须写进提示词，减少模型再犯
+  assert.match(OPENUI_SYSTEM_PROMPT, /绝对禁止在 root 前输出任何文字/)
+  assert.match(OPENUI_SYSTEM_PROMPT, /billId.*billid/)
 })
 
 test('保守括号修复能救回 ActionList 少一个右方括号的真实样本', () => {

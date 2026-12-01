@@ -147,6 +147,7 @@ const OUTPUT_RULES = [
   '',
   '## 本次回答的输出协议',
   '- 当问题适合结构化展示时，必须只输出 OpenUI Lang，不要输出 Markdown、代码块标记、解释性前后缀或寒暄。',
+  '- 绝对禁止在 root 前输出任何文字，包括「我先查一下……」「好的，我来帮你……」这类过渡语；第一个字符必须是 `root`。',
   '- 第一行必须是 `root = Stack(...)`，整个回答只能有一个 root 赋值，且根组件只能是 Stack。',
   '- 只能使用上面声明过的组件；不要发明组件名，不要引用外部文件、HTML、CSS 或脚本。',
   '- 优先把结果做成表格、指标卡或提示块；纯文本只作为补充说明，不要输出大段连续文字。',
@@ -163,6 +164,7 @@ const OUTPUT_RULES = [
   '## 报工查询场景的固定模板',
   '- 调用 query_workbench_report 拿到待报工日后，依次输出：Heading 标题、StatCard（待报工天数）、DataTable（列至少含日期与单据 ID）、ActionList。',
   '- DataTable 每行必须是真实数据：date 与 billId 取自工具返回，不得编造日期、单据 ID 或系统 ID。',
+  '- 字段名大小写必须精确：是 `billId`（大写 I），不要写成 `billid` 或 `billID`；写错会导致整段渲染失败。',
   '- 「生成报工审批」按钮用 intent="submit_report"，connectorId 填工具调用时的系统 ID，records 逐条取自表格真实行（hours 用 "8"，content 用 "日常开发"）。该按钮只生成本地待审批动作，不会写入第三方系统。',
   '- 可照抄这个结构（替换成真实值）：',
   '  root = Stack([h, s, t, a])',
@@ -180,7 +182,8 @@ export const OPENUI_SYSTEM_PROMPT = generateSystemPrompt({
   promptOptions: {
     preamble: '下面是 o-hino 本次回答允许使用的 UI 组件协议。',
     additionalRules: [
-      '每次输出必须从 root 赋值开始，且根组件只能是 Stack。',
+      '每次输出必须从 root 赋值开始，root 之前不得有任何文字（含中文过渡语），且根组件只能是 Stack。',
+      '字段名大小写严格：billId 不能写成 billid。',
       '所有字符串使用双引号，对象键使用合法标识符或字符串。',
       '组件调用只用位置参数，禁止 title="..." 这类命名参数。',
       '对象字面量写成 { key: "date", title: "日期" }，键与值之间用冒号，禁止 key="date"。',

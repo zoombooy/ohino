@@ -1,6 +1,11 @@
 <template>
   <div v-if="fallback" class="openui-fallback" data-openui-fallback="1">
     <div class="markdown-body" v-html="renderedFallback"></div>
+    <!-- 疑似 OpenUI 但校验失败时，源码默认折叠，绝不让 root = Stack(...) 裸奔在对话里 -->
+    <details v-if="collapseSource" class="openui-source-fold">
+      <summary>查看原始内容</summary>
+      <pre>{{ normalizedContent }}</pre>
+    </details>
   </div>
   <div v-else class="openui-view">
     <Renderer
@@ -16,7 +21,7 @@
 import { computed, onErrorCaptured, ref } from 'vue';
 import { Renderer } from '@openuidev/vue-lang';
 import { ohinoOpenUiLibrary } from '@/ai/openui-library';
-import { normalizeOpenUiContent, repairOpenUiContent } from '@/ai/openUiContent';
+import { looksLikeOpenUi, normalizeOpenUiContent, repairOpenUiContent } from '@/ai/openUiContent';
 import { renderMarkdown } from '@/utils/markdown';
 
 const props = defineProps({
@@ -40,13 +45,24 @@ const resolved = computed(() => (props.streaming
   ? { content: normalizeOpenUiContent(props.content), ok: true, repaired: false, reason: '' }
   : repairOpenUiContent(props.content)));
 
-const normalizedContent = computed(() => resolved.value.content);
+const normalizedContent = computed(() => stripPreambleForDisplay(resolved.value.content));
+
+// 降级展示时把前缀+OpenUI 源码折叠：先剥离前缀，再把 remaining 源码放进 details。
+function stripPreambleForDisplay(content) {
+  return normalizeOpenUiContent(content);
+}
+
 const fallback = computed(() => runtimeFailed.value || !resolved.value.ok);
+// 只有「疑似 OpenUI 且校验失败」才折叠源码；纯 Markdown 的正常回答保持原样展示。
+const collapseSource = computed(() => !props.streaming && looksLikeOpenUi(resolved.value.content) && !resolved.value.ok);
 
 const renderedFallback = computed(() => {
   if (!fallback.value) return '';
   if (!resolved.value.ok) {
     console.warn('[OpenUI] output rejected, falling back to Markdown:', resolved.value.reason);
+  }
+  if (collapseSource.value) {
+    return '<p>这条回复包含的结构化内容格式有误，已按原文折叠，可展开查看。</p>';
   }
   return renderMarkdown(normalizedContent.value);
 });
@@ -66,5 +82,29 @@ function handleAction(event) {
 .openui-fallback {
   width: 100%;
   min-width: 0;
+}
+
+.openui-source-fold {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.openui-source-fold summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.openui-source-fold pre {
+  margin: 6px 0 0;
+  padding: 10px;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg-hover, rgba(0, 0, 0, 0.03));
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 </style>

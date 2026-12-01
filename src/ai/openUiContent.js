@@ -19,15 +19,38 @@ export function normalizeOpenUiContent(content) {
   return match ? match[1].trim() : text;
 }
 
+// root 赋值：不限行首——实测 deepseek-flash 会输出
+// 「我先查一下工作台里配置了哪些系统。root = Stack(...)」这种同行前缀。
+const ROOT_ASSIGN_RE = /\broot\s*=\s*[A-Za-z_]\w*\s*\(/;
+// 合法的变量定义行，用于剥离前缀时保留 root 之前的变量声明。
+const VAR_LINE_RE = /^[ \t]*[A-Za-z_]\w*[ \t]*=[ \t]*[A-Za-z_]\w*[ \t]*\(/;
+
 /**
- * 是否疑似 OpenUI Lang。稍微放宽到「root = <任意组件>(」，
- * 这样模型写错根组件（root = DataTable(...)）时也会进入 OpenUiView，
- * 由校验层判定非法并降级，而不是被当成 Markdown 显示成一段代码。
+ * 剥离模型加在 OpenUI Lang 前面的自然语言前缀。
+ * - 只处理确实含有 root 赋值的文本，普通 Markdown 原样返回。
+ * - root 之前的中文寒暄行删掉；root 之前的变量定义行保留。
+ * - root 行内如果前缀与 root 同行（"……。root = Stack("），从 root 处截断。
+ */
+export function stripOpenUiPreamble(content) {
+  const text = normalizeOpenUiContent(content);
+  const lines = text.split('\n');
+  const rootIndex = lines.findIndex(line => ROOT_ASSIGN_RE.test(line));
+  if (rootIndex < 0) return text;
+
+  const rootLine = lines[rootIndex];
+  const rootAt = rootLine.search(ROOT_ASSIGN_RE);
+  lines[rootIndex] = rootLine.slice(rootAt);
+  const kept = lines.slice(0, rootIndex).filter(line => VAR_LINE_RE.test(line));
+  return [...kept, ...lines.slice(rootIndex)].join('\n').trim();
+}
+
+/**
+ * 是否疑似 OpenUI Lang。放宽为「文本任意位置出现 root = <组件>(」，
+ * 不再要求它在开头——模型经常在前面加一句中文过渡语，若仍按开头匹配
+ * 就会整段当 Markdown 显示，把源码裸奔给用户（真实客户端截图中出现过）。
  */
 export function looksLikeOpenUi(content) {
-  const text = normalizeOpenUiContent(content);
-  if (!text) return false;
-  return /^root\s*=\s*[A-Za-z_]\w*\s*\(/.test(text);
+  return ROOT_ASSIGN_RE.test(normalizeOpenUiContent(content));
 }
 
 const COMPONENT_CALL_RE = /\b(?:Stack|TextContent|Heading|StatCard|DataTable|Callout|ActionList)\s*\(/g;
@@ -142,12 +165,24 @@ export function repairOpenUiContent(content) {
   if (first.reason === 'too-many-components' || first.reason === 'unresolved') {
     return { content: text, repaired: false, ok: false, reason: first.reason };
   }
-  const candidate = balanceOpenUiBrackets(text);
-  if (!candidate || candidate === text) {
-    return { content: text, repaired: false, ok: false, reason: first.reason };
+
+  // 修复 1：模型在 root 前加了中文过渡语 / 寒暄。剥离后必须重新通过全量校验。
+  const stripped = stripOpenUiPreamble(text);
+  if (stripped !== text && validateOpenUiContent(stripped).ok) {
+    return { content: stripped, repaired: true, ok: true, reason: first.reason };
   }
-  if (!validateOpenUiContent(candidate).ok) {
-    return { content: text, repaired: false, ok: false, reason: first.reason };
+
+  // 修复 2：已知字段别名笔误（实测 billId 被写成 billid）。
+  // 只在剥离后的候选上做精确 token 替换，避免动到字符串内容；同样必须重新校验。
+  const aliasFixed = stripped.replace(/\bbillid\b/g, 'billId');
+  if (aliasFixed !== stripped && validateOpenUiContent(aliasFixed).ok) {
+    return { content: aliasFixed, repaired: true, ok: true, reason: first.reason };
   }
-  return { content: candidate, repaired: true, ok: true, reason: first.reason };
+
+  // 修复 3：末尾漏闭合括号 / 闭合符错配。
+  const candidate = balanceOpenUiBrackets(aliasFixed);
+  if (candidate && candidate !== aliasFixed && validateOpenUiContent(candidate).ok) {
+    return { content: candidate, repaired: true, ok: true, reason: first.reason };
+  }
+  return { content: text, repaired: false, ok: false, reason: first.reason };
 }
