@@ -3,7 +3,7 @@ import {
   LayoutDashboard
 } from 'lucide-vue-next'
 import OfficeIcon from '@/components/icons/OfficeIcon.vue'
-import CalendarIcon from '@/components/icons/CalendarIcon.vue'
+// import CalendarIcon from '@/components/icons/CalendarIcon.vue' // 日程暂时屏蔽，恢复菜单项时一并取消注释
 import KnowledgeIcon from '@/components/icons/KnowledgeIcon.vue'
 import NoteIcon from '@/components/icons/NoteIcon.vue'
 import DrawingIcon from '@/components/icons/DrawingIcon.vue'
@@ -17,7 +17,8 @@ export const sidebarMenuConfig = [
   { key: 'drawing', path: '/drawing', icon: 'DrawingIcon', iconComponent: DrawingIcon, i18nKey: 'drawing.title' },
   { key: 'knowledge', path: '/knowledge', icon: 'KnowledgeIcon', iconComponent: KnowledgeIcon, i18nKey: 'knowledge.title' },
   { key: 'office', path: '/office', icon: 'OfficeIcon', iconComponent: OfficeIcon, i18nKey: 'office.title' },
-  { key: 'schedule', path: '/schedule', icon: 'CalendarIcon', iconComponent: CalendarIcon, i18nKey: 'schedule.title' },
+  // 日程安排暂时屏蔽：保留路由与代码，只从侧边栏/设置页菜单移除，后续需要时取消注释即可。
+  // { key: 'schedule', path: '/schedule', icon: 'CalendarIcon', iconComponent: CalendarIcon, i18nKey: 'schedule.title' },
   { key: 'automation', path: '/automation', icon: 'AutomationIcon', iconComponent: AutomationIcon, i18nKey: 'automation.title' },
   { key: 'workbench', path: '/workbench', icon: 'LayoutDashboard', iconComponent: LayoutDashboard, i18nKey: 'workbench.title' },
   { key: 'harness', path: '/harness', icon: 'PluginIcon', iconComponent: PluginIcon, i18nKey: 'harness.title' }

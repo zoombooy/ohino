@@ -647,7 +647,9 @@ function closeAllDropdowns() {
 }
 
 const DROPDOWN_LAYOUT = {
-  mode: { width: 160, height: 190 },
+  // 5 个模式项实际高度略超 190px；给足高度，配合 .mode-dropdown 不设 max-height，
+  // 让所有模式一次性显示、不出现滚动滑块。
+  mode: { width: 160, height: 240 },
   createTarget: { width: 340, height: 320 },
   model: { width: 400, height: 420 },
   workspace: { width: 360, height: 430 },
@@ -1214,6 +1216,9 @@ onDeactivated(closeAllDropdowns);
 .mode-dropdown {
   min-width: 150px;
   padding: 6px;
+  /* 5 个模式全部展开，不设限高、不出滑块；定位工具负责把整个浮层收进视口 */
+  max-height: none !important;
+  overflow-y: visible !important;
 }
 
 /* ---------- 创建目标下拉 ---------- */
