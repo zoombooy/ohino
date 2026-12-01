@@ -6,7 +6,7 @@ import OfficeIcon from '@/components/icons/OfficeIcon.vue'
 // import CalendarIcon from '@/components/icons/CalendarIcon.vue' // 日程暂时屏蔽，恢复菜单项时一并取消注释
 import KnowledgeIcon from '@/components/icons/KnowledgeIcon.vue'
 import NoteIcon from '@/components/icons/NoteIcon.vue'
-import DrawingIcon from '@/components/icons/DrawingIcon.vue'
+// import DrawingIcon from '@/components/icons/DrawingIcon.vue' // 绘图暂时屏蔽，恢复菜单项时一并取消注释
 import PluginIcon from '@/components/icons/PluginIcon.vue'
 import AutomationIcon from '@/components/icons/AutomationIcon.vue'
 import HistoryIcon from '@/components/icons/HistoryIcon.vue'
@@ -14,7 +14,8 @@ import SettingsIcon from '@/components/icons/SettingsIcon.vue'
 
 export const sidebarMenuConfig = [
   { key: 'note', path: '/note', icon: 'NoteIcon', iconComponent: NoteIcon, i18nKey: 'note.title' },
-  { key: 'drawing', path: '/drawing', icon: 'DrawingIcon', iconComponent: DrawingIcon, i18nKey: 'drawing.title' },
+  // 绘图暂时屏蔽：保留路由与代码，只从侧边栏/设置页菜单移除，后续需要时取消注释即可。
+  // { key: 'drawing', path: '/drawing', icon: 'DrawingIcon', iconComponent: DrawingIcon, i18nKey: 'drawing.title' },
   { key: 'knowledge', path: '/knowledge', icon: 'KnowledgeIcon', iconComponent: KnowledgeIcon, i18nKey: 'knowledge.title' },
   { key: 'office', path: '/office', icon: 'OfficeIcon', iconComponent: OfficeIcon, i18nKey: 'office.title' },
   // 日程安排暂时屏蔽：保留路由与代码，只从侧边栏/设置页菜单移除，后续需要时取消注释即可。
