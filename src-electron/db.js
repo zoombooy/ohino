@@ -471,6 +471,24 @@ async function initDatabase() {
     );
   `)
 
+  // workbench_profiles: 系统能力画像（LLM 按连接器特征生成，用户确认后生效）
+  // 一个连接器一份画像；重新生成会覆盖草稿，但不影响已确认版本的 capabilities。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS workbench_profiles (
+      connectorId TEXT PRIMARY KEY,
+      systemType TEXT NOT NULL DEFAULT 'custom',
+      summary TEXT NOT NULL DEFAULT '',
+      capabilities TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'draft',
+      generatedBy TEXT NOT NULL DEFAULT 'llm',
+      modelName TEXT NOT NULL DEFAULT '',
+      generatedAt TEXT,
+      confirmedAt TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `)
+
   db.run('CREATE INDEX IF NOT EXISTS idx_workbench_tasks_connector ON workbench_tasks(connectorId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_workbench_actions_connector ON workbench_actions(connectorId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_messages_sessionId ON messages(sessionId)')
@@ -883,7 +901,38 @@ export function listFlywheelRuns({ limit = 50 } = {}) {
   return queryAll('SELECT * FROM flywheel_runs ORDER BY createdAt DESC LIMIT ?', [limit]).map(mapFlywheelRun)
 }
 
-// ========== 工作台连接器 / 任务 / 动作 CRUD ==========
+// ========== 工作台连接器 / 任务 / 动作 / 能力画像 CRUD ==========
+
+function mapWorkbenchProfile(row) {
+  if (!row) return row
+  return { ...row, capabilities: parseJsonField(row.capabilities) || [] }
+}
+
+export function getWorkbenchProfile(connectorId) {
+  return mapWorkbenchProfile(queryOne('SELECT * FROM workbench_profiles WHERE connectorId = ?', [connectorId]))
+}
+
+/** 保存画像：一个连接器一份，存在则整体覆盖（草稿重生成/用户确认编辑都走这里） */
+export function saveWorkbenchProfile({ connectorId, systemType = 'custom', summary = '', capabilities = [], status = 'draft', generatedBy = 'llm', modelName = '', generatedAt = null, confirmedAt = null }) {
+  if (!connectorId) throw new Error('缺少连接器 ID')
+  const now = nowISO()
+  const existing = queryOne('SELECT connectorId FROM workbench_profiles WHERE connectorId = ?', [connectorId])
+  const payload = [systemType, summary, JSON.stringify(capabilities || []), status, generatedBy, modelName, generatedAt, confirmedAt, now]
+  if (existing) {
+    db.run(`UPDATE workbench_profiles SET systemType=?, summary=?, capabilities=?, status=?, generatedBy=?, modelName=?, generatedAt=?, confirmedAt=?, updatedAt=? WHERE connectorId=?`, [...payload, connectorId])
+  } else {
+    // payload 末位是 UPDATE 用的 updatedAt；INSERT 需按字段顺序补 createdAt/updatedAt 两个时间戳
+    db.run(`INSERT INTO workbench_profiles (connectorId, systemType, summary, capabilities, status, generatedBy, modelName, generatedAt, confirmedAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [connectorId, ...payload.slice(0, 8), now, now])
+  }
+  saveDb()
+  return getWorkbenchProfile(connectorId)
+}
+
+export function deleteWorkbenchProfile(connectorId) {
+  db.run('DELETE FROM workbench_profiles WHERE connectorId = ?', [connectorId])
+  saveDb()
+  return { success: true, connectorId }
+}
 
 function mapWorkbenchConnector(row) {
   if (!row) return row
@@ -960,6 +1009,7 @@ export function deleteWorkbenchConnector(id) {
   db.run('DELETE FROM workbench_connectors WHERE id = ?', [id])
   db.run('DELETE FROM workbench_tasks WHERE connectorId = ?', [id])
   db.run('DELETE FROM workbench_actions WHERE connectorId = ?', [id])
+  db.run('DELETE FROM workbench_profiles WHERE connectorId = ?', [id])
   saveDb()
   return { success: true, id }
 }

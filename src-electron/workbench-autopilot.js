@@ -192,10 +192,16 @@ export async function syncTasks(session) {
 /**
  * 运行一个连接器：登录 → 解析提示词 → 只读自动执行 / 写操作进入审批。
  */
-export async function run(connectorId) {
+export async function run(connectorId, options = {}) {
   const connector = db.getWorkbenchConnector(connectorId)
   if (!connector) throw new Error('连接器不存在')
-  const intents = parseIntent(connector.prompt)
+  // 能力画像驱动的定制操作：用该能力生成时附带的提示词覆盖连接器默认提示词；
+  // capabilityId 只记入审计，不改变任何执行语义。
+  const prompt = typeof options.prompt === 'string' && options.prompt.trim()
+    ? options.prompt.trim()
+    : connector.prompt
+  const capabilityId = String(options.capabilityId || '').slice(0, 60)
+  const intents = parseIntent(prompt)
   const session = await login(connectorId)
   session.connectorId = connectorId
 
@@ -214,7 +220,7 @@ export async function run(connectorId) {
       connectorId,
       type,
       title: connector.name,
-      payload: { source: 'autopilot', prompt: connector.prompt, intents }
+      payload: { source: 'autopilot', prompt, capabilityId, intents }
     })
     messages.push(`${type} 已提交审批`)
   }

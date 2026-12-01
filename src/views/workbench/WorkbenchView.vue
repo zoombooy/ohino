@@ -49,6 +49,28 @@
             <p :class="{ empty: !connector.prompt }">{{ connector.prompt || t('workbench.noPrompt') }}</p>
           </div>
 
+          <div v-if="capabilitiesOf(connector.id).length" class="capability-box" @click.stop>
+            <div class="capability-head">
+              <span class="prompt-label">{{ t('workbench.capabilityActions') }}</span>
+              <span class="profile-badge" :class="profileStatusOf(connector.id)">
+                {{ profileStatusText(profileStatusOf(connector.id)) }}
+              </span>
+            </div>
+            <div class="capability-list">
+              <button
+                v-for="cap in capabilitiesOf(connector.id)"
+                :key="cap.id"
+                class="capability-btn"
+                :disabled="runningId === connector.id"
+                :title="cap.description"
+                @click="runCapability(connector, cap)"
+              >
+                <span class="cap-access" :class="cap.access">{{ cap.access === 'write' ? '✎' : '⌕' }}</span>
+                {{ cap.name }}
+              </button>
+            </div>
+          </div>
+
           <div class="card-meta">
             <span class="meta-url" :title="connector.loginUrl">{{ connector.loginUrl }}</span>
             <span v-if="connector.username" class="meta-user">@{{ connector.username }}</span>
@@ -58,6 +80,9 @@
           <div class="card-actions" @click.stop>
             <button class="primary-btn small" :disabled="runningId === connector.id" @click="runAgent(connector)">
               {{ runningId === connector.id ? t('workbench.running') : t('workbench.runNow') }}
+            </button>
+            <button class="secondary-btn small" @click="openProfile(connector)">
+              {{ profileStatusOf(connector.id) === 'confirmed' ? t('workbench.regenerateProfile') : t('workbench.generateProfile') }}
             </button>
             <button class="secondary-btn small" @click="openForm(connector)">{{ t('workbench.maintain') }}</button>
             <button class="secondary-btn small danger" @click="deleteConnector(connector)">{{ t('workbench.delete') }}</button>
@@ -164,6 +189,65 @@
         </div>
       </div>
     </div>
+
+    <!-- 能力画像弹窗：生成 → 预览/编辑 → 确认 -->
+    <div v-if="showProfile" class="modal-mask" @click.self="closeProfile">
+      <div class="modal profile-modal">
+        <div class="modal-head">
+          <h2 class="panel-title">{{ t('workbench.capabilityProfile') }} · {{ profileConnector?.name || '' }}</h2>
+          <button class="icon-btn" aria-label="close" @click="closeProfile">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="profile-desc">{{ t('workbench.profileDesc') }}</p>
+
+          <div class="profile-actions">
+            <button class="primary-btn small" :disabled="generatingProfile" @click="generateProfile">
+              {{ generatingProfile ? t('workbench.generating') : (profile?.status === 'confirmed' ? t('workbench.regenerateProfile') : t('workbench.generateProfile')) }}
+            </button>
+            <span v-if="profile" class="profile-badge" :class="profile.status">
+              {{ profileStatusText(profile.status) }}
+            </span>
+          </div>
+
+          <p v-if="profileError" class="error-text">{{ profileError }}</p>
+
+          <template v-if="profile">
+            <div class="form-row span-2 profile-summary">
+              <label class="field-label">{{ t('workbench.profileSummary') }}</label>
+              <p>{{ profile.summary || '-' }}</p>
+            </div>
+
+            <label class="field-label">{{ t('workbench.profileCapabilities') }}</label>
+            <div class="cap-edit-list">
+              <div v-for="(cap, idx) in profile.capabilities" :key="cap.id" class="cap-edit-item">
+                <div class="cap-edit-row">
+                  <input v-model="cap.name" class="text-input compact" :placeholder="t('workbench.capabilityName')" />
+                  <select v-model="cap.access" class="text-input compact">
+                    <option value="read">{{ t('workbench.accessRead') }}</option>
+                    <option value="write">{{ t('workbench.accessWrite') }}</option>
+                  </select>
+                  <button class="secondary-btn tiny danger" @click="removeCapability(idx)">×</button>
+                </div>
+                <input v-model="cap.description" class="text-input compact" :placeholder="t('workbench.capabilityDesc')" />
+                <input v-model="cap.suggestedPrompt" class="text-input compact" :placeholder="t('workbench.capabilityPrompt')" />
+              </div>
+              <p v-if="!profile.capabilities.length" class="empty-hint">{{ t('workbench.noCapabilities') }}</p>
+            </div>
+
+            <p class="field-hint">{{ t('workbench.confirmProfileHint') }}</p>
+          </template>
+          <p v-else class="empty-hint">{{ t('workbench.profileEmpty') }}</p>
+        </div>
+
+        <div v-if="profile" class="modal-foot">
+          <button class="primary-btn" @click="confirmProfile">{{ t('workbench.confirmProfile') }}</button>
+          <button class="secondary-btn" @click="closeProfile">{{ t('workbench.cancel') }}</button>
+        </div>
+        <div v-else class="modal-foot">
+          <button class="secondary-btn" @click="closeProfile">{{ t('workbench.cancel') }}</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -171,6 +255,10 @@
 import { ref, reactive, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
+import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog'
+import { useOhinoStore } from '@/store'
+
+const ohinoStore = useOhinoStore()
 
 const { t } = useI18n()
 
@@ -184,6 +272,14 @@ const error = ref('')
 const formError = ref('')
 const runMessage = ref('')
 const nameInput = ref(null)
+
+// 能力画像：按 connectorId 缓存已确认的能力，供卡片渲染定制按钮
+const profiles = ref({})
+const showProfile = ref(false)
+const profileConnector = ref(null)
+const profile = ref(null)
+const generatingProfile = ref(false)
+const profileError = ref('')
 
 const emptyForm = () => ({
   id: '',
@@ -211,6 +307,32 @@ async function loadAll() {
   if (overviewRes?.success) overviewData.value = overviewRes.data
   if (connectorRes?.success) connectors.value = connectorRes.connectors || []
   if (actionRes?.success) actions.value = actionRes.actions || []
+  await loadProfiles()
+}
+
+async function loadProfiles() {
+  const entries = await Promise.all(
+    connectors.value.map(async (c) => {
+      const res = await electronService.invoke('workbench_get_profile', { connectorId: c.id })
+      return [c.id, res?.success ? res.profile : null]
+    })
+  )
+  profiles.value = Object.fromEntries(entries)
+}
+
+function capabilitiesOf(connectorId) {
+  const p = profiles.value[connectorId]
+  return p?.status === 'confirmed' ? (p.capabilities || []) : []
+}
+
+function profileStatusOf(connectorId) {
+  return profiles.value[connectorId]?.status || ''
+}
+
+function profileStatusText(status) {
+  if (status === 'confirmed') return t('workbench.profileConfirmed')
+  if (status === 'draft') return t('workbench.profileDraft')
+  return ''
 }
 
 async function openForm(connector) {
@@ -239,6 +361,98 @@ async function openForm(connector) {
 function closeForm() {
   showForm.value = false
   formError.value = ''
+}
+
+async function openProfile(connector) {
+  profileConnector.value = connector
+  profileError.value = ''
+  const res = await electronService.invoke('workbench_get_profile', { connectorId: connector.id })
+  profile.value = res?.success ? (res.profile || null) : null
+  showProfile.value = true
+}
+
+function closeProfile() {
+  showProfile.value = false
+  profileError.value = ''
+  profileConnector.value = null
+}
+
+async function generateProfile() {
+  const connector = profileConnector.value
+  if (!connector) return
+  const model = loadModelConfig(ohinoStore.modelId)
+  if (!model) {
+    profileError.value = t('workbench.noModel')
+    return
+  }
+  generatingProfile.value = true
+  profileError.value = ''
+  try {
+    const res = await electronService.invoke('workbench_generate_profile', {
+      connectorId: connector.id,
+      model
+    })
+    if (!res?.ok) {
+      profileError.value = res?.error || t('workbench.profileGenerateFailed')
+      return
+    }
+    profile.value = res.profile
+    runMessage.value = t('workbench.profileGenerated')
+  } catch (e) {
+    profileError.value = e?.message || t('workbench.profileGenerateFailed')
+  } finally {
+    generatingProfile.value = false
+  }
+}
+
+function removeCapability(index) {
+  if (!profile.value) return
+  profile.value.capabilities.splice(index, 1)
+}
+
+async function confirmProfile() {
+  const connector = profileConnector.value
+  if (!connector || !profile.value) return
+  profileError.value = ''
+  try {
+    const res = await electronService.invoke('workbench_confirm_profile', {
+      connectorId: connector.id,
+      capabilities: profile.value.capabilities
+    })
+    if (!res?.ok) {
+      profileError.value = res?.error || t('workbench.profileConfirmFailed')
+      return
+    }
+    profile.value = res.profile
+    runMessage.value = t('workbench.profileConfirmedDone')
+    closeProfile()
+    await loadAll()
+  } catch (e) {
+    profileError.value = e?.message || t('workbench.profileConfirmFailed')
+  }
+}
+
+async function runCapability(connector, cap) {
+  if (cap.access === 'write' && !window.confirm(t('workbench.capabilityWriteConfirm'))) return
+  error.value = ''
+  runMessage.value = ''
+  runningId.value = connector.id
+  try {
+    const res = await electronService.invoke('workbench_run_agent', {
+      connectorId: connector.id,
+      prompt: cap.suggestedPrompt,
+      capabilityId: cap.id
+    })
+    if (!res?.success) {
+      error.value = res?.error || t('workbench.runFailed')
+      return
+    }
+    runMessage.value = res.result?.message || t('workbench.runDone')
+    expandedId.value = connector.id
+    await loadAll()
+  } finally {
+    runningId.value = ''
+  }
 }
 
 async function saveConnector() {
@@ -418,4 +632,21 @@ onMounted(loadAll)
 .error-text { font-size: 12px; color: #dc2626; margin: 12px 0 0; }
 .sync-note { font-size: 12px; color: var(--text-secondary); margin: 16px 0 0; }
 .empty-hint { font-size: 12px; color: var(--text-tertiary); margin: 0; }
+.capability-box { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; background: var(--bg-primary); }
+.capability-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.capability-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.capability-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); padding: 4px 9px; font-size: 11px; cursor: pointer; }
+.capability-btn:disabled { opacity: .6; cursor: default; }
+.cap-access { font-size: 12px; color: var(--text-tertiary); }
+.profile-badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--border-color); color: var(--text-tertiary); }
+.profile-badge.confirmed { color: #16a34a; border-color: #16a34a; }
+.profile-badge.draft { color: #d97706; border-color: #d97706; }
+.profile-modal { width: min(760px, 100%); }
+.profile-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin: 0 0 14px; }
+.profile-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.profile-summary p { font-size: 13px; color: var(--text-primary); margin: 2px 0 0; line-height: 1.5; }
+.cap-edit-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 12px; }
+.cap-edit-item { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; }
+.cap-edit-row { display: flex; gap: 8px; align-items: center; }
+.cap-edit-row .text-input:first-child { flex: 1; }
 </style>

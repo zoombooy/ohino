@@ -69,6 +69,30 @@ registerTool({
 })
 
 registerTool({
+  name: 'get_workbench_capabilities',
+  description: '读取指定工作台系统已确认的能力画像（这个系统能做什么、哪些只读哪些会写入、每个能力该发什么指令）。用户问「这个系统能干什么」「支持哪些操作」时调用；写操作能力必须由用户确认后才可进一步调用对应工具。',
+  schema: z.object({ connectorId: connectorIdSchema }),
+  handler: async (args, ctx) => {
+    const workbench = await import('../../../workbench.js')
+    const db = await import('../../../db.js')
+    const connector = db.getWorkbenchConnector(args.connectorId)
+    if (!connector) return `未找到系统: ${args.connectorId}`
+    const profile = workbench.getProfile(args.connectorId)
+    ctx.logger.info(`[get_workbench_capabilities] connector=${args.connectorId} status=${profile?.status || 'none'}`)
+    if (!profile || profile.status !== 'confirmed') {
+      return `系统「${connector.name}」还没有已确认的能力画像。可到工作台点该卡片的「生成能力画像」并确认后再试。`
+    }
+    const lines = (profile.capabilities || []).map((c, i) => [
+      `${i + 1}. ${c.name}（${c.access === 'write' ? '写操作，需用户确认' : '只读'}｜${c.intent}）`,
+      `   ${c.description}`,
+      `   建议指令: ${c.suggestedPrompt}`
+    ].join('\n'))
+    return [`系统「${connector.name}」能力画像：${profile.summary || '无摘要'}`, '', ...lines].join('\n')
+  },
+  meta: { requireApproval: false, exposedViaMcp: true }
+})
+
+registerTool({
   name: 'get_workbench_tasks',
   description: '获取指定工作台系统已缓存的研发任务/待办列表（来自上次自动同步，只读缓存不重新登录）。',
   schema: z.object({ connectorId: connectorIdSchema }),

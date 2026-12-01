@@ -730,6 +730,21 @@ export function registerCommands(mainWindow) {
     catch (e) { return { success: false, error: e.message } }
   })
 
+  ipcMain.handle('workbench_get_profile', (_event, args) => {
+    try { return { success: true, profile: workbench.getProfile(args?.connectorId) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_generate_profile', async (_event, args) => {
+    try { return await workbench.generateConnectorProfile(args || {}) }
+    catch (e) { return { ok: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_confirm_profile', (_event, args) => {
+    try { return workbench.confirmProfile(args || {}) }
+    catch (e) { return { ok: false, error: e.message } }
+  })
+
   ipcMain.handle('workbench_save_connector', (_event, args) => {
     try { return { success: true, connector: workbench.saveConnector(args || {}) } }
     catch (e) { return { success: false, error: e.message } }
@@ -811,7 +826,10 @@ export function registerCommands(mainWindow) {
   // 自动化：按连接器保存的账号密码与提示词登录并执行
   ipcMain.handle('workbench_run_agent', async (_event, args) => {
     try {
-      const result = await workbenchAutopilot.run(args?.connectorId)
+      const result = await workbenchAutopilot.run(args?.connectorId, {
+        prompt: args?.prompt,
+        capabilityId: args?.capabilityId
+      })
       return { success: true, result }
     } catch (e) {
       return { success: false, error: e.message }

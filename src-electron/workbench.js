@@ -8,6 +8,7 @@
 import * as db from './db.js'
 import { encryptSecret, decryptSecret } from './workbench-crypto.js'
 import { resolveAdapter, listAdapters } from './workbench-adapters/index.js'
+import { generateProfile as llmGenerateProfile } from './workbench-profile.js'
 
 const ACTION_TYPES = ['checkin', 'report', 'claim', 'develop']
 const LOGIN_STATUSES = ['disconnected', 'connected', 'expired']
@@ -97,6 +98,83 @@ export function listTasks(args = {}) {
 /** 列出已注册的系统适配器（供 UI / Agent 展示当前支持哪些系统） */
 export function listSystemAdapters() {
   return listAdapters()
+}
+
+/** 读取一个连接器的能力画像（含草稿） */
+export function getProfile(connectorId) {
+  return db.getWorkbenchProfile(connectorId)
+}
+
+/**
+ * 生成能力画像草稿：只落 draft，不影响已确认画像的生效内容由 UI 决定。
+ * 生成结果不编造：失败时返回 error，调用方如实展示。
+ */
+export async function generateConnectorProfile({ connectorId, model } = {}) {
+  const connector = db.getWorkbenchConnector(connectorId)
+  if (!connector) return { ok: false, error: '连接器不存在' }
+  const result = await llmGenerateProfile(connector, model)
+  if (!result.ok) return result
+  const profile = db.saveWorkbenchProfile({
+    connectorId,
+    systemType: result.profile.systemType,
+    summary: result.profile.summary,
+    capabilities: result.profile.capabilities,
+    status: 'draft',
+    generatedBy: 'llm',
+    modelName: String(model?.modelName || '').slice(0, 120),
+    generatedAt: new Date().toISOString()
+  })
+  return { ok: true, profile }
+}
+
+/**
+ * 确认画像：用户可编辑后再确认，只有 confirmed 状态才驱动卡片能力按钮。
+ * capabilities 仍走严格校验，避免前端被篡改后写入非法能力。
+ */
+export function confirmProfile({ connectorId, capabilities } = {}) {
+  const current = db.getWorkbenchProfile(connectorId)
+  if (!current) return { ok: false, error: '没有可确认的画像，请先生成' }
+  const raw = Array.isArray(capabilities) ? capabilities : current.capabilities
+  const normalized = normalizeCapabilities(raw)
+  if (!normalized.ok) return normalized
+  const profile = db.saveWorkbenchProfile({
+    connectorId,
+    systemType: current.systemType,
+    summary: current.summary,
+    capabilities: normalized.capabilities,
+    status: 'confirmed',
+    generatedBy: current.generatedBy,
+    modelName: current.modelName,
+    generatedAt: current.generatedAt,
+    confirmedAt: new Date().toISOString()
+  })
+  return { ok: true, profile }
+}
+
+/** 校验用户编辑后的能力清单（确认路径复用，避免让校验逻辑只服务 LLM） */
+function normalizeCapabilities(raw = []) {
+  if (!Array.isArray(raw) || !raw.length) return { ok: false, error: '能力清单不能为空' }
+  if (raw.length > 8) return { ok: false, error: '能力最多 8 个' }
+  const seen = new Set()
+  const capabilities = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return { ok: false, error: '存在非法能力条目' }
+    const id = String(item.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '_')
+    if (!id || seen.has(id)) return { ok: false, error: `能力 id 非法或重复：${id}` }
+    seen.add(id)
+    const description = String(item.description || '').trim().slice(0, 120)
+    const suggestedPrompt = String(item.suggestedPrompt || '').trim().slice(0, 400)
+    if (!description || !suggestedPrompt) return { ok: false, error: `能力 ${id} 缺少描述或建议提示词` }
+    capabilities.push({
+      id,
+      name: String(item.name || id).trim().slice(0, 24),
+      description,
+      access: item.access === 'write' ? 'write' : 'read',
+      intent: ['inspect', 'checkin', 'report', 'claim', 'develop', 'custom'].includes(item.intent) ? item.intent : 'custom',
+      suggestedPrompt
+    })
+  }
+  return { ok: true, capabilities }
 }
 
 /**
