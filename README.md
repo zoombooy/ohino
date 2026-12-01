@@ -67,52 +67,6 @@
 - 数据自动备份
 - 多标签页界面
 
-## 🖼️ 截图
-
-### o-hino 智能助手
-
-![o-hino 智能助手首页](docs/resource/PixPin_2026-08-15_16-51-10.png)
-
-![o-hino 对话与代码执行](docs/resource/PixPin_2026-09-22_23-43-29.png)
-
-### Office
-
-![Office 首页（AI 文档 / 表格 / 演示 / PDF 入口）](docs/resource/PixPin_2026-09-22_23-11-03.png)
-
-![AI 文档编辑](docs/resource/PixPin_2026-09-22_23-13-35.png)
-
-![AI 演示编辑](docs/resource/PixPin_2026-09-22_23-14-07.png)
-
-![AI 表格编辑](docs/resource/PixPin_2026-09-22_23-15-21.png)
-
-### 知识库
-
-![知识库文件卡片](docs/resource/4.png)
-
-### 笔记
-
-![笔记富文本编辑](docs/resource/PixPin_2026-09-22_23-45-35.png)
-
-### 绘图
-
-![绘图画布](docs/resource/PixPin_2026-09-13_20-39-53.png)
-
-### 日程
-
-![日程日历](docs/resource/5.png)
-
-### 自动化任务
-
-![自动化任务](docs/resource/6.png)
-
-### 插件系统
-
-![插件系统](docs/resource/7.png)
-
-### 设置
-
-![设置与功能介绍](docs/resource/8.png)
-
 ## 🚀 快速开始
 
 ### 环境要求
@@ -153,16 +107,6 @@ npm run electron:build:arm64
 > 1. 点击「自动检测」自动发现系统已安装的 Python；或手动选择 Python 可执行文件路径；
 > 2. 缺失的依赖库可由 AI 助手通过对话自动安装（基于 `python/requirements.txt`，通过 pip/pip3 安装）。
 
-## 📦 下载安装
-
-前往 [Releases](https://github.com/zoombooy/Draymond/releases) 页面下载对应平台的安装包：
-
-| 平台 | 产物 |
-| --- | --- |
-| macOS (Apple Silicon) | `*-mac-arm64.dmg` |
-| Windows | `*-win-x64-setup.exe` |
-| Linux | `*-linux-*.AppImage` |
-
 ## 🛠️ 技术栈
 
 | 层级 | 技术 |
@@ -170,11 +114,7 @@ npm run electron:build:arm64
 | 桌面框架 | Electron 42 |
 | 前端框架 | Vue 3 + Vite 6 |
 | 状态管理 | Pinia |
-| 路由 | Vue Router |
-| 国际化 | Vue I18n |
-| 富文本编辑 | TipTap |
-| 日历 | 自研 Vue 日历组件 |
-| AI Agent | DeepAgents + LangChain、DeepSeek Harness |
+| AI Agent | DeepAgents + LangChain、轻量 PluginHost（可选 DSH 通道） |
 | 向量数据库 | Zvec |
 | 本地数据库 | SQLite (sql.js) |
 | Python 运行时 | 内置便携版 Python（用于 Agent 的 python_repl 工具） |
@@ -219,30 +159,3 @@ o-hino/
 首次使用需在「设置 -> 模型配置」中填入 API Base URL（如 `https://api.openai.com/v1`）、API Key 和模型名称。
 
 支持任何兼容 OpenAI 接口的大模型服务（OpenAI / DeepSeek / 通义千问 / 智谱 / Kimi / 豆包等）。
-
-## 🤝 参与贡献
-
-欢迎提交 Issue 和 Pull Request。请确保项目可正常构建运行、遵循现有代码风格，并在新增功能时同步更新相关文档。
-
-## 📄 开源协议
-
-本项目采用 [PolyForm Noncommercial License 1.0.0](./LICENSE) 开源协议。
-
-- ✅ 允许：个人使用、学习研究、修改代码、分发源码
-- ❌ 禁止：任何形式的商业使用
-- ⚠️ 要求：使用或分发时必须保留原作者署名与版权声明
-
-详情请阅读 [LICENSE](./LICENSE) 文件。
-
-## 🙏 致谢
-
-- [Electron](https://www.electronjs.org/)
-- [Vue.js](https://vuejs.org/)
-- [LangChain](https://github.com/langchain-ai/langchain)
-- [DeepAgents](https://github.com/frost-beta/deepagents)
-- [TipTap](https://tiptap.dev/)
-- [Zvec](https://github.com/zvec/zvec)
-
-## 📧 联系方式
-
-如有问题或建议，欢迎通过 [Issues](https://github.com/zoombooy/Draymond/issues) 反馈或者邮箱（chenjie.plus@qq.com）联系我。
