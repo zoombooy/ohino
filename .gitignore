@@ -46,6 +46,10 @@ python/python-*/
 python/.cache/
 python/__pycache__/
 
+# 本地 Python 依赖（pip --target 安装，避免占用系统盘；不入库）
+python-libs/
+.pip-tmp/
+
 # Temporary files
 .electron-upgrade/
 .git-rewrite/

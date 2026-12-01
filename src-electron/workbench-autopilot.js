@@ -14,10 +14,17 @@ import os from 'os'
 import path from 'path'
 import crypto from 'crypto'
 import { execFileSync } from 'child_process'
+import { fileURLToPath } from 'url'
 import * as db from './db.js'
 import { getPythonPath } from './python-env.js'
 import { getCredentials } from './workbench.js'
 import { buildReportCardParams, buildDoSubmitPayload, buildCheckCardDataChangePayload } from './report-submit-payload.js'
+
+const __filename = fileURLToPath(import.meta.url)
+const PROJECT_ROOT = path.resolve(path.dirname(__filename), '..')
+// 本地依赖目录：当系统 Python 环境无写权限或空间不足时，pip --target 到这里；
+// 通过 PYTHONPATH 注入，仅对本进程生效，不污染全局环境。目录不存在时无副作用。
+const LOCAL_PYTHON_LIBS = path.join(PROJECT_ROOT, 'python-libs')
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
 
@@ -79,7 +86,15 @@ async function ocrCode(buffer) {
     if (!pythonPath) {
       throw new Error('未配置 Python 环境，无法识别验证码')
     }
-    const out = execFileSync(pythonPath, ['-c', OCR_CODE_SCRIPT, file], { encoding: 'utf8', timeout: 60000 })
+    // 把项目内的 python-libs 追加到 PYTHONPATH（保留用户已有的 PYTHONPATH）。
+    // 若 ddddocr 装在系统 site-packages，这个多余路径会被 Python 直接忽略。
+    const existingPyPath = process.env.PYTHONPATH || ''
+    const pyPath = [LOCAL_PYTHON_LIBS, existingPyPath].filter(Boolean).join(path.delimiter)
+    const out = execFileSync(pythonPath, ['-c', OCR_CODE_SCRIPT, file], {
+      encoding: 'utf8',
+      timeout: 60000,
+      env: { ...process.env, PYTHONPATH: pyPath }
+    })
     const code = parseOcrCode(out)
     if (!code) throw new Error('验证码识别结果为空')
     return code
