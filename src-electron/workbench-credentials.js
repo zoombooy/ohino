@@ -30,18 +30,26 @@ export function listTokenRefreshers() {
   return [...refreshers.keys()]
 }
 
-/** UI / OAuth 回调写入凭据：只接收明文 token，落库即加密，返回的状态对象不含明文 */
+/**
+ * UI / OAuth 回调写入凭据：只接收明文 token，落库即加密，返回的状态对象不含明文。
+ * 留空字段表示「不修改」：直接复用原密文，不解密、不回显，避免只更新 refresh token 时清掉 access token。
+ */
 export function saveCredentialFromUi({ connectorId, type = 'oauth', accessToken = '', refreshToken = '', expiresAt = null, scope = '' } = {}) {
   if (!connectorId) throw new Error('缺少连接器 ID')
   const connector = db.getWorkbenchConnector(connectorId)
   if (!connector) throw new Error('连接器不存在')
+  const existing = db.getWorkbenchCredentialRaw(connectorId, type)
+  const encryptOrKeep = (plain, previous) => {
+    const value = String(plain ?? '')
+    return value ? encryptSecret(value) : (previous || '')
+  }
   return db.saveWorkbenchCredential({
     connectorId,
     type,
-    accessTokenEnc: encryptSecret(String(accessToken || '')),
-    refreshTokenEnc: encryptSecret(String(refreshToken || '')),
-    expiresAt: expiresAt ? String(expiresAt) : null,
-    scope: String(scope || '').slice(0, 500)
+    accessTokenEnc: encryptOrKeep(accessToken, existing?.accessTokenEnc),
+    refreshTokenEnc: encryptOrKeep(refreshToken, existing?.refreshTokenEnc),
+    expiresAt: expiresAt ? String(expiresAt) : (existing?.expiresAt || null),
+    scope: String(scope || '').slice(0, 500) || existing?.scope || ''
   })
 }
 

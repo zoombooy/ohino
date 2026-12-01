@@ -122,6 +122,34 @@ test('已注册刷新器：过期时刷新并加密落库，返回新 token', as
   }
 })
 
+test('留空字段表示不修改：只更新 refresh token 不覆盖 access token', async () => {
+  const ctx = await setup()
+  try {
+    const creds = await import('../../src-electron/workbench-credentials.js')
+    creds.saveCredentialFromUi({
+      connectorId: ctx.connector.id,
+      accessToken: 'original-access',
+      refreshToken: 'original-refresh',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      scope: 'task:read'
+    })
+    const before = ctx.db.getWorkbenchCredentialRaw(ctx.connector.id)
+
+    creds.saveCredentialFromUi({
+      connectorId: ctx.connector.id,
+      refreshToken: 'rotated-refresh'
+    })
+    const after = ctx.db.getWorkbenchCredentialRaw(ctx.connector.id)
+    assert.equal(after.accessTokenEnc, before.accessTokenEnc, 'access token 密文应保留')
+    assert.notEqual(after.refreshTokenEnc, before.refreshTokenEnc, 'refresh token 应被替换')
+    assert.equal(after.scope, 'task:read', 'scope 留空应保留')
+    assert.equal(after.expiresAt, before.expiresAt, '过期时间留空应保留')
+    assert.equal(await creds.getAccessToken(ctx.connector.id), 'original-access')
+  } finally {
+    teardown(ctx)
+  }
+})
+
 test('删除连接器级联清理集中凭据', async () => {
   const ctx = await setup()
   try {

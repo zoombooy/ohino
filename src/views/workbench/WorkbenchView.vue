@@ -154,6 +154,18 @@
               <input id="wb-pass" v-model="form.password" type="password" class="text-input" autocomplete="new-password" :placeholder="form.id ? t('workbench.passwordKeep') : t('workbench.passwordPlaceholder')" />
               <span v-if="form.id && form.hasPassword" class="field-hint">{{ t('workbench.passwordSaved') }} · {{ t('workbench.passwordKeep') }}</span>
             </div>
+            <div class="form-row">
+              <label class="field-label" for="wb-cred-type">{{ t('workbench.credentialType') }}</label>
+              <select id="wb-cred-type" v-model="form.credentialType" class="text-input">
+                <option value="password">{{ t('workbench.credentialPassword') }}</option>
+                <option value="oauth">{{ t('workbench.credentialOAuth') }}</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="wb-provider">{{ t('workbench.providerId') }}</label>
+              <input id="wb-provider" v-model="form.providerId" class="text-input" autocomplete="off" :placeholder="t('workbench.providerIdPlaceholder')" />
+              <span class="field-hint">{{ t('workbench.providerIdHint') }}</span>
+            </div>
             <div class="form-row span-2">
               <label class="field-label" for="wb-desc">{{ t('workbench.description') }}</label>
               <input id="wb-desc" v-model="form.description" class="text-input" :placeholder="t('workbench.descriptionPlaceholder')" />
@@ -178,6 +190,39 @@
               <input v-model="form.autoReport" type="checkbox" />
               <span>{{ t('workbench.autoReport') }}</span>
             </label>
+          </div>
+
+          <!-- Token 凭据：仅编辑已有系统时显示；明文只在写入时上行，绝不回显 -->
+          <div v-if="form.id && form.credentialType === 'oauth'" class="credential-box">
+            <div class="credential-head">
+              <span class="field-label">{{ t('workbench.tokenCredential') }}</span>
+              <span class="credential-badge" :class="credentialStatus.configured ? (credentialStatus.expired ? 'warn' : 'ok') : 'muted'">{{ credentialStatusText }}</span>
+            </div>
+            <p class="field-hint">{{ t('workbench.tokenHint') }}</p>
+            <div class="form-grid">
+              <div class="form-row">
+                <label class="field-label" for="wb-access-token">{{ t('workbench.accessToken') }}</label>
+                <input id="wb-access-token" v-model="tokenForm.accessToken" type="password" class="text-input" autocomplete="off" :placeholder="t('workbench.tokenWriteOnly')" />
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="wb-refresh-token">{{ t('workbench.refreshToken') }}</label>
+                <input id="wb-refresh-token" v-model="tokenForm.refreshToken" type="password" class="text-input" autocomplete="off" :placeholder="t('workbench.tokenWriteOnly')" />
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="wb-expires">{{ t('workbench.tokenExpiresAt') }}</label>
+                <input id="wb-expires" v-model="tokenForm.expiresAt" type="datetime-local" class="text-input" />
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="wb-scope">{{ t('workbench.tokenScope') }}</label>
+                <input id="wb-scope" v-model="tokenForm.scope" class="text-input" autocomplete="off" />
+              </div>
+            </div>
+            <p v-if="!refreshProviders.length" class="field-hint">{{ t('workbench.noRefresherRegistered') }}</p>
+            <p v-else class="field-hint">{{ t('workbench.refreshersRegistered') }}：{{ refreshProviders.join(', ') }}</p>
+            <div class="credential-foot">
+              <button class="secondary-btn tiny" :disabled="savingCredential" @click="saveCredential">{{ t('workbench.saveCredential') }}</button>
+              <span class="field-hint">{{ credentialMessage }}</span>
+            </div>
           </div>
 
           <p v-if="formError" class="error-text">{{ formError }}</p>
@@ -252,7 +297,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog'
@@ -290,6 +335,8 @@ const emptyForm = () => ({
   username: '',
   password: '',
   hasPassword: false,
+  credentialType: 'oauth',
+  providerId: '',
   prompt: '',
   description: '',
   autoCheckin: false,
@@ -297,6 +344,13 @@ const emptyForm = () => ({
   autoReport: false
 })
 const form = reactive(emptyForm())
+
+// Token 凭据：输入框只写不读（明文绝不回显），状态只展示元数据
+const tokenForm = reactive({ accessToken: '', refreshToken: '', expiresAt: '', scope: '' })
+const credentialStatus = ref({ configured: false, expired: true, hasRefreshToken: false, expiresAt: null, scope: '' })
+const refreshProviders = ref([])
+const savingCredential = ref(false)
+const credentialMessage = ref('')
 
 async function loadAll() {
   const [overviewRes, connectorRes, actionRes] = await Promise.all([
@@ -347,12 +401,21 @@ async function openForm(connector) {
     username: source.username || '',
     password: '',
     hasPassword: !!source.hasPassword,
+    credentialType: source.credentialType === 'password' ? 'password' : 'oauth',
+    providerId: source.providerId || '',
     prompt: source.prompt || '',
     description: source.description || '',
     autoCheckin: !!source.autoCheckin,
     checkinTime: source.checkinTime || '09:00',
     autoReport: !!source.autoReport
   })
+  Object.assign(tokenForm, { accessToken: '', refreshToken: '', expiresAt: '', scope: '' })
+  credentialMessage.value = ''
+  if (source.id) await loadCredential(source.id)
+  else {
+    credentialStatus.value = { configured: false, expired: true, hasRefreshToken: false, expiresAt: null, scope: '' }
+    refreshProviders.value = []
+  }
   showForm.value = true
   await nextTick()
   nameInput.value?.focus()
@@ -361,6 +424,50 @@ async function openForm(connector) {
 function closeForm() {
   showForm.value = false
   formError.value = ''
+}
+
+async function loadCredential(connectorId) {
+  const type = form.credentialType === 'password' ? 'password' : 'oauth'
+  const [statusRes, providersRes] = await Promise.all([
+    electronService.invoke('workbench_get_credential_status', { connectorId, type }),
+    electronService.invoke('workbench_list_token_refreshers')
+  ])
+  if (statusRes?.success) credentialStatus.value = statusRes.status || credentialStatus.value
+  if (providersRes?.success) refreshProviders.value = providersRes.providers || []
+}
+
+const credentialStatusText = computed(() => {
+  const s = credentialStatus.value
+  if (!s.configured) return t('workbench.credentialNotConfigured')
+  return s.expired ? t('workbench.credentialExpired') : t('workbench.credentialActive')
+})
+
+async function saveCredential() {
+  if (!form.id) return
+  savingCredential.value = true
+  credentialMessage.value = ''
+  try {
+    const res = await electronService.invoke('workbench_save_credential', {
+      connectorId: form.id,
+      type: form.credentialType === 'password' ? 'password' : 'oauth',
+      accessToken: tokenForm.accessToken,
+      refreshToken: tokenForm.refreshToken,
+      expiresAt: tokenForm.expiresAt || null,
+      scope: tokenForm.scope
+    })
+    if (!res?.success) {
+      credentialMessage.value = res?.error || t('workbench.credentialSaveFailed')
+      return
+    }
+    // 写入成功后清空明文输入框，只刷新状态元数据
+    Object.assign(tokenForm, { accessToken: '', refreshToken: '', expiresAt: '', scope: '' })
+    await loadCredential(form.id)
+    credentialMessage.value = t('workbench.credentialSaved')
+  } catch (e) {
+    credentialMessage.value = e?.message || t('workbench.credentialSaveFailed')
+  } finally {
+    savingCredential.value = false
+  }
 }
 
 async function openProfile(connector) {
@@ -654,4 +761,10 @@ onMounted(loadAll)
 .cap-edit-item { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; }
 .cap-edit-row { display: flex; gap: 8px; align-items: center; }
 .cap-edit-row .text-input:first-child { flex: 1; }
+.credential-box { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary); }
+.credential-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.credential-badge { font-size: 11px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--border-color); color: var(--text-tertiary); }
+.credential-badge.ok { color: #16a34a; border-color: #16a34a; }
+.credential-badge.warn { color: #d97706; border-color: #d97706; }
+.credential-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 </style>
