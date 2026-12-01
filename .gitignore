@@ -48,6 +48,7 @@ python/__pycache__/
 
 # Temporary files
 .electron-upgrade/
+.git-rewrite/
 *.tmp
 *.temp
 node_modules
