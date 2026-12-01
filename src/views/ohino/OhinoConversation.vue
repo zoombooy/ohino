@@ -479,6 +479,40 @@ async function handleOpenUiAction(event) {
     }
     return;
   }
+
+  // 能力画像按钮：服务端从 confirmed 画像重新判定读写属性，读走真实适配器、写只生成待审批。
+  if (intent === 'workbench_capability' && params.connectorId && params.capabilityId) {
+    try {
+      const res = await electronService.invoke('workbench_invoke_capability', {
+        connectorId: params.connectorId,
+        capabilityId: params.capabilityId
+      });
+      if (!res?.ok) {
+        showToast(res?.error || res?.reason || t('ohino.capabilityInvokeFailed'));
+        return;
+      }
+      if (res.access === 'write') {
+        showToast(res.message || t('ohino.capabilityActionCreated'));
+        return;
+      }
+      // 只读能力：只把"能力已真实执行、查到多少条"回灌对话，并要求 Agent 重新调用真实查询工具取明细。
+      // 绝不把条数当成数据本身，避免 Agent 据此编造明细。
+      const verified = t('ohino.capabilityVerified', {
+        system: params.connectorId,
+        count: res.kind === 'report' ? (res.records || []).length : (res.tasks || []).length
+      });
+      const instruction = res.kind === 'report'
+        ? t('ohino.capabilityUseReportTool', { system: params.connectorId })
+        : t('ohino.capabilityUseTasksTool', { system: params.connectorId });
+      const followup = [verified, instruction, event?.prompt].filter(Boolean).join('\n');
+      handleSuggestionSelect(followup);
+    } catch (err) {
+      console.error('[OpenUI] invoke capability failed:', err);
+      showToast(t('ohino.capabilityInvokeFailed'));
+    }
+    return;
+  }
+
   handleSuggestionSelect(event?.prompt || event?.humanFriendlyMessage || '');
 }
 

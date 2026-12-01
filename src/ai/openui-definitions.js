@@ -49,8 +49,9 @@ const ReportRecordSchema = z.object({
 const ActionOptionSchema = z.object({
   label: z.string().describe('按钮上显示的文字'),
   prompt: z.string().describe('followup 动作点击后作为下一条用户消息发出的完整中文指令'),
-  intent: z.enum(['followup', 'submit_report']).optional().describe('followup=发消息继续对话（默认）；submit_report=直接生成报工待审批动作'),
-  connectorId: z.string().optional().describe('intent=submit_report 时必填：工作台系统 ID，来自工具调用参数'),
+  intent: z.enum(['followup', 'submit_report', 'workbench_capability']).optional().describe('followup=发消息继续对话（默认）；submit_report=生成报工待审批动作；workbench_capability=调用工作台系统已确认画像里的一个能力'),
+  connectorId: z.string().optional().describe('intent=submit_report / workbench_capability 时必填：工作台系统 ID，来自工具调用参数'),
+  capabilityId: z.string().optional().describe('intent=workbench_capability 时必填：能力 ID，必须来自 get_workbench_capabilities 返回的真实能力，不得编造'),
   records: z.array(ReportRecordSchema).optional().describe('intent=submit_report 时必填：来自查询结果的真实待报工记录')
 });
 
@@ -173,6 +174,11 @@ const OUTPUT_RULES = [
   '  t = DataTable("明细", [{ key: "date", title: "日期" }, { key: "billId", title: "单据 ID" }], [{ date: "2026-12-07", billId: "16027174" }])',
   '  a = ActionList("下一步", [{ label: "生成报工审批", prompt: "生成这 5 天的报工审批", intent: "submit_report", connectorId: "<系统ID>", records: [{ billId: "16027174", date: "2026-12-07", hours: "8", content: "日常开发" }] }])',
   '- 若查询失败、没有真实 billId 或没有拿到系统 ID，不要输出提交动作；只用 Callout 如实说明原因。',
+  '',
+  '## 工作台能力画像场景',
+  '- 调用 get_workbench_capabilities 拿到某系统已确认的能力清单后，若用户要执行其中某个能力，可用 ActionList 的 intent="workbench_capability"，connectorId 填系统 ID，capabilityId 填能力清单里的真实 ID（不得编造）。',
+  '- capabilityId 必须逐字取自 get_workbench_capabilities 的输出；写操作能力只会生成待审批动作，不会写入第三方系统，需在文字里如实告知用户。',
+  '- 不能凭空构造 capabilityId；画像里没有的能力不要输出该 intent。',
   '',
   '- 再次强调：不适合结构化展示时按第一节直接纯文本回答；不要为了凑协议而生成大量组件，也不要混入半截 OpenUI Lang。'
 ].join('\n');

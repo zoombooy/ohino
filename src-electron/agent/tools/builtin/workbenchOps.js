@@ -93,6 +93,46 @@ registerTool({
 })
 
 registerTool({
+  name: 'invoke_workbench_capability',
+  description: '执行指定工作台系统「已确认画像」里的一个能力。只读能力按真实适配器查询（失败会明确说明，不得编造）；写能力只生成本地待审批动作，绝不直接写入第三方系统。必须先用 get_workbench_capabilities 拿到真实能力 ID，不得编造 capabilityId。',
+  schema: z.object({
+    connectorId: connectorIdSchema,
+    capabilityId: z.string().min(1).describe('能力 ID，必须来自 get_workbench_capabilities 的真实输出'),
+    days: z.number().int().min(1).max(31).optional().describe('报工类只读能力查询天数，默认 7')
+  }),
+  handler: async (args, ctx) => {
+    const { invokeCapability } = await import('../../../workbench-capability.js')
+    const result = await invokeCapability({
+      connectorId: args.connectorId,
+      capabilityId: args.capabilityId,
+      days: args.days
+    })
+    ctx.logger.info(`[invoke_workbench_capability] connector=${args.connectorId} capability=${args.capabilityId} ok=${!!result.ok} access=${result.access || '-'}`)
+    if (!result.ok) {
+      return [result.error || result.reason || '能力执行失败', '请如实告知用户，不要编造任何数据。'].filter(Boolean).join('\n')
+    }
+    if (result.access === 'write') {
+      return [result.message, '这是写操作，已生成待审批动作，尚未写入第三方系统；不要声称已执行完成。'].join('\n')
+    }
+    if (result.kind === 'report') {
+      const lines = (result.records || []).slice(0, 20).map((r, i) => `${i + 1}. ${r.date}｜单据 ${r.billId}｜${r.status || ''}`)
+      return [
+        `能力「${result.capabilityId}」只读查询完成，数据源：${result.source}，窗口 ${result.window?.from} ~ ${result.window?.to}，共 ${result.totalPending} 条，列出 ${lines.length} 条：`,
+        ...lines,
+        '请只依据上述真实记录作答，不得编造。'
+      ].join('\n')
+    }
+    const lines = (result.tasks || []).slice(0, 20).map((t, i) => `${i + 1}. ${t.title}${t.status ? `（${t.status}）` : ''}`)
+    return [
+      `能力「${result.capabilityId}」只读查询完成，来源：${result.source}，共 ${lines.length} 条：`,
+      ...lines,
+      '请只依据上述真实记录作答，不得编造。'
+    ].join('\n')
+  },
+  meta: { requireApproval: false, exposedViaMcp: true }
+})
+
+registerTool({
   name: 'get_workbench_tasks',
   description: '获取指定工作台系统已缓存的研发任务/待办列表（来自上次自动同步，只读缓存不重新登录）。',
   schema: z.object({ connectorId: connectorIdSchema }),

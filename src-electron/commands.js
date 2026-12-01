@@ -37,6 +37,8 @@ import { diagnose as flywheelDiagnose, runOptimization, promoteRun, rollbackRun 
 import * as workbench from './workbench.js'
 import * as workbenchAutopilot from './workbench-autopilot.js'
 import { sanitizeReportUiAction } from './report-ui-actions.js'
+import { sanitizeCapabilityUiAction } from './workbench-capability-ui.js'
+import { invokeCapability, listExecutableCapabilities } from './workbench-capability.js'
 import {
   registerHarnessCommands,
   syncHarnessConfigurationIfRunning
@@ -800,6 +802,22 @@ export function registerCommands(mainWindow) {
     } catch (e) {
       return { success: false, error: e.message }
     }
+  })
+
+  // 生成式 UI 的能力按钮：服务端从 confirmed 画像重新判定能力与读写属性，前端参数仅作定位。
+  ipcMain.handle('workbench_invoke_capability', async (_event, args) => {
+    try {
+      const parsed = sanitizeCapabilityUiAction(args || {})
+      if (!parsed.ok) return { ok: false, error: parsed.error }
+      return await invokeCapability(parsed)
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  })
+
+  ipcMain.handle('workbench_list_capabilities', (_event, args) => {
+    try { return listExecutableCapabilities(args?.connectorId) }
+    catch (e) { return { ok: false, error: e.message } }
   })
 
   ipcMain.handle('workbench_approve_action', async (_event, args) => {
