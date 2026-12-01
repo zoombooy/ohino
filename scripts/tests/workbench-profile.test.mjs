@@ -19,6 +19,15 @@ const validCap = {
   suggestedPrompt: '查看我的待办任务'
 }
 
+test('LLM 异常提示：中止转成中文超时文案，普通错误原样保留', async () => {
+  const { describeLlmError } = await import('../../src-electron/workbench-profile.js')
+  const aborted = Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })
+  assert.match(describeLlmError(aborted), /大模型请求超时（60 秒）/)
+
+  const httpError = new Error('LLM 请求失败 (401)')
+  assert.equal(describeLlmError(httpError), 'LLM 请求失败 (401)')
+})
+
 test('画像校验：合法输入归一化，非法输入明确拒绝', async () => {
   const { normalizeProfile } = await import('../../src-electron/workbench-profile.js')
 

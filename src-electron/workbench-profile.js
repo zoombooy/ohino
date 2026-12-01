@@ -17,6 +17,7 @@ const SYSTEM_TYPES = ['oa', 'rd-platform', 'database', 'file-service', 'custom']
 const INTENTS = ['inspect', 'checkin', 'report', 'claim', 'develop', 'custom']
 const MAX_CAPABILITIES = 8
 const MAX_TEXT = 400
+const LLM_TIMEOUT_MS = 60000
 
 const SYSTEM_PROMPT = `你是 o-hino 工作台的系统能力分析器。根据一个第三方系统的基础信息，推断它最可能提供哪些能力，输出严格的 JSON。
 
@@ -99,13 +100,24 @@ export function extractJson(text) {
   }
 }
 
+/** 把底层网络异常转成用户能看懂的中文提示（不泄露密钥） */
+export function describeLlmError(error) {
+  const name = error?.name || ''
+  const message = String(error?.message || '未知错误')
+  if (name === 'AbortError' || /aborted/i.test(message)) {
+    return `大模型请求超时（${LLM_TIMEOUT_MS / 1000} 秒），请检查网络后重试`
+  }
+  return message
+}
+
 async function callLlm(model, systemPrompt, userPrompt) {
   const url = buildChatCompletionsUrl(model?.baseUrl)
   if (!url || !model?.apiKey || !model?.modelName) {
     throw new Error('未配置可用的大模型（需要 baseUrl / apiKey / modelName）')
   }
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 60000)
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS)
+  const startedAt = Date.now()
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -124,6 +136,16 @@ async function callLlm(model, systemPrompt, userPrompt) {
     }
     const parsed = await response.json()
     return parsed?.choices?.[0]?.message?.content?.trim() || ''
+  } catch (e) {
+    // 只记录地址、模型名、耗时和错误类型，绝不记录 apiKey 或响应正文
+    console.warn('[WorkbenchProfile] LLM 请求失败', {
+      url,
+      model: model?.modelName,
+      elapsedMs: Date.now() - startedAt,
+      name: e?.name,
+      message: e?.message
+    })
+    throw e
   } finally {
     clearTimeout(timer)
   }
@@ -157,6 +179,6 @@ export async function generateProfile(connector, model) {
     if (!result.ok) return result
     return { ok: true, profile: result.profile }
   } catch (e) {
-    return { ok: false, error: `能力画像生成失败：${e.message}` }
+    return { ok: false, error: `能力画像生成失败：${describeLlmError(e)}` }
   }
 }
