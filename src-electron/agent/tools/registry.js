@@ -134,11 +134,13 @@ export function listToolNames() {
  *   3. IPC 通知：推送 agent-tool-call / agent-tool-result 事件到前端
  *
  * @param {ToolContext} ctx 工具上下文
+ * @param {{definitions?: Array}} [options] 可选：传入经过可见性过滤的定义（不传则用全量注册表）
  * @returns {Array} LangChain tool 数组
  */
-export function buildLangChainTools(ctx) {
+export function buildLangChainTools(ctx, options = {}) {
+  const definitions = Array.isArray(options.definitions) ? options.definitions : [...registry.values()]
   const tools = []
-  for (const def of registry.values()) {
+  for (const def of definitions) {
     const { name, description, schema, handler, meta } = def
     const toolSchema = meta.requireApproval ? withRiskAssessment(schema) : schema
     const toolDescription = meta.requireApproval
@@ -224,11 +226,13 @@ export function buildLangChainTools(ctx) {
 
 /**
  * 自动收集 requireApproval=true 的工具生成 interruptOn 配置
+ * @param {{definitions?: Array}} [options] 可选：传入经过可见性过滤的定义（与 buildLangChainTools 保持一致）
  * @returns {Record<string, boolean>}
  */
-export function buildInterruptConfig() {
+export function buildInterruptConfig(options = {}) {
+  const definitions = Array.isArray(options.definitions) ? options.definitions : [...registry.values()]
   const interruptOn = {}
-  for (const def of registry.values()) {
+  for (const def of definitions) {
     if (def.meta?.requireApproval) {
       interruptOn[def.name] = true
     }

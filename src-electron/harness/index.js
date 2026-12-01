@@ -8,6 +8,7 @@ import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import yaml from 'js-yaml'
 import { getDataDir, loadConfig } from '../config.js'
+import * as workbenchDb from '../db.js'
 import { normalizeOpenAIBaseUrl } from '../openaiUrl.js'
 import { ensureMemoryFiles, getMemoryDir } from '../agent/memoryFiles.js'
 import { clearHarnessCredentialLock } from './lockRecovery.js'
@@ -17,6 +18,7 @@ import {
   releaseLocalMcpServer
 } from '../agent/mcp.js'
 import { listRegisteredTools } from '../agent/tools/registry.js'
+import { filterVisibleTools, toolVisibilitySignature } from '../agent/tools/visibility.js'
 import {
   MCP_SERVER_NAME as TOOL_BRIDGE_SERVER_NAME,
   buildHarnessToolManifest,
@@ -265,12 +267,29 @@ function localePreference() {
   return loadConfig().language === 'en-US' ? 'en' : 'zh'
 }
 
-function harnessSignature(model, theme, locale) {
-  return JSON.stringify([modelSignature(model), theme, locale])
+function harnessSignature(model, theme, locale, toolVisibility = '') {
+  return JSON.stringify([modelSignature(model), theme, locale, toolVisibility])
+}
+
+/** 当前工作台工具可见性签名：连接器数量变化时改变，触发 Harness 重建工具清单 */
+function currentToolVisibilitySignature() {
+  try {
+    return toolVisibilitySignature({ workbenchConnectorCount: workbenchDb.listWorkbenchConnectors().length })
+  } catch (_e) {
+    // db 尚未初始化时按 0 处理，不影响启动
+    return toolVisibilitySignature({ workbenchConnectorCount: 0 })
+  }
 }
 
 function mcpToolConfiguration() {
-  const manifest = buildHarnessToolManifest(listRegisteredTools(), { serverName: MCP_SERVER_NAME })
+  // 与对话 Agent 共用同一可见性规则：没有工作台系统时不暴露工作台工具组。
+  let definitions = listRegisteredTools()
+  try {
+    definitions = filterVisibleTools(definitions, {
+      workbenchConnectorCount: workbenchDb.listWorkbenchConnectors().length
+    })
+  } catch (_e) { /* db 未初始化时用全量定义，不阻断 Harness 启动 */ }
+  const manifest = buildHarnessToolManifest(definitions, { serverName: MCP_SERVER_NAME })
   return {
     ...manifest,
     approvalConfig: buildApprovalPolicyConfig(manifest)
@@ -770,7 +789,7 @@ async function bootHarness() {
     })
 
     const authenticatedUrl = await waitUntilReady(child, expectedGeneration)
-    activeModelSignature = harnessSignature(model, themePreference(), localePreference())
+    activeModelSignature = harnessSignature(model, themePreference(), localePreference(), currentToolVisibilitySignature())
     return updateState({
       status: 'ready',
       url: authenticatedUrl,
@@ -883,7 +902,7 @@ export async function syncHarnessConfigurationIfRunning() {
   if (!sidecar || state.status !== 'ready') return publicStatus()
   try {
     const model = selectedModel()
-    if (harnessSignature(model, themePreference(), localePreference()) === activeModelSignature) return publicStatus()
+    if (harnessSignature(model, themePreference(), localePreference(), currentToolVisibilitySignature()) === activeModelSignature) return publicStatus()
     return restartHarnessSidecar()
   } catch (error) {
     await stopHarnessSidecar()

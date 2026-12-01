@@ -748,13 +748,28 @@ export function registerCommands(mainWindow) {
     catch (e) { return { ok: false, error: e.message } }
   })
 
+  // 工作台配置变化会改变工具组可见性，触发 Harness 按新签名重建工具清单。
+  const syncHarnessAfterWorkbenchChange = () => {
+    syncHarnessConfigurationIfRunning().catch(error => {
+      console.warn('[Commands] Failed to sync Harness after workbench change:', error.message)
+    })
+  }
+
   ipcMain.handle('workbench_save_connector', (_event, args) => {
-    try { return { success: true, connector: workbench.saveConnector(args || {}) } }
+    try {
+      const connector = workbench.saveConnector(args || {})
+      syncHarnessAfterWorkbenchChange()
+      return { success: true, connector }
+    }
     catch (e) { return { success: false, error: e.message } }
   })
 
   ipcMain.handle('workbench_delete_connector', (_event, args) => {
-    try { return { success: true, result: workbench.deleteConnector(args?.id) } }
+    try {
+      const result = workbench.deleteConnector(args?.id)
+      syncHarnessAfterWorkbenchChange()
+      return { success: true, result }
+    }
     catch (e) { return { success: false, error: e.message } }
   })
 

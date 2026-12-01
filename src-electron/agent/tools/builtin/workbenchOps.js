@@ -46,7 +46,7 @@ registerTool({
     ctx.logger.info(`[list_workbench_systems] count=${list.length}`)
     return list.length ? list.map(formatConnector).join('\n\n') : '工作台还没有配置任何系统。请到「工作台」页面点击「+ 新增系统」添加。'
   },
-  meta: { requireApproval: false, exposedViaMcp: true }
+  meta: { requireApproval: false, exposedViaMcp: true, group: 'workbench' }
 })
 
 registerTool({
@@ -65,7 +65,7 @@ registerTool({
       `  匹配: ${a.matchHint || '无'}`
     ].join('\n')).join('\n\n')
   },
-  meta: { requireApproval: false, exposedViaMcp: true }
+  meta: { requireApproval: false, exposedViaMcp: true, group: 'workbench' }
 })
 
 registerTool({
@@ -89,7 +89,7 @@ registerTool({
     ].join('\n'))
     return [`系统「${connector.name}」能力画像：${profile.summary || '无摘要'}`, '', ...lines].join('\n')
   },
-  meta: { requireApproval: false, exposedViaMcp: true }
+  meta: { requireApproval: false, exposedViaMcp: true, group: 'workbench' }
 })
 
 registerTool({
@@ -129,7 +129,7 @@ registerTool({
       '请只依据上述真实记录作答，不得编造。'
     ].join('\n')
   },
-  meta: { requireApproval: false, exposedViaMcp: true }
+  meta: { requireApproval: false, exposedViaMcp: true, group: 'workbench' }
 })
 
 registerTool({
@@ -146,7 +146,7 @@ registerTool({
     return `系统「${connector.name}」缓存任务 ${tasks.length} 条：\n\n` +
       tasks.map((t, i) => `${i + 1}. ${t.title}${t.status ? `（状态: ${t.status}）` : ''}${t.dueAt ? ` 截止: ${t.dueAt}` : ''}`).join('\n')
   },
-  meta: { requireApproval: false, exposedViaMcp: true }
+  meta: { requireApproval: false, exposedViaMcp: true, group: 'workbench' }
 })
 
 registerTool({
@@ -196,7 +196,7 @@ registerTool({
       result.hint
     ].join('\n')
   },
-  meta: { requireApproval: false, exposedViaMcp: true }
+  meta: { requireApproval: false, exposedViaMcp: true, group: 'workbench' }
 })
 
 registerTool({
@@ -224,5 +224,5 @@ registerTool({
     }
     return `已向系统「${connector.name}」提交 ${args.records.length} 条报工记录。`
   },
-  meta: { requireApproval: true, exposedViaMcp: true }
+  meta: { requireApproval: true, exposedViaMcp: true, group: 'workbench' }
 })

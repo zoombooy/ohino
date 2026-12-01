@@ -30,7 +30,8 @@ import { buildBackend, getAgentRootDir, getSharedStore } from './backend.js'
 import { buildPermissions } from './permissions.js'
 import { ensureSkillDir, listSkills } from './skills.js'
 import { buildSubagents } from './subagents.js'
-import { buildLangChainTools, buildInterruptConfig } from './tools/registry.js'
+import { buildLangChainTools, buildInterruptConfig, listRegisteredTools } from './tools/registry.js'
+import { filterVisibleTools } from './tools/visibility.js'
 import { loadAgentMcpTools } from './mcp.js'
 import { ensureMemoryFiles, listMemoryFiles } from './memoryFiles.js'
 // 触发 builtin 工具注册
@@ -114,7 +115,18 @@ export async function createAgent(modelConfig, options = {}) {
     log.warn(`插件工具同步跳过: ${error.message}`)
   }
 
-  const builtinTools = buildLangChainTools(toolCtx)
+  // 5.1 按当前工作台配置过滤工具组：没有配置任何系统时不注入工作台工具，减少上下文占用。
+  //     每次 createAgent 都重新读取数据库，因此保存连接器 / 确认画像后下次对话自动生效（热重载）。
+  let visibleDefinitions = listRegisteredTools()
+  try {
+    const db = await import('../db.js')
+    visibleDefinitions = filterVisibleTools(visibleDefinitions, {
+      workbenchConnectorCount: db.listWorkbenchConnectors().length
+    })
+  } catch (error) {
+    log.warn(`工作台工具可见性判定失败，按全量工具装配: ${error.message}`)
+  }
+  const builtinTools = buildLangChainTools(toolCtx, { definitions: visibleDefinitions })
   // 加载已添加的 MCP 服务器工具（外部工具，跨 invoke 复用连接）
   const mcpTools = await loadAgentMcpTools()
   const tools = [...builtinTools, ...mcpTools]
@@ -124,7 +136,7 @@ export async function createAgent(modelConfig, options = {}) {
   log.info(`工具集构建完成: ${builtinTools.length} 内置 + ${mcpTools.length} MCP = ${tools.length} 个工具`)
 
   // 6. 构建 interruptOn 配置（需审批的工具）
-  const interruptOn = unattended ? {} : buildInterruptConfig()
+  const interruptOn = unattended ? {} : buildInterruptConfig({ definitions: visibleDefinitions })
   log.info(`interruptOn 配置: ${Object.keys(interruptOn).join(', ') || '无'}`)
 
   // 7. 加载 SKILL
