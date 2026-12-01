@@ -39,6 +39,7 @@ import * as workbenchAutopilot from './workbench-autopilot.js'
 import { sanitizeReportUiAction } from './report-ui-actions.js'
 import { sanitizeCapabilityUiAction } from './workbench-capability-ui.js'
 import { invokeCapability, listExecutableCapabilities } from './workbench-capability.js'
+import { saveCredentialFromUi, getCredentialStatus, listTokenRefreshers } from './workbench-credentials.js'
 import {
   registerHarnessCommands,
   syncHarnessConfigurationIfRunning
@@ -805,6 +806,33 @@ export function registerCommands(mainWindow) {
   })
 
   // 生成式 UI 的能力按钮：服务端从 confirmed 画像重新判定能力与读写属性，前端参数仅作定位。
+  // 凭据：只允许写入 token 与查询状态；明文 token 绝不通过 IPC 回流到渲染进程。
+  ipcMain.handle('workbench_save_credential', (_event, args) => {
+    try {
+      const status = saveCredentialFromUi({
+        connectorId: args?.connectorId,
+        type: args?.type || 'oauth',
+        accessToken: args?.accessToken,
+        refreshToken: args?.refreshToken,
+        expiresAt: args?.expiresAt,
+        scope: args?.scope
+      })
+      return { success: true, credential: status }
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  })
+
+  ipcMain.handle('workbench_get_credential_status', (_event, args) => {
+    try { return { success: true, status: getCredentialStatus(args?.connectorId, args?.type || 'oauth') } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_list_token_refreshers', () => {
+    try { return { success: true, providers: listTokenRefreshers() } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
   ipcMain.handle('workbench_invoke_capability', async (_event, args) => {
     try {
       const parsed = sanitizeCapabilityUiAction(args || {})

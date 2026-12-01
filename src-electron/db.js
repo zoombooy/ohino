@@ -413,6 +413,9 @@ async function initDatabase() {
       prompt TEXT NOT NULL DEFAULT '',
       description TEXT NOT NULL DEFAULT '',
       icon TEXT NOT NULL DEFAULT 'link',
+      adapterId TEXT NOT NULL DEFAULT '',
+      providerId TEXT NOT NULL DEFAULT '',
+      credentialType TEXT NOT NULL DEFAULT 'oauth',
       autoCheckin INTEGER NOT NULL DEFAULT 0,
       checkinTime TEXT NOT NULL DEFAULT '09:00',
       autoReport INTEGER NOT NULL DEFAULT 0,
@@ -428,7 +431,10 @@ async function initDatabase() {
     ['passwordEnc', "TEXT"],
     ['prompt', "TEXT NOT NULL DEFAULT ''"],
     ['description', "TEXT NOT NULL DEFAULT ''"],
-    ['icon', "TEXT NOT NULL DEFAULT 'link'"]
+    ['icon', "TEXT NOT NULL DEFAULT 'link'"],
+    ['adapterId', "TEXT NOT NULL DEFAULT ''"],
+    ['providerId', "TEXT NOT NULL DEFAULT ''"],
+    ['credentialType', "TEXT NOT NULL DEFAULT 'oauth'"]
   ]) {
     try {
       db.run(`ALTER TABLE workbench_connectors ADD COLUMN ${column} ${definition}`)
@@ -488,6 +494,23 @@ async function initDatabase() {
       updatedAt TEXT NOT NULL
     );
   `)
+
+  // workbench_credentials: 集中凭据库（token / refresh_token）。
+  // 只存加密值；明文只在工作台自动化链路内部短暂存在，绝不通过 IPC 暴露给渲染进程或 Agent 参数。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS workbench_credentials (
+      id TEXT PRIMARY KEY,
+      connectorId TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'oauth',
+      accessTokenEnc TEXT NOT NULL DEFAULT '',
+      refreshTokenEnc TEXT NOT NULL DEFAULT '',
+      expiresAt TEXT,
+      scope TEXT NOT NULL DEFAULT '',
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `)
+  db.run('CREATE INDEX IF NOT EXISTS idx_workbench_credentials_connector ON workbench_credentials(connectorId)')
 
   db.run('CREATE INDEX IF NOT EXISTS idx_workbench_tasks_connector ON workbench_tasks(connectorId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_workbench_actions_connector ON workbench_actions(connectorId)')
@@ -934,6 +957,50 @@ export function deleteWorkbenchProfile(connectorId) {
   return { success: true, connectorId }
 }
 
+// ========== 工作台集中凭据 CRUD ==========
+
+function mapWorkbenchCredential(row) {
+  if (!row) return row
+  // 对外映射只暴露状态，不暴露任何加密串或明文
+  const { accessTokenEnc, refreshTokenEnc, ...rest } = row
+  return {
+    ...rest,
+    hasAccessToken: !!accessTokenEnc,
+    hasRefreshToken: !!refreshTokenEnc
+  }
+}
+
+/** 读取原始加密凭据行，仅主进程凭据服务可用，禁止暴露给 IPC / Agent */
+export function getWorkbenchCredentialRaw(connectorId, type = 'oauth') {
+  return queryOne('SELECT * FROM workbench_credentials WHERE connectorId = ? AND type = ?', [connectorId, type])
+}
+
+/** 对外状态查询：无凭据返回 null，只有状态字段 */
+export function getWorkbenchCredential(connectorId, type = 'oauth') {
+  return mapWorkbenchCredential(getWorkbenchCredentialRaw(connectorId, type))
+}
+
+export function saveWorkbenchCredential({ connectorId, type = 'oauth', accessTokenEnc = '', refreshTokenEnc = '', expiresAt = null, scope = '' }) {
+  if (!connectorId) throw new Error('缺少连接器 ID')
+  const now = nowISO()
+  const existing = queryOne('SELECT id FROM workbench_credentials WHERE connectorId = ? AND type = ?', [connectorId, type])
+  if (existing) {
+    db.run(`UPDATE workbench_credentials SET accessTokenEnc=?, refreshTokenEnc=?, expiresAt=?, scope=?, updatedAt=? WHERE id=?`,
+      [accessTokenEnc, refreshTokenEnc, expiresAt, scope, now, existing.id])
+  } else {
+    db.run(`INSERT INTO workbench_credentials (id, connectorId, type, accessTokenEnc, refreshTokenEnc, expiresAt, scope, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [generateId(), connectorId, type, accessTokenEnc, refreshTokenEnc, expiresAt, scope, now, now])
+  }
+  saveDb()
+  return getWorkbenchCredential(connectorId, type)
+}
+
+export function deleteWorkbenchCredentials(connectorId) {
+  db.run('DELETE FROM workbench_credentials WHERE connectorId = ?', [connectorId])
+  saveDb()
+  return { success: true, connectorId }
+}
+
 function mapWorkbenchConnector(row) {
   if (!row) return row
   const { passwordEnc, ...rest } = row
@@ -986,7 +1053,7 @@ export function createWorkbenchConnector({ id, name, loginUrl, kind = 'internal'
 }
 
 export function updateWorkbenchConnector(id, patch = {}) {
-  const fields = ['name', 'loginUrl', 'kind', 'status', 'approvalMode', 'username', 'passwordEnc', 'prompt', 'description', 'icon', 'autoCheckin', 'checkinTime', 'autoReport', 'lastLoginAt']
+  const fields = ['name', 'loginUrl', 'kind', 'status', 'approvalMode', 'username', 'passwordEnc', 'prompt', 'description', 'icon', 'adapterId', 'providerId', 'credentialType', 'autoCheckin', 'checkinTime', 'autoReport', 'lastLoginAt']
   const sets = []
   const params = []
   for (const field of fields) {
@@ -1010,6 +1077,7 @@ export function deleteWorkbenchConnector(id) {
   db.run('DELETE FROM workbench_tasks WHERE connectorId = ?', [id])
   db.run('DELETE FROM workbench_actions WHERE connectorId = ?', [id])
   db.run('DELETE FROM workbench_profiles WHERE connectorId = ?', [id])
+  db.run('DELETE FROM workbench_credentials WHERE connectorId = ?', [id])
   saveDb()
   return { success: true, id }
 }

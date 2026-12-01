@@ -46,6 +46,9 @@ export function saveConnector(input = {}) {
     prompt: String(input.prompt || '').trim(),
     description: String(input.description || '').trim(),
     icon: String(input.icon || 'link').trim() || 'link',
+    adapterId: String(input.adapterId || '').trim(),
+    providerId: String(input.providerId || '').trim(),
+    credentialType: input.credentialType === 'password' ? 'password' : 'oauth',
     autoCheckin: !!input.autoCheckin,
     checkinTime: /^\d{2}:\d{2}$/.test(input.checkinTime) ? input.checkinTime : '09:00',
     autoReport: !!input.autoReport
