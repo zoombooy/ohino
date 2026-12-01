@@ -27,9 +27,9 @@ const inboxEvent = (messages, extra = {}) => ({
 })
 
 test('用户输入事件识别与 query 提取', () => {
-  const event = inboxEvent([userMessage('总结 Draymond 架构')])
+  const event = inboxEvent([userMessage('总结 o-hino 架构')])
   assert.equal(isUserInputEvent(event), true)
-  assert.equal(queryFromEvent(event), '总结 Draymond 架构')
+  assert.equal(queryFromEvent(event), '总结 o-hino 架构')
 
   const direct = {
     type: 'user/message',

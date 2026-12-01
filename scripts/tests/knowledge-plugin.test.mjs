@@ -71,14 +71,14 @@ test('用户输入触发 MCP 检索并走 agent.inject()', async () => {
   const { ctx, emit, injected, calls } = createHarness()
   apply(ctx, configFor(os.tmpdir()))
 
-  const event = userEvent(1, '总结 Draymond 架构')
+  const event = userEvent(1, '总结 o-hino 架构')
   await emit('session/event', { id: 'session-1' }, event)
   // 等待检索 promise 的 then 链完成
   await new Promise(resolve => setTimeout(resolve, 20))
 
   assert.equal(calls.length, 1)
   assert.equal(calls[0].calls[0].name, 'mcp__o-hino__retrieve_knowledge')
-  assert.equal(JSON.parse(calls[0].calls[0].arguments).query, '总结 Draymond 架构')
+  assert.equal(JSON.parse(calls[0].calls[0].arguments).query, '总结 o-hino 架构')
   assert.equal(injected.length, 1)
   assert.equal(injected[0].role, 'user')
   assert.equal(injected[0].source.kind, 'o-hino-knowledge')
