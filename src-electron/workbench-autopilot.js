@@ -175,7 +175,7 @@ function pickTasks(payload) {
   })
 }
 
-async function syncTasks(session) {
+export async function syncTasks(session) {
   // 泛微 E9 门户「待办」组件接口；参数为门户元素标识，跨会话稳定
   const res = await request(session.base, session.jar, '/api/portal/element/workflowtab', {
     method: 'POST',

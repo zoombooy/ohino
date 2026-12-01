@@ -720,6 +720,11 @@ export function registerCommands(mainWindow) {
     catch (e) { return { success: false, error: e.message } }
   })
 
+  ipcMain.handle('workbench_list_adapters', () => {
+    try { return { success: true, adapters: workbench.listSystemAdapters() } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
   ipcMain.handle('workbench_get_connector', (_event, args) => {
     try { return { success: true, connector: workbench.getConnector(args?.id) } }
     catch (e) { return { success: false, error: e.message } }
@@ -745,8 +750,13 @@ export function registerCommands(mainWindow) {
     catch (e) { return { success: false, error: e.message } }
   })
 
-  ipcMain.handle('workbench_sync_tasks', (_event, args) => {
-    try { return { success: true, result: workbench.syncTasks(args || {}) } }
+  ipcMain.handle('workbench_sync_tasks', async (_event, args) => {
+    try { return { success: true, result: await workbench.syncTasks(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_query_reports', async (_event, args) => {
+    try { return { success: true, result: await workbench.queryReports(args || {}) } }
     catch (e) { return { success: false, error: e.message } }
   })
 
@@ -777,9 +787,15 @@ export function registerCommands(mainWindow) {
     }
   })
 
-  ipcMain.handle('workbench_approve_action', (_event, args) => {
-    try { return { success: true, action: workbench.approveAction(args?.id) } }
-    catch (e) { return { success: false, error: e.message } }
+  ipcMain.handle('workbench_approve_action', async (_event, args) => {
+    try {
+      // 先走状态机批准，再派发给对应适配器执行；执行失败只落到动作记录，不影响批准结果
+      const approved = workbench.approveAction(args?.id)
+      const executed = await workbench.executeApprovedAction(args?.id)
+      return { success: true, action: executed || approved }
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
   })
 
   ipcMain.handle('workbench_reject_action', (_event, args) => {

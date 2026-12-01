@@ -50,6 +50,25 @@ registerTool({
 })
 
 registerTool({
+  name: 'list_workbench_adapters',
+  description: '列出工作台当前支持的第三方系统适配器及其能力（登录/任务/报工查询/写入）。当用户问「工作台能接哪些系统」「支持什么系统」时调用，也可用它判断某系统能否查询报工或写入。',
+  schema: z.object({}),
+  handler: async (_args, ctx) => {
+    const workbench = await import('../../../workbench.js')
+    const list = workbench.listSystemAdapters()
+    ctx.logger.info(`[list_workbench_adapters] count=${list.length}`)
+    if (!list.length) return '工作台当前没有注册任何系统适配器。'
+    return list.map(a => [
+      `【${a.name}】ID: ${a.id}`,
+      `  说明: ${a.description || '无'}`,
+      `  能力: ${(a.capabilities || []).join(', ') || '无'}`,
+      `  匹配: ${a.matchHint || '无'}`
+    ].join('\n')).join('\n\n')
+  },
+  meta: { requireApproval: false, exposedViaMcp: true }
+})
+
+registerTool({
   name: 'get_workbench_tasks',
   description: '获取指定工作台系统已缓存的研发任务/待办列表（来自上次自动同步，只读缓存不重新登录）。',
   schema: z.object({ connectorId: connectorIdSchema }),
@@ -74,12 +93,12 @@ registerTool({
     days: z.number().int().min(1).max(31).optional().describe('查询从今天起多少天内的待报工日，默认 7')
   }),
   handler: async (args, ctx) => {
-    const { fetchReportRecords } = await import('../../../workbench-autopilot.js')
+    const workbench = await import('../../../workbench.js')
     const db = await import('../../../db.js')
     const connector = db.getWorkbenchConnector(args.connectorId)
     if (!connector) return `未找到系统: ${args.connectorId}`
     const days = args.days || 7
-    const result = await fetchReportRecords(args.connectorId, days)
+    const result = await workbench.queryReports({ connectorId: args.connectorId, days })
     ctx.logger.info(`[query_workbench_report] connector=${args.connectorId} available=${result.available} count=${result.records?.length || 0}`)
     if (!result.available) {
       return [

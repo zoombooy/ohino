@@ -7,6 +7,7 @@
 
 import * as db from './db.js'
 import { encryptSecret, decryptSecret } from './workbench-crypto.js'
+import { resolveAdapter, listAdapters } from './workbench-adapters/index.js'
 
 const ACTION_TYPES = ['checkin', 'report', 'claim', 'develop']
 const LOGIN_STATUSES = ['disconnected', 'connected', 'expired']
@@ -93,15 +94,53 @@ export function listTasks(args = {}) {
   return db.listWorkbenchTasks(args)
 }
 
+/** 列出已注册的系统适配器（供 UI / Agent 展示当前支持哪些系统） */
+export function listSystemAdapters() {
+  return listAdapters()
+}
+
 /**
- * 只读自动同步。骨架阶段不访问第三方系统，仅返回本地缓存并标注 stub。
+ * 只读报工查询：按连接器解析适配器并调用其真实查询链路。
+ * 未命中适配器时返回 available:false，明确告知不支持，绝不编造记录。
  */
-export function syncTasks({ connectorId } = {}) {
+export async function queryReports({ connectorId, days = 7 } = {}) {
+  const connector = connectorId ? db.getWorkbenchConnector(connectorId) : null
+  if (!connector) return { available: false, reason: '连接器不存在' }
+  const adapter = resolveAdapter(connector)
+  if (!adapter || typeof adapter.fetchReports !== 'function') {
+    return {
+      available: false,
+      connectorId,
+      reason: `连接器「${connector.name}」没有支持报工查询的适配器，无法获取真实数据，请勿编造记录。`
+    }
+  }
+  return adapter.fetchReports(connector, days)
+}
+
+/**
+ * 只读自动同步：按连接器解析适配器，命中则调用其真实只读链路；未命中退回本地缓存 stub。
+ * 任何情况下都不会执行写操作。
+ */
+export async function syncTasks({ connectorId } = {}) {
+  const connector = connectorId ? db.getWorkbenchConnector(connectorId) : null
+  const adapter = connector ? resolveAdapter(connector) : null
+  if (adapter && typeof adapter.fetchTasks === 'function') {
+    const result = await adapter.fetchTasks(connector)
+    return {
+      success: true,
+      stub: false,
+      adapterId: adapter.id,
+      message: `已通过「${adapter.name}」适配器同步 ${result.count ?? 0} 条任务`,
+      tasks: db.listWorkbenchTasks({ connectorId })
+    }
+  }
   const tasks = db.listWorkbenchTasks({ connectorId })
   return {
     success: true,
     stub: true,
-    message: '连接器适配器尚未配置，当前仅展示本地缓存',
+    message: connector
+      ? `连接器「${connector.name}」没有匹配的适配器，当前仅展示本地缓存`
+      : '未指定连接器，当前仅展示本地缓存',
     tasks
   }
 }
@@ -139,6 +178,49 @@ export function approveAction(id) {
       approvedAt: new Date().toISOString()
     }
   })
+}
+
+/**
+ * 审批通过后的写入派发：仅处理 status=approved 的动作，按连接器解析适配器执行。
+ * 未命中适配器或适配器未实现 executeAction 时保持 stub，不改动生产数据。
+ * 执行异常只落到动作的 error 字段，绝不抛出打断 UI。
+ */
+export async function executeApprovedAction(id) {
+  const action = db.listWorkbenchActions({ limit: 1000 }).find(a => a.id === id)
+  if (!action) throw new Error('动作记录不存在')
+  if (action.status !== 'approved') throw new Error(`当前状态 ${action.status} 不允许执行`)
+
+  const connector = db.getWorkbenchConnector(action.connectorId)
+  const adapter = connector ? resolveAdapter(connector) : null
+  if (!adapter || typeof adapter.executeAction !== 'function') {
+    return db.updateWorkbenchAction(id, {
+      result: {
+        stub: true,
+        executed: false,
+        message: connector
+          ? `连接器「${connector.name}」没有支持写入的适配器，已批准但未执行`
+          : '连接器不存在，已批准但未执行',
+        records: (action.payload?.records || []).length,
+        executedAt: new Date().toISOString()
+      }
+    })
+  }
+
+  try {
+    const result = await adapter.executeAction(connector, action)
+    const patch = {
+      result: { ...(result || {}), adapterId: adapter.id, executedAt: new Date().toISOString() }
+    }
+    // 只有适配器明确回报 executed=true 才标记完成；stub 结果停留在「已批准」
+    if (result?.executed === true) patch.status = 'success'
+    return db.updateWorkbenchAction(id, patch)
+  } catch (e) {
+    return db.updateWorkbenchAction(id, {
+      status: 'failed',
+      error: `执行失败：${e.message}`,
+      completedAt: new Date().toISOString()
+    })
+  }
 }
 
 export function rejectAction(id) {
