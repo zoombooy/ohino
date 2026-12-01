@@ -5,13 +5,17 @@ import {
   looksLikeOpenUi,
   normalizeOpenUiContent,
   validateOpenUiContent,
-  isRenderableOpenUi
+  isRenderableOpenUi,
+  repairOpenUiContent,
+  countOpenUiComponentCalls,
+  MAX_OPENUI_COMPONENT_CALLS
 } from '../../src/ai/openUiContent.js'
 import {
   normalizeUiMode,
   detectStructuredIntent,
   resolveUiMode,
-  shouldInjectGenerativeUiPrompt
+  shouldInjectGenerativeUiPrompt,
+  isLongFormExcluded
 } from '../../src/ai/openUiIntent.js'
 import { sanitizeReportUiAction } from '../../src-electron/report-ui-actions.js'
 import { openUiLibrarySpec, OPENUI_SYSTEM_PROMPT } from '../../src/ai/openui-definitions.js'
@@ -80,6 +84,14 @@ test('意图识别：结构化查询命中，闲聊与长文不命中', () => {
   assert.equal(detectStructuredIntent('谢谢你！'), null)
   assert.equal(detectStructuredIntent('解释一下为什么 HTTPS 更安全，说清楚原理'), null)
   assert.equal(detectStructuredIntent('帮我写一篇关于缓存的文章'), null)
+  // force 模式也不能把原理解释硬塞进 UI 协议（实测会生成 248 个变量）
+  assert.equal(isLongFormExcluded('解释一下为什么 HTTPS 比 HTTP 更安全，说清楚原理'), true)
+  assert.equal(isLongFormExcluded('你好'), false)
+  assert.equal(isLongFormExcluded('把三种方案的优缺点做成对比表格，并解释差异'), false)
+  assert.equal(resolveUiMode('force', '解释一下为什么 HTTPS 更安全，说清楚原理').enabled, false)
+  assert.equal(resolveUiMode('force', '解释一下为什么 HTTPS 更安全，说清楚原理').reason, 'force-guard:long-form')
+  assert.equal(resolveUiMode('force', '你好').enabled, true)
+  assert.equal(resolveUiMode('auto', '解释一下为什么 HTTPS 更安全，说清楚原理').enabled, false)
 })
 
 test('三态策略与旧 boolean 兼容', () => {
@@ -130,8 +142,71 @@ test('报工模板样例能被官方解析器接受', () => {
   assert.equal(validateOpenUiContent(sample).ok, true)
 })
 
-test('提示词包含语法约束与报工模板', () => {
+test('提示词包含语法约束、报工模板与长文逃生舱', () => {
   assert.match(OPENUI_SYSTEM_PROMPT, /禁止命名参数|只用位置参数/)
   assert.match(OPENUI_SYSTEM_PROMPT, /intent="submit_report"/)
   assert.match(OPENUI_SYSTEM_PROMPT, /不得编造|不要输出提交动作/)
+  // 逃生舱必须排在输出协议之前，避免「必须只输出 OpenUI Lang」压过降级规则
+  assert.ok(OPENUI_SYSTEM_PROMPT.indexOf('最高优先级') < OPENUI_SYSTEM_PROMPT.indexOf('本次回答的输出协议'))
+  assert.match(OPENUI_SYSTEM_PROMPT, /直接用中文正常回答/)
+  assert.match(OPENUI_SYSTEM_PROMPT, /最多 6 个区块/)
+})
+
+test('保守括号修复能救回 ActionList 少一个右方括号的真实样本', () => {
+  const unclosed = [
+    'root = Stack([h, a])',
+    'h = Heading("最近一周待报工", "h2")',
+    'a = ActionList("下一步", [{ label: "生成报工审批", prompt: "生成审批", intent: "submit_report", connectorId: "sys1", records: [{ billId: "16027174", date: "2026-12-07", hours: "8", content: "日常开发" }] })'
+  ].join('\n')
+  // 严格校验仍判非法（不掩盖模型问题），但渲染前可安全修复
+  assert.equal(validateOpenUiContent(unclosed).ok, false)
+  const repaired = repairOpenUiContent(unclosed)
+  assert.equal(repaired.ok, true, JSON.stringify(repaired))
+  assert.equal(repaired.repaired, true)
+  assert.equal(repaired.reason, 'incomplete')
+  assert.match(repaired.content, /\}\]\)/m)
+  assert.equal(validateOpenUiContent(repaired.content).ok, true)
+})
+
+test('修复器不会误修其他类型的非法输出', () => {
+  const cases = {
+    unknownComponent: 'root = Stack([Foo("x")])',
+    wrongRoot: 'root = DataTable("x", [], [])',
+    namedParams: 'root = Stack([t])\nt = DataTable(title="明细", columns=[], rows=[])',
+    plainMarkdown: '这是一段普通回答'
+  }
+  for (const [name, text] of Object.entries(cases)) {
+    const r = repairOpenUiContent(text)
+    assert.equal(r.ok, false, `${name} 不应被修复成可渲染: ${JSON.stringify(r)}`)
+    assert.equal(r.repaired, false, name)
+  }
+  // 字符串里的括号不应被当成语法括号，合法内容保持原样
+  const withBrackets = 'root = Stack([TextContent("请用 (A) 方案，或 [B] 方案")])'
+  const r2 = repairOpenUiContent(withBrackets)
+  assert.equal(r2.ok, true, JSON.stringify(r2))
+  assert.equal(r2.repaired, false)
+  // 合法内容原样返回，不触发修复
+  const ok = repairOpenUiContent(VALID)
+  assert.equal(ok.ok, true)
+  assert.equal(ok.repaired, false)
+  assert.equal(ok.content, VALID)
+})
+
+test('OpenUI 渲染组件必须声明运行时 props（Renderer 以 { props, renderNode } 传参）', async () => {
+  const fs = await import('node:fs')
+  const src = fs.readFileSync(new URL('../../src/ai/openui-library.js', import.meta.url), 'utf8')
+  const componentCount = src.split('component: {').length - 1
+  const declaredCount = src.split("props: ['props', 'renderNode']").length - 1
+  assert.equal(componentCount, 7, '应有 7 个渲染组件')
+  assert.equal(declaredCount, componentCount, '每个组件都要声明运行时 props，否则 setup 拿不到 props、整块渲染为空')
+})
+
+test('病态长输出（248 个组件）被数量上限拦下', () => {
+  const rows = Array.from({ length: 60 }, (_, i) => `t${i} = TextContent("第 ${i} 段说明")`).join('\n')
+  const bloated = `root = Stack([${Array.from({ length: 60 }, (_, i) => `t${i}`).join(', ')}])\n${rows}`
+  assert.ok(countOpenUiComponentCalls(bloated) > MAX_OPENUI_COMPONENT_CALLS)
+  assert.equal(validateOpenUiContent(bloated).reason, 'too-many-components')
+  const r = repairOpenUiContent(bloated)
+  assert.equal(r.ok, false)
+  assert.equal(r.repaired, false)
 })

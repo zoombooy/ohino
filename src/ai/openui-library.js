@@ -18,6 +18,9 @@ const TextContent = defineComponent({
   description: '展示一段正文文字。用于解释结论、补充说明。',
   props: openUiSchemas.TextContent,
   component: {
+    // Renderer 以 { props, renderNode } 形式传参（见 vue-lang RenderNode），
+    // 必须声明运行时 props，否则落在 $attrs，setup 拿不到 props 导致整块渲染为空。
+    props: ['props', 'renderNode'],
     setup(compProps) {
       return () => h('p', {
         style: { margin: '0', lineHeight: '1.65', color: 'var(--text-primary)' }
@@ -31,6 +34,9 @@ const Heading = defineComponent({
   description: '展示一个区块标题。',
   props: openUiSchemas.Heading,
   component: {
+    // Renderer 以 { props, renderNode } 形式传参（见 vue-lang RenderNode），
+    // 必须声明运行时 props，否则落在 $attrs，setup 拿不到 props 导致整块渲染为空。
+    props: ['props', 'renderNode'],
     setup(compProps) {
       return () => h(compProps.props.level === 'h2' ? 'h2' : 'h3', {
         style: { margin: '2px 0 0', fontSize: compProps.props.level === 'h2' ? '16px' : '14px', fontWeight: '600', color: 'var(--text-primary)' }
@@ -44,6 +50,9 @@ const StatCard = defineComponent({
   description: '展示一个关键指标卡片，适合数量、日期、金额等短值。',
   props: openUiSchemas.StatCard,
   component: {
+    // Renderer 以 { props, renderNode } 形式传参（见 vue-lang RenderNode），
+    // 必须声明运行时 props，否则落在 $attrs，setup 拿不到 props 导致整块渲染为空。
+    props: ['props', 'renderNode'],
     setup(compProps) {
       return () => h('div', { style: { ...cardStyle, minWidth: '0' } }, [
         h('div', { style: { fontSize: '12px', color: 'var(--text-secondary)' } }, compProps.props.label || ''),
@@ -59,6 +68,9 @@ const DataTable = defineComponent({
   description: '展示结构化表格，适合列表、对比、明细数据。',
   props: openUiSchemas.DataTable,
   component: {
+    // Renderer 以 { props, renderNode } 形式传参（见 vue-lang RenderNode），
+    // 必须声明运行时 props，否则落在 $attrs，setup 拿不到 props 导致整块渲染为空。
+    props: ['props', 'renderNode'],
     setup(compProps) {
       return () => {
         const { title, columns = [], rows = [] } = compProps.props;
@@ -87,6 +99,9 @@ const Callout = defineComponent({
   description: '展示一条强调提示，适合风险、结论或注意事项。',
   props: openUiSchemas.Callout,
   component: {
+    // Renderer 以 { props, renderNode } 形式传参（见 vue-lang RenderNode），
+    // 必须声明运行时 props，否则落在 $attrs，setup 拿不到 props 导致整块渲染为空。
+    props: ['props', 'renderNode'],
     setup(compProps) {
       const toneColors = {
         info: '#3b82f6',
@@ -117,6 +132,9 @@ const ActionList = defineComponent({
   description: '展示一组可点击的后续动作按钮，点击会把 prompt 作为下一条用户消息发出。',
   props: openUiSchemas.ActionList,
   component: {
+    // Renderer 以 { props, renderNode } 形式传参（见 vue-lang RenderNode），
+    // 必须声明运行时 props，否则落在 $attrs，setup 拿不到 props 导致整块渲染为空。
+    props: ['props', 'renderNode'],
     setup(compProps) {
       const triggerAction = useTriggerAction();
       const streaming = useIsStreaming();
@@ -158,6 +176,9 @@ const Stack = defineComponent({
   description: '根容器，按顺序纵向排列所有 UI 区块。每次回答必须只输出一个 root = Stack(...)。',
   props: openUiSchemas.Stack,
   component: {
+    // Renderer 以 { props, renderNode } 形式传参（见 vue-lang RenderNode），
+    // 必须声明运行时 props，否则落在 $attrs，setup 拿不到 props 导致整块渲染为空。
+    props: ['props', 'renderNode'],
     setup(compProps) {
       const renderNode = useRenderNode();
       return () => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', minWidth: '0' } },

@@ -140,8 +140,13 @@ export const openUiLibrarySpec = library.toSpec();
 
 const OUTPUT_RULES = [
   '',
-  '## 本次回答的输出协议（最高优先级）',
-  '- 本次回答启用生成式 UI 协议：必须只输出 OpenUI Lang，不要输出 Markdown、代码块标记、解释性前后缀或寒暄。',
+  '## 最高优先级：先判断问题是否适合结构化展示',
+  '- 若用户要的是原理解释、长篇推理、文章写作、润色翻译或代码实现，直接用中文正常回答；不要输出 root 赋值，不要输出任何 OpenUI Lang 片段。',
+  '- 严禁把一段长文本拆成大量 TextContent / Heading 组件；Stack 中最多放 6 个区块，超过视为错误并会被丢弃。',
+  '- 只有适合用表格、指标卡、清单、对比展示的问题，才按下面的协议输出。',
+  '',
+  '## 本次回答的输出协议',
+  '- 当问题适合结构化展示时，必须只输出 OpenUI Lang，不要输出 Markdown、代码块标记、解释性前后缀或寒暄。',
   '- 第一行必须是 `root = Stack(...)`，整个回答只能有一个 root 赋值，且根组件只能是 Stack。',
   '- 只能使用上面声明过的组件；不要发明组件名，不要引用外部文件、HTML、CSS 或脚本。',
   '- 优先把结果做成表格、指标卡或提示块；纯文本只作为补充说明，不要输出大段连续文字。',
@@ -153,6 +158,7 @@ const OUTPUT_RULES = [
   '- 数组直接内联即可；若使用中间变量，每个变量都必须被引用。',
   '- 输出结束前逐个检查括号：每个 `(` 有 `)`、每个 `[` 有 `]`、每个 `{` 有 `}`。括号不闭合会直接导致渲染降级，这是最常见的错误。',
   '- 每个组件的参数个数固定，多传参数会被丢弃并导致校验失败。',
+  '- Stack 内最多 6 个区块、DataTable 最多 20 行；宁可精简也不要堆砌，输出过长会被判为非法并降级。',
   '',
   '## 报工查询场景的固定模板',
   '- 调用 query_workbench_report 拿到待报工日后，依次输出：Heading 标题、StatCard（待报工天数）、DataTable（列至少含日期与单据 ID）、ActionList。',
@@ -166,7 +172,7 @@ const OUTPUT_RULES = [
   '  a = ActionList("下一步", [{ label: "生成报工审批", prompt: "生成这 5 天的报工审批", intent: "submit_report", connectorId: "<系统ID>", records: [{ billId: "16027174", date: "2026-12-07", hours: "8", content: "日常开发" }] }])',
   '- 若查询失败、没有真实 billId 或没有拿到系统 ID，不要输出提交动作；只用 Callout 如实说明原因。',
   '',
-  '- 如果问题确实不适合结构化展示（例如闲聊或需要长篇推理），仍可正常用中文回答，但不要混入半截 OpenUI Lang。'
+  '- 再次强调：不适合结构化展示时按第一节直接纯文本回答；不要为了凑协议而生成大量组件，也不要混入半截 OpenUI Lang。'
 ].join('\n');
 
 export const OPENUI_SYSTEM_PROMPT = generateSystemPrompt({

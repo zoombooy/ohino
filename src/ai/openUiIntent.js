@@ -36,26 +36,51 @@ const INTENT_RULES = [
 ];
 
 // 明确的长文写作 / 原理讲解 / 编码任务，不适合结构化组件。
-const EXCLUDE_RE = /(写一(篇|段|首|个)|帮我写|润色|改写|续写|扩写|翻译|解释一下|为什么|原理|是怎么(回|实)事|如何实现|写代码|实现一(个|下)|写段代码|详细讲讲|展开说说|创作|编一个?故事|逐字|全文)/;
+const EXCLUDE_RE = /(写一(篇|段|首|个)|帮我写|润色|改写|续写|扩写|翻译|解释一下|解释下|为什么|为啥|原理|说清楚|讲清楚|来龙去脉|底层机制|是怎么(回|实)事|如何实现|写代码|实现一(个|下)|写段代码|详细讲讲|详细解释|展开说说|深入(讲|分析)|长篇|创作|编一个?故事|逐字|全文)/;
 
-export function detectStructuredIntent(message) {
-  const text = String(message || '')
+function normalizeMessage(message) {
+  return String(message || '')
     .replace(/@[^\s]+\s*/g, ' ') // 去掉 @ 附件引用，避免附件正文误命中
     .slice(0, 400)
     .trim();
+}
+
+/**
+ * 是否属于「明显不适合生成式 UI」的长文/原理/编码类问题。
+ *
+ * 真实模型探针（Qwen3-14B）里，force 模式硬给「解释 HTTPS 原理」注入 UI 协议后，
+ * 模型把长文拆成了 248 个变量并触发 finish_reason=length / unresolved，整段回答报废。
+ * 所以 force 也要有护栏：这类问题直接退回纯文本，而不是让模型硬凑组件。
+ */
+export function isLongFormExcluded(message) {
+  const text = normalizeMessage(message);
+  if (!text) return false;
+  // 用户明确要表格/清单时优先出 UI，即使句子里同时出现「解释」。
+  for (const rule of INTENT_RULES) {
+    if (rule.re.test(text)) return false;
+  }
+  return EXCLUDE_RE.test(text);
+}
+
+export function detectStructuredIntent(message) {
+  const text = normalizeMessage(message);
   if (!text) return null;
   if (CHITCHAT_RE.test(text)) return null;
   for (const rule of INTENT_RULES) {
     if (rule.re.test(text)) return rule.name;
   }
-  if (EXCLUDE_RE.test(text)) return null;
   return null;
 }
 
 export function resolveUiMode(mode, message) {
   const normalized = normalizeUiMode(mode);
   if (normalized === 'off') return { enabled: false, mode: 'off', reason: 'off' };
-  if (normalized === 'force') return { enabled: true, mode: 'force', reason: 'force' };
+  if (normalized === 'force') {
+    if (isLongFormExcluded(message)) {
+      return { enabled: false, mode: 'force', reason: 'force-guard:long-form' };
+    }
+    return { enabled: true, mode: 'force', reason: 'force' };
+  }
   const intent = detectStructuredIntent(message);
   if (intent) return { enabled: true, mode: 'auto', reason: `intent:${intent}` };
   return { enabled: false, mode: 'auto', reason: 'plain' };

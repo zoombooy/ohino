@@ -16,7 +16,7 @@
 import { computed, onErrorCaptured, ref } from 'vue';
 import { Renderer } from '@openuidev/vue-lang';
 import { ohinoOpenUiLibrary } from '@/ai/openui-library';
-import { normalizeOpenUiContent, validateOpenUiContent } from '@/ai/openUiContent';
+import { normalizeOpenUiContent, repairOpenUiContent } from '@/ai/openUiContent';
 import { renderMarkdown } from '@/utils/markdown';
 
 const props = defineProps({
@@ -34,16 +34,19 @@ onErrorCaptured((error) => {
   return false;
 });
 
-const normalizedContent = computed(() => normalizeOpenUiContent(props.content));
+// 流式阶段内容天然不完整，跳过校验；结束后再判一次合法性，
+// 并尝试救回「只差一个括号」这类可安全修复的输出。
+const resolved = computed(() => (props.streaming
+  ? { content: normalizeOpenUiContent(props.content), ok: true, repaired: false, reason: '' }
+  : repairOpenUiContent(props.content)));
 
-// 流式阶段内容天然不完整，跳过校验；结束后再判一次合法性。
-const validation = computed(() => (props.streaming ? null : validateOpenUiContent(props.content)));
-const fallback = computed(() => runtimeFailed.value || (validation.value && !validation.value.ok));
+const normalizedContent = computed(() => resolved.value.content);
+const fallback = computed(() => runtimeFailed.value || !resolved.value.ok);
 
 const renderedFallback = computed(() => {
   if (!fallback.value) return '';
-  if (validation.value && !validation.value.ok) {
-    console.warn('[OpenUI] output rejected, falling back to Markdown:', validation.value.reason, validation.value.errors || '');
+  if (!resolved.value.ok) {
+    console.warn('[OpenUI] output rejected, falling back to Markdown:', resolved.value.reason);
   }
   return renderMarkdown(normalizedContent.value);
 });
