@@ -84,6 +84,7 @@ registerTool({
     }
     const lines = (profile.capabilities || []).map((c, i) => [
       `${i + 1}. ${c.name}（${c.access === 'write' ? '写操作，需用户确认' : '只读'}｜${c.intent}）`,
+      `   能力 ID: ${c.id}（调用 invoke_workbench_capability 时必须原样使用此 ID，不可用 intent 代替）`,
       `   ${c.description}`,
       `   建议指令: ${c.suggestedPrompt}`
     ].join('\n'))

@@ -58,9 +58,16 @@ export async function invokeCapability(args = {}) {
 
   const cap = resolveConfirmedCapability(connectorId, capabilityId)
   if (!cap) {
+    // 区分「画像未确认」与「能力 ID 不匹配」：后者常见于把 intent 当成 capabilityId。
+    // 给出真实 ID 列表，避免模型再次猜测并误导用户去点「确认画像」。
+    const profile = db.getWorkbenchProfile(connectorId)
+    if (!profile || profile.status !== 'confirmed') {
+      return { ok: false, error: '该系统还没有已确认的能力画像。请到工作台为该系统的能力画像点「确认画像」后再试。' }
+    }
+    const ids = (profile.capabilities || []).map(c => c && c.id).filter(Boolean)
     return {
       ok: false,
-      error: '该能力不存在或画像尚未确认。请先在工作台为该系统的能力画像点「确认画像」。'
+      error: `能力 ID「${capabilityId}」不存在（不可用 intent 代替 ID）。该系统已确认的能力 ID：${ids.join('、') || '无'}。请先用 get_workbench_capabilities 获取真实 ID 再调用。`
     }
   }
 
