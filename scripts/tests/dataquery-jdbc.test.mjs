@@ -221,3 +221,11 @@ test('JDBC 桥：预编译 class 与 Java 源码哈希一致（防止改源码�
   const classes = fs.readdirSync(path.join(root, 'classes', 'ohino', 'jdbc')).filter(f => f.endsWith('.class'))
   assert.ok(classes.some(f => f === 'OhinoJdbcBridge.class'), '主类 class 存在')
 })
+
+test('JDBC 桥：PG 系走 pg_catalog 批量查键，非 PG 逐表查键有上限', () => {
+  const source = fs.readFileSync(path.resolve('src-electron/dataquery/jdbc/OhinoJdbcBridge.java'), 'utf8')
+  assert.match(source, /applyBulkKeys\s*\(/, '存在批量查键方法')
+  assert.match(source, /pg_catalog|pg_constraint/, '批量主键走 pg_catalog')
+  assert.match(source, /MAX_KEY_TABLES/, '逐表回退有数量上限')
+  assert.match(source, /getDatabaseProductName/, '按数据库产品名判断方言')
+})
