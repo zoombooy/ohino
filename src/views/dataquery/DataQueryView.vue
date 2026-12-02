@@ -233,6 +233,13 @@ async function testDs(ds) {
 }
 
 async function scanDs(ds) {
+  // 立即更新本地卡片：清掉上次的报错并显示“扫描中”，大库扫描可能耗时数十秒，
+  // 若等 IPC 返回后再 loadAll，期间卡片一直停留在旧错误状态。
+  const card = datasources.value.find(item => item.id === ds.id)
+  if (card) {
+    card.scanStatus = 'scanning'
+    card.lastScanError = null
+  }
   await runBusy(ds, async () => {
     const res = await electronService.invoke('dataquery_scan', { id: ds.id })
     await loadAll()
