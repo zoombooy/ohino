@@ -1,0 +1,1469 @@
+{
+  "schema": "yth_kf_yj_h",
+  "datasource": "用检",
+  "tables": [
+    {
+      "name": "mk_sv_ck_check_plan",
+      "comment": "检查计划",
+      "columns": [
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "plan_id",
+          "type": "varchar(64)",
+          "comment": "计划标识",
+          "pk": true
+        },
+        {
+          "name": "plan_no",
+          "type": "varchar(64)",
+          "comment": "计划编号",
+          "pk": false
+        },
+        {
+          "name": "plan_statu_code",
+          "type": "varchar(16)",
+          "comment": "计划状态代码",
+          "pk": false
+        },
+        {
+          "name": "plan_make_date",
+          "type": "timestamp",
+          "comment": "计划制定日期",
+          "pk": false
+        },
+        {
+          "name": "plan_y",
+          "type": "int4",
+          "comment": "计划年度",
+          "pk": false
+        },
+        {
+          "name": "plan_m",
+          "type": "int4",
+          "comment": "计划月份",
+          "pk": false
+        },
+        {
+          "name": "plan_sort_code",
+          "type": "varchar(16)",
+          "comment": "计划分类代码",
+          "pk": false
+        },
+        {
+          "name": "plan_type_code",
+          "type": "varchar(16)",
+          "comment": "计划类型代码",
+          "pk": false
+        },
+        {
+          "name": "plan_qty",
+          "type": "int8",
+          "comment": "计划数量",
+          "pk": false
+        },
+        {
+          "name": "plan_cont",
+          "type": "text",
+          "comment": "计划内容",
+          "pk": false
+        },
+        {
+          "name": "make_person",
+          "type": "varchar(256)",
+          "comment": "制定人",
+          "pk": false
+        },
+        {
+          "name": "memo",
+          "type": "varchar(8000)",
+          "comment": "备注",
+          "pk": false
+        },
+        {
+          "name": "wo_no",
+          "type": "varchar(32)",
+          "comment": "工作单编号",
+          "pk": false
+        },
+        {
+          "name": "plan_file_name_file_no",
+          "type": "varchar(512)",
+          "comment": "计划文件名文号",
+          "pk": false
+        },
+        {
+          "name": "sys_sources",
+          "type": "varchar(256)",
+          "comment": "系统来源",
+          "pk": false
+        },
+        {
+          "name": "ag_id",
+          "type": "varchar(64)",
+          "comment": "附件分组标识",
+          "pk": false
+        },
+        {
+          "name": "reason",
+          "type": "varchar(8000)",
+          "comment": "事由",
+          "pk": false
+        },
+        {
+          "name": "gp_task_id",
+          "type": "varchar(64)",
+          "comment": "保供电任务标识",
+          "pk": false
+        },
+        {
+          "name": "gp_task_level_code",
+          "type": "varchar(16)",
+          "comment": "保供电任务等级代码",
+          "pk": false
+        },
+        {
+          "name": "gp_task_flag",
+          "type": "varchar(16)",
+          "comment": "保供电任务标志",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        },
+        {
+          "name": "gp_task_name",
+          "type": "varchar(256)",
+          "comment": "保供电任务名称",
+          "pk": false
+        },
+        {
+          "name": "gp_task_wo_no",
+          "type": "varchar(64)",
+          "comment": "保供电任务工作单编号",
+          "pk": false
+        },
+        {
+          "name": "start_work_reas_code",
+          "type": "varchar(16)",
+          "comment": "启动工作原因代码（违窃电检查启动原因[WQDJCQDYY]:1_违窃线索触发，2_生产运维发起，3_客户服务工作发起，...）",
+          "pk": false
+        },
+        {
+          "name": "clew_no",
+          "type": "varchar(128)",
+          "comment": "线索编号",
+          "pk": false
+        }
+      ]
+    },
+    {
+      "name": "mk_sv_ck_check_plan_det",
+      "comment": "检查计划明细",
+      "columns": [
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "plan_deta_id",
+          "type": "varchar(64)",
+          "comment": "计划明细标识",
+          "pk": true
+        },
+        {
+          "name": "y_plan_id",
+          "type": "varchar(64)",
+          "comment": "年计划标识",
+          "pk": false
+        },
+        {
+          "name": "m_plan_id",
+          "type": "varchar(128)",
+          "comment": "月计划标识",
+          "pk": false
+        },
+        {
+          "name": "elec_cust_no",
+          "type": "varchar(32)",
+          "comment": "用户编号",
+          "pk": false
+        },
+        {
+          "name": "plan_check_date",
+          "type": "timestamp",
+          "comment": "计划检查日期",
+          "pk": false
+        },
+        {
+          "name": "lt_check_date",
+          "type": "timestamp",
+          "comment": "上次检查日期",
+          "pk": false
+        },
+        {
+          "name": "plan_exe_statu_code",
+          "type": "varchar(16)",
+          "comment": "计划执行状态代码",
+          "pk": false
+        },
+        {
+          "name": "disp_person",
+          "type": "varchar(256)",
+          "comment": "派工人员",
+          "pk": false
+        },
+        {
+          "name": "disp_time",
+          "type": "timestamp",
+          "comment": "派工时间",
+          "pk": false
+        },
+        {
+          "name": "check_res_person",
+          "type": "varchar(256)",
+          "comment": "检查负责人",
+          "pk": false
+        },
+        {
+          "name": "electricity_checker_id",
+          "type": "varchar(64)",
+          "comment": "用电检查员标识",
+          "pk": false
+        },
+        {
+          "name": "non_marketing_checker",
+          "type": "varchar(256)",
+          "comment": "非营销检查人员",
+          "pk": false
+        },
+        {
+          "name": "plan_sort_code",
+          "type": "varchar(16)",
+          "comment": "计划分类代码",
+          "pk": false
+        },
+        {
+          "name": "wo_no",
+          "type": "varchar(32)",
+          "comment": "工作单编号",
+          "pk": false
+        },
+        {
+          "name": "adj_person",
+          "type": "varchar(256)",
+          "comment": "调整人",
+          "pk": false
+        },
+        {
+          "name": "adj_time",
+          "type": "timestamp",
+          "comment": "调整时间",
+          "pk": false
+        },
+        {
+          "name": "adj_reas_desc",
+          "type": "varchar(512)",
+          "comment": "调整原因描述",
+          "pk": false
+        },
+        {
+          "name": "lt_spec_check_date",
+          "type": "timestamp",
+          "comment": "上次专项检查日期",
+          "pk": false
+        },
+        {
+          "name": "check_expiration_date",
+          "type": "timestamp",
+          "comment": "检查超期日期",
+          "pk": false
+        },
+        {
+          "name": "device_type",
+          "type": "varchar(16)",
+          "comment": "设备类型",
+          "pk": false
+        },
+        {
+          "name": "deta_reas",
+          "type": "varchar(4000)",
+          "comment": "具体原因",
+          "pk": false
+        },
+        {
+          "name": "adjust_situation",
+          "type": "varchar(512)",
+          "comment": "调整情况",
+          "pk": false
+        },
+        {
+          "name": "dispatch_type",
+          "type": "varchar(16)",
+          "comment": "派工状态",
+          "pk": false
+        },
+        {
+          "name": "check_template",
+          "type": "varchar(64)",
+          "comment": "检查模板",
+          "pk": false
+        },
+        {
+          "name": "memo",
+          "type": "varchar(8000)",
+          "comment": "备注",
+          "pk": false
+        },
+        {
+          "name": "sys_create_plan_flag",
+          "type": "varchar(16)",
+          "comment": "系统生成计划标志",
+          "pk": false
+        },
+        {
+          "name": "mustchk_plan_flag",
+          "type": "varchar(16)",
+          "comment": "必检用户标志",
+          "pk": false
+        },
+        {
+          "name": "user_gp_level_code",
+          "type": "varchar(16)",
+          "comment": "用户保供电等级代码",
+          "pk": false
+        },
+        {
+          "name": "risk_level_code",
+          "type": "varchar(16)",
+          "comment": "风险级别代码",
+          "pk": false
+        },
+        {
+          "name": "ai_anal_conc",
+          "type": "text",
+          "comment": "AI分析结论",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        },
+        {
+          "name": "plan_id",
+          "type": "varchar(64)",
+          "comment": "计划标识",
+          "pk": false
+        },
+        {
+          "name": "batch_up_flag",
+          "type": "varchar(16)",
+          "comment": "记录批量更新检查日期、批量更新检查结论标志",
+          "pk": false
+        },
+        {
+          "name": "batch_up_operator",
+          "type": "varchar(64)",
+          "comment": "记录批量更新检查日期、批量更新检查结论的操作人\n",
+          "pk": false
+        },
+        {
+          "name": "batch_up_operation_time",
+          "type": "timestamp",
+          "comment": "记录批量更新检查日期、批量更新检查结论的操作时间",
+          "pk": false
+        },
+        {
+          "name": "elec_chk_bag_id",
+          "type": "varchar(64)",
+          "comment": "用检检查包标识",
+          "pk": false
+        },
+        {
+          "name": "elec_chk_bag_name",
+          "type": "varchar(256)",
+          "comment": "用检检查包名称",
+          "pk": false
+        }
+      ]
+    },
+    {
+      "name": "mk_sv_ck_check_plan_adjust_dtl",
+      "comment": "用于存储检查计划调整的明细信息",
+      "columns": [
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "plan_adj_dtl_id",
+          "type": "varchar(64)",
+          "comment": "计划调整明细标识",
+          "pk": true
+        },
+        {
+          "name": "chk_plan_adj_id",
+          "type": "varchar(64)",
+          "comment": "检查计划调整标识",
+          "pk": false
+        },
+        {
+          "name": "elec_cust_no",
+          "type": "varchar(32)",
+          "comment": "用户编号",
+          "pk": false
+        },
+        {
+          "name": "adj_type_code",
+          "type": "varchar(16)",
+          "comment": "调整类型代码",
+          "pk": false
+        },
+        {
+          "name": "ov_due_flag",
+          "type": "varchar(16)",
+          "comment": "超期标志",
+          "pk": false
+        },
+        {
+          "name": "tt_shd_chk_date",
+          "type": "timestamp",
+          "comment": "检查超期日期",
+          "pk": false
+        },
+        {
+          "name": "lt_check_date",
+          "type": "timestamp",
+          "comment": "上次检查日期",
+          "pk": false
+        },
+        {
+          "name": "diff_mth",
+          "type": "int4",
+          "comment": "差额月份",
+          "pk": false
+        },
+        {
+          "name": "orig_plan_deta_id",
+          "type": "varchar(64)",
+          "comment": "原计划明细标识",
+          "pk": false
+        },
+        {
+          "name": "mustchk_plan_flag",
+          "type": "varchar(16)",
+          "comment": "必检用户标志",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        },
+        {
+          "name": "plan_m",
+          "type": "int4",
+          "comment": "计划月份",
+          "pk": false
+        },
+        {
+          "name": "risk_level_code",
+          "type": "varchar(16)",
+          "comment": "风险等级",
+          "pk": false
+        },
+        {
+          "name": "device_type",
+          "type": "varchar(16)",
+          "comment": "设备类型",
+          "pk": false
+        }
+      ]
+    },
+    {
+      "name": "mk_sv_ck_check_plan_adjust_wo",
+      "comment": "用于存储检查计划调整工作单相关信息",
+      "columns": [
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "chk_plan_adj_id",
+          "type": "varchar(64)",
+          "comment": "检查计划调整标识",
+          "pk": true
+        },
+        {
+          "name": "wo_no",
+          "type": "varchar(32)",
+          "comment": "工作单编号",
+          "pk": false
+        },
+        {
+          "name": "busi_sort_code",
+          "type": "varchar(32)",
+          "comment": "业务分类代码",
+          "pk": false
+        },
+        {
+          "name": "busi_sub_code",
+          "type": "varchar(32)",
+          "comment": "业务子类代码",
+          "pk": false
+        },
+        {
+          "name": "plan_statu_code",
+          "type": "varchar(16)",
+          "comment": "计划状态代码",
+          "pk": false
+        },
+        {
+          "name": "adjuster_id",
+          "type": "varchar(64)",
+          "comment": "调整人ID",
+          "pk": false
+        },
+        {
+          "name": "adj_time",
+          "type": "timestamp",
+          "comment": "调整时间",
+          "pk": false
+        },
+        {
+          "name": "adj_reason_code",
+          "type": "varchar(16)",
+          "comment": "调整原因代码",
+          "pk": false
+        },
+        {
+          "name": "spec_reason",
+          "type": "varchar(512)",
+          "comment": "具体原因",
+          "pk": false
+        },
+        {
+          "name": "orig_wo_no",
+          "type": "varchar(32)",
+          "comment": "原工作单编号",
+          "pk": false
+        },
+        {
+          "name": "orig_plan_statu_code",
+          "type": "varchar(16)",
+          "comment": "原计划状态代码",
+          "pk": false
+        },
+        {
+          "name": "orig_plan_sort_code",
+          "type": "varchar(16)",
+          "comment": "原计划分类代码",
+          "pk": false
+        },
+        {
+          "name": "orig_plan_type_code",
+          "type": "varchar(16)",
+          "comment": "原计划类型代码",
+          "pk": false
+        },
+        {
+          "name": "orig_task_source",
+          "type": "varchar(256)",
+          "comment": "原任务来源",
+          "pk": false
+        },
+        {
+          "name": "orig_plan_cont",
+          "type": "text",
+          "comment": "原计划内容",
+          "pk": false
+        },
+        {
+          "name": "ag_id",
+          "type": "varchar(64)",
+          "comment": "附件分组标识",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        }
+      ]
+    },
+    {
+      "name": "mk_sv_ck_check_record",
+      "comment": "检查记录明细",
+      "columns": [
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "check_rec_deta_id",
+          "type": "varchar(64)",
+          "comment": "检查记录明细标识",
+          "pk": true
+        },
+        {
+          "name": "plan_deta_id",
+          "type": "varchar(64)",
+          "comment": "计划明细标识",
+          "pk": false
+        },
+        {
+          "name": "check_rslt_rec_person",
+          "type": "varchar(256)",
+          "comment": "检查结果录入人",
+          "pk": false
+        },
+        {
+          "name": "ck_person",
+          "type": "varchar(512)",
+          "comment": "用电检查人员",
+          "pk": false
+        },
+        {
+          "name": "check_time",
+          "type": "timestamp",
+          "comment": "检查时间",
+          "pk": false
+        },
+        {
+          "name": "check_template",
+          "type": "varchar(64)",
+          "comment": "检查模板",
+          "pk": false
+        },
+        {
+          "name": "check_conc",
+          "type": "varchar(64)",
+          "comment": "检查结论",
+          "pk": false
+        },
+        {
+          "name": "violate_flag",
+          "type": "varchar(16)",
+          "comment": "违约标志",
+          "pk": false
+        },
+        {
+          "name": "elec_theft_flag",
+          "type": "varchar(16)",
+          "comment": "窃电标志",
+          "pk": false
+        },
+        {
+          "name": "rec_flag",
+          "type": "varchar(16)",
+          "comment": "整改标志",
+          "pk": false
+        },
+        {
+          "name": "user_contact",
+          "type": "varchar(256)",
+          "comment": "用户联系人",
+          "pk": false
+        },
+        {
+          "name": "memo",
+          "type": "varchar(8000)",
+          "comment": "备注",
+          "pk": false
+        },
+        {
+          "name": "check_flag",
+          "type": "varchar(16)",
+          "comment": "检查标志",
+          "pk": false
+        },
+        {
+          "name": "deal_meth_code",
+          "type": "varchar(16)",
+          "comment": "处理方式代码",
+          "pk": false
+        },
+        {
+          "name": "ot_specialized_questions_flag",
+          "type": "varchar(16)",
+          "comment": "是否存在用检外其他专业问题",
+          "pk": false
+        },
+        {
+          "name": "facial_recognition_flag",
+          "type": "varchar(16)",
+          "comment": "人脸识别标志",
+          "pk": false
+        },
+        {
+          "name": "rela_wo_no",
+          "type": "varchar(32)",
+          "comment": "关联工作单编号",
+          "pk": false
+        },
+        {
+          "name": "white_list_flag",
+          "type": "varchar(16)",
+          "comment": "白名单标志",
+          "pk": false
+        },
+        {
+          "name": "white_list_expire",
+          "type": "timestamp",
+          "comment": "白名单有效期",
+          "pk": false
+        },
+        {
+          "name": "omit_count_flag",
+          "type": "varchar(16)",
+          "comment": "漏计标志",
+          "pk": false
+        },
+        {
+          "name": "user_cont_no",
+          "type": "varchar(64)",
+          "comment": "用户联系号码",
+          "pk": false
+        },
+        {
+          "name": "fog_flag",
+          "type": "varchar(16)",
+          "comment": "故障出门标志",
+          "pk": false
+        },
+        {
+          "name": "longitude",
+          "type": "varchar(64)",
+          "comment": "经度",
+          "pk": false
+        },
+        {
+          "name": "user_lat",
+          "type": "varchar(64)",
+          "comment": "用户纬度",
+          "pk": false
+        },
+        {
+          "name": "loc_addr",
+          "type": "varchar(512)",
+          "comment": "定位地址",
+          "pk": false
+        },
+        {
+          "name": "location_time",
+          "type": "timestamp",
+          "comment": "定位时间",
+          "pk": false
+        },
+        {
+          "name": "weather",
+          "type": "varchar(256)",
+          "comment": "天气",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        },
+        {
+          "name": "plan_id",
+          "type": "varchar(64)",
+          "comment": "计划标识",
+          "pk": false
+        },
+        {
+          "name": "ag_id",
+          "type": "varchar(64)",
+          "comment": "附件分组标识",
+          "pk": false
+        }
+      ]
+    },
+    {
+      "name": "mk_sv_ck_elec_chk_bag",
+      "comment": "用检检查包，记录检查包检查户数、范围等信息",
+      "columns": [
+        {
+          "name": "elec_chk_bag_id",
+          "type": "varchar(64)",
+          "comment": "用检检查包标识",
+          "pk": true
+        },
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "elec_chk_bag_name",
+          "type": "varchar(256)",
+          "comment": "用检检查包名称",
+          "pk": false
+        },
+        {
+          "name": "per_day_chk_low_volt_num",
+          "type": "int8",
+          "comment": "单人单日检查低压户数",
+          "pk": false
+        },
+        {
+          "name": "per_day_chk_high_volt_num",
+          "type": "int8",
+          "comment": "单人单日检查高压户数",
+          "pk": false
+        },
+        {
+          "name": "alr_high_volt_num",
+          "type": "int8",
+          "comment": "检查包中已添加进的高压用户数",
+          "pk": false
+        },
+        {
+          "name": "alr_low_volt_num",
+          "type": "int8",
+          "comment": "检查包中已添加进的低压用户数",
+          "pk": false
+        },
+        {
+          "name": "rule_scope",
+          "type": "int8",
+          "comment": "规则范围（米）",
+          "pk": false
+        },
+        {
+          "name": "plan_check_date",
+          "type": "timestamp",
+          "comment": "该检查包的计划检查日期",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        }
+      ]
+    },
+    {
+      "name": "mk_sv_ck_check_template",
+      "comment": "检查模板",
+      "columns": [
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "temp_id",
+          "type": "varchar(64)",
+          "comment": "模板标识",
+          "pk": true
+        },
+        {
+          "name": "temp_name",
+          "type": "varchar(256)",
+          "comment": "模板名称",
+          "pk": false
+        },
+        {
+          "name": "check_cate_code",
+          "type": "varchar(16)",
+          "comment": "检查类别代码",
+          "pk": false
+        },
+        {
+          "name": "use_flag",
+          "type": "varchar(16)",
+          "comment": "使用标志",
+          "pk": false
+        },
+        {
+          "name": "make_person",
+          "type": "varchar(256)",
+          "comment": "制定人",
+          "pk": false
+        },
+        {
+          "name": "make_time",
+          "type": "time",
+          "comment": "制定时间",
+          "pk": false
+        },
+        {
+          "name": "memo",
+          "type": "varchar(8000)",
+          "comment": "备注",
+          "pk": false
+        },
+        {
+          "name": "elec_high_risk_flag",
+          "type": "varchar(16)",
+          "comment": "用电高风险标志",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        }
+      ]
+    },
+    {
+      "name": "mk_sv_ck_checker",
+      "comment": "",
+      "columns": []
+    },
+    {
+      "name": "mk_cu_ck_checker",
+      "comment": "用电检查员",
+      "columns": [
+        {
+          "name": "dist_code",
+          "type": "varchar(8)",
+          "comment": "分片键代码",
+          "pk": false
+        },
+        {
+          "name": "electricity_checker_id",
+          "type": "varchar(64)",
+          "comment": "用电检查员标识",
+          "pk": true
+        },
+        {
+          "name": "person_id",
+          "type": "varchar(64)",
+          "comment": "人员标识",
+          "pk": false
+        },
+        {
+          "name": "birth_date",
+          "type": "timestamp",
+          "comment": "出生日期",
+          "pk": false
+        },
+        {
+          "name": "name",
+          "type": "varchar(256)",
+          "comment": "姓名",
+          "pk": false
+        },
+        {
+          "name": "sex_code",
+          "type": "varchar(16)",
+          "comment": "性别代码",
+          "pk": false
+        },
+        {
+          "name": "work_time",
+          "type": "timestamp",
+          "comment": "工作时间",
+          "pk": false
+        },
+        {
+          "name": "edu",
+          "type": "varchar(32)",
+          "comment": "学历",
+          "pk": false
+        },
+        {
+          "name": "profe_name",
+          "type": "varchar(256)",
+          "comment": "专业名称",
+          "pk": false
+        },
+        {
+          "name": "on_duty_flag",
+          "type": "varchar(16)",
+          "comment": "在岗标志",
+          "pk": false
+        },
+        {
+          "name": "posit_code",
+          "type": "varchar(32)",
+          "comment": "岗位编码",
+          "pk": false
+        },
+        {
+          "name": "prof_title_name",
+          "type": "varchar(256)",
+          "comment": "职称名",
+          "pk": false
+        },
+        {
+          "name": "ski_level_code",
+          "type": "varchar(32)",
+          "comment": "技能等级代码",
+          "pk": false
+        },
+        {
+          "name": "qual_level_code",
+          "type": "varchar(16)",
+          "comment": "资格等级代码",
+          "pk": false
+        },
+        {
+          "name": "chek_cert_no",
+          "type": "varchar(64)",
+          "comment": "检查证编号",
+          "pk": false
+        },
+        {
+          "name": "cert_org",
+          "type": "varchar(128)",
+          "comment": "发证单位",
+          "pk": false
+        },
+        {
+          "name": "cert_date",
+          "type": "timestamp",
+          "comment": "发证日期",
+          "pk": false
+        },
+        {
+          "name": "cert_valid_date",
+          "type": "timestamp",
+          "comment": "证书有效日期",
+          "pk": false
+        },
+        {
+          "name": "memo",
+          "type": "varchar(8000)",
+          "comment": "备注",
+          "pk": false
+        },
+        {
+          "name": "org_name",
+          "type": "varchar(256)",
+          "comment": "单位名称",
+          "pk": false
+        },
+        {
+          "name": "chg_reas",
+          "type": "text",
+          "comment": "变更原因",
+          "pk": false
+        },
+        {
+          "name": "department",
+          "type": "varchar(256)",
+          "comment": "所在部门",
+          "pk": false
+        },
+        {
+          "name": "work_group",
+          "type": "varchar(128)",
+          "comment": "所在班组",
+          "pk": false
+        },
+        {
+          "name": "cert_expire_flag",
+          "type": "varchar(16)",
+          "comment": "证书过期标志",
+          "pk": false
+        },
+        {
+          "name": "person_no",
+          "type": "varchar(64)",
+          "comment": "人员编号",
+          "pk": false
+        },
+        {
+          "name": "void_flag",
+          "type": "varchar(16)",
+          "comment": "作废标志",
+          "pk": false
+        },
+        {
+          "name": "void_reas",
+          "type": "varchar(4000)",
+          "comment": "作废原因",
+          "pk": false
+        },
+        {
+          "name": "void_operator",
+          "type": "varchar(32)",
+          "comment": "作废操作人",
+          "pk": false
+        },
+        {
+          "name": "void_time",
+          "type": "timestamp",
+          "comment": "作废时间",
+          "pk": false
+        },
+        {
+          "name": "creator_id",
+          "type": "varchar(32)",
+          "comment": "创建人ID",
+          "pk": false
+        },
+        {
+          "name": "create_time",
+          "type": "timestamp",
+          "comment": "创建时间",
+          "pk": false
+        },
+        {
+          "name": "modifier_id",
+          "type": "varchar(32)",
+          "comment": "修改人ID",
+          "pk": false
+        },
+        {
+          "name": "modify_time",
+          "type": "timestamp",
+          "comment": "修改时间",
+          "pk": false
+        },
+        {
+          "name": "data_source",
+          "type": "varchar(64)",
+          "comment": "数据来源",
+          "pk": false
+        },
+        {
+          "name": "optimistic_lock_version",
+          "type": "int8",
+          "comment": "乐观锁版本",
+          "pk": false
+        },
+        {
+          "name": "area_code",
+          "type": "varchar(8)",
+          "comment": "地区编码",
+          "pk": false
+        },
+        {
+          "name": "supply_org_code",
+          "type": "varchar(20)",
+          "comment": "供电单位编码",
+          "pk": false
+        },
+        {
+          "name": "login_acct",
+          "type": "varchar(256)",
+          "comment": "登陆账号",
+          "pk": false
+        }
+      ]
+    }
+  ]
+}

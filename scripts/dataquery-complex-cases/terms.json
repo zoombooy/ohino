@@ -1,0 +1,54 @@
+{
+  "source": "从南网用检真实数据 distinct 值核对得到（2026-12-02）",
+  "terms": [
+    {
+      "term": "佛山供电局",
+      "meaning": "地区编码 area_code = '030600'；供电单位编码 supply_org_code 以 '0306' 开头。不要用 FS 或 4405。",
+      "columns": ["area_code", "supply_org_code"]
+    },
+    {
+      "term": "周期检查",
+      "meaning": "计划分类代码 plan_sort_code = '1'。",
+      "columns": ["plan_sort_code"]
+    },
+    {
+      "term": "专项检查",
+      "meaning": "计划分类代码 plan_sort_code = '2'。",
+      "columns": ["plan_sort_code"]
+    },
+    {
+      "term": "年度计划",
+      "meaning": "计划类型代码 plan_type_code = 'YEAR'，统计周期/专项计划时排除。",
+      "columns": ["plan_type_code"]
+    },
+    {
+      "term": "2026年11月计划",
+      "meaning": "计划主表用 plan_y = 2026 AND plan_m = 11；计划明细用 plan_check_date >= '2026-11-01' AND < '2026-12-01'。",
+      "columns": ["plan_y", "plan_m", "plan_check_date"]
+    },
+    {
+      "term": "已派工",
+      "meaning": "计划明细 wo_no 非空且不等于空串；dispatch_type 的 1/01 也表示已派工，但以 wo_no 为主。",
+      "columns": ["wo_no", "dispatch_type"]
+    },
+    {
+      "term": "待派工",
+      "meaning": "计划明细 wo_no 为空或空串。",
+      "columns": ["wo_no"]
+    },
+    {
+      "term": "检查记录",
+      "meaning": "mk_sv_ck_check_record 通过 plan_deta_id 关联计划明细；检查日期用 check_time。",
+      "columns": ["plan_deta_id", "check_time"]
+    },
+    {
+      "term": "一单多户",
+      "meaning": "同一 wo_no 下 DISTINCT elec_cust_no > 1；否则为一单一户。",
+      "columns": ["wo_no", "elec_cust_no"]
+    },
+    {
+      "term": "组织层级",
+      "meaning": "当前元数据中没有组织层级表，无法严格判定‘同一组织分支’；只能用 supply_org_code 编码前缀近似，并明确说明限制。"
+    }
+  ]
+}
