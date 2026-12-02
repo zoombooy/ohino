@@ -72,6 +72,8 @@
   "harnessModuleDesc": "Use the DeepSeek coding assistant",
   "workbenchModule": "Workbench",
   "workbenchModuleDesc": "Connect third-party R&D systems",
+  "dataqueryModule": "Data Query",
+  "dataqueryModuleDesc": "Connect business databases and query them in natural language",
   "historyModule": "History",
   "historyModuleDesc": "Review past conversations",
   "scheduleModule": "Schedule",

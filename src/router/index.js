@@ -60,6 +60,11 @@ export const routes = [
     component: () => import('@/views/workbench/WorkbenchView.vue')
   },
   {
+    path: '/dataquery',
+    name: 'dataquery',
+    component: () => import('@/views/dataquery/DataQueryView.vue')
+  },
+  {
     path: '/harness',
     name: 'harness',
     component: DeepSeekHarness

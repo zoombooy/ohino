@@ -36,6 +36,7 @@ import { listToolLogs, getToolHealth } from './agent/memory.js'
 import { diagnose as flywheelDiagnose, runOptimization, promoteRun, rollbackRun } from './flywheel.js'
 import * as workbench from './workbench.js'
 import * as workbenchAutopilot from './workbench-autopilot.js'
+import * as dataquery from './dataquery/service.js'
 import { sanitizeReportUiAction } from './report-ui-actions.js'
 import { sanitizeCapabilityUiAction } from './workbench-capability-ui.js'
 import { invokeCapability, listExecutableCapabilities } from './workbench-capability.js'
@@ -896,6 +897,70 @@ export function registerCommands(mainWindow) {
       return { success: false, error: e.message }
     }
   })
+
+  // ===== 智能问数：数据源、元数据、口径、示例与受控查询 =====
+  // 数据源增删会改变 Agent 工具组的可见性，需要让运行中的 Harness 按新签名重建工具清单
+  const syncHarnessAfterDataqueryChange = () => {
+    syncHarnessConfigurationIfRunning().catch(error => {
+      console.warn('[Commands] Failed to sync Harness after dataquery change:', error.message)
+    })
+  }
+  // 统一包装：service 层以带 code 的 Error 表示失败，这里转成 { success, error, code }，不向前端抛异常。
+  // pick 指定成功结果的字段名，让前端按语义取值（datasource / page / detail …）。
+  const dq = (fn, pick = 'result') => async (_event, args) => {
+    try {
+      return { success: true, [pick]: await fn(args || {}) }
+    } catch (e) {
+      return { success: false, error: e.message, code: e.code || null }
+    }
+  }
+  // 数据源增删后同步 Harness；放在包装之外，避免其它命令也触发重建
+  const dqWithHarnessSync = (fn, pick) => async (_event, args) => {
+    const response = await dq(fn, pick)(_event, args)
+    if (response.success) syncHarnessAfterDataqueryChange()
+    return response
+  }
+
+  ipcMain.handle('dataquery_list', dq(() => dataquery.listDatasourcesWithDrivers(), 'data'))
+  ipcMain.handle('dataquery_save', dqWithHarnessSync(input => dataquery.saveDatasource(input), 'datasource'))
+  ipcMain.handle('dataquery_delete', dqWithHarnessSync(input => dataquery.deleteDatasource(input.id)))
+  ipcMain.handle('dataquery_test', dq(input => dataquery.testDatasource(input.id)))
+  ipcMain.handle('dataquery_scan', dq(input => dataquery.scanDatasource(input.id)))
+
+  ipcMain.handle('dataquery_list_tables', dq(input => dataquery.listTables(input), 'page'))
+  ipcMain.handle('dataquery_get_table', dq(input => dataquery.getTableDetail(input.tableId), 'detail'))
+  ipcMain.handle('dataquery_update_table', dq(input => dataquery.updateTableAnnotation(input.tableId, input.patch), 'detail'))
+  ipcMain.handle('dataquery_update_column', dq(input => dataquery.updateColumnAnnotation(input.columnId, input.patch), 'detail'))
+  ipcMain.handle('dataquery_annotate_table', dq(input => dataquery.suggestAnnotation(input.tableId, input.model)))
+  ipcMain.handle('dataquery_apply_annotation', dq(
+    input => dataquery.applyAnnotation(input.tableId, { fillEmpty: input.fillEmpty !== false })))
+  ipcMain.handle('dataquery_sample_table', dq(
+    input => dataquery.getTableSample(
+      { datasourceId: input.datasourceId, schemaName: input.schemaName, tableName: input.tableName },
+      { rows: input.rows }),
+    'sample'))
+
+  ipcMain.handle('dataquery_list_terms', dq(input => dataquery.listTerms(input), 'terms'))
+  ipcMain.handle('dataquery_save_term', dq(input => dataquery.saveTerm(input), 'term'))
+  ipcMain.handle('dataquery_delete_term', dq(input => dataquery.deleteTerm(input.id)))
+  ipcMain.handle('dataquery_list_examples', dq(input => dataquery.listExamples(input), 'examples'))
+  ipcMain.handle('dataquery_save_example', dq(input => dataquery.saveExample(input), 'example'))
+  ipcMain.handle('dataquery_delete_example', dq(input => dataquery.deleteExample(input.id)))
+  ipcMain.handle('dataquery_search', dq(input => dataquery.search(input)))
+
+  // 界面控制台里的 SQL 由用户自己输入并点击执行，按“已确认”处理（channel = ui）
+  ipcMain.handle('dataquery_run_query', dq(
+    input => dataquery.runQuery({
+      datasourceId: input.datasourceId,
+      sql: input.sql,
+      maxRows: input.maxRows,
+      timeoutMs: input.timeoutMs,
+      channel: 'ui'
+    })))
+  ipcMain.handle('dataquery_explain_sql', dq(input => dataquery.explainSql(input)))
+  ipcMain.handle('dataquery_list_query_logs', dq(input => dataquery.listQueryLogs(input), 'logs'))
+  ipcMain.handle('dataquery_list_adoptable', dq(input => dataquery.listAdoptableQueries(input), 'queries'))
+  ipcMain.handle('dataquery_adopt_query', dq(input => dataquery.adoptQuery(input), 'example'))
 
   ipcMain.handle('get_notes', (_event, args) => {
     return db.getNotes(args?.knowledgeBaseId, args?.notebookId)

@@ -47,7 +47,7 @@ const BUILTIN_SKILLS_SRC_DIR = path.resolve(__dirname, '..', '..', 'public', 'sk
 
 // 内置技能清单：这些技能随应用内置（public/skills/ 同名目录），
 // 用户不可删除；被删除后可通过"恢复默认 SKILL"重新还原
-export const BUILTIN_SKILLS = ['docx', 'marp-slide', 'pdf', 'pptx', 'skill-creator', 'xlsx']
+export const BUILTIN_SKILLS = ['docx', 'marp-slide', 'pdf', 'pptx', 'skill-creator', 'xlsx', 'data-query']
 
 /**
  * 判断指定技能是否为内置技能

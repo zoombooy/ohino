@@ -18,7 +18,7 @@ import {
   releaseLocalMcpServer
 } from '../agent/mcp.js'
 import { listRegisteredTools } from '../agent/tools/registry.js'
-import { filterVisibleTools, toolVisibilitySignature } from '../agent/tools/visibility.js'
+import { filterVisibleTools, toolVisibilitySignature, visibilityStateFrom } from '../agent/tools/visibility.js'
 import {
   MCP_SERVER_NAME as TOOL_BRIDGE_SERVER_NAME,
   buildHarnessToolManifest,
@@ -109,6 +109,7 @@ function harnessPaths() {
     // 插件随应用一起打包，不再复制到 DSH home，避免版本漂移。
     approvalPlugin: path.resolve(__dirname, '..', '..', 'plugins', 'o-hino-tools', 'index.js'),
     knowledgePlugin: path.resolve(__dirname, '..', '..', 'plugins', 'o-hino-knowledge', 'index.js'),
+    dataQueryPlugin: path.resolve(__dirname, '..', '..', 'plugins', 'o-hino-dataquery', 'index.js'),
     // Harness 会话摘录写入 o-hino 的 /memories/ 目录，另一套 Agent 也能读到。
     memoryFile: path.join(getMemoryDir(), 'HARNESS.md')
   }
@@ -271,23 +272,21 @@ function harnessSignature(model, theme, locale, toolVisibility = '') {
   return JSON.stringify([modelSignature(model), theme, locale, toolVisibility])
 }
 
-/** 当前工作台工具可见性签名：连接器数量变化时改变，触发 Harness 重建工具清单 */
+/** 当前工具组可见性签名：连接器或数据源数量变化时改变，触发 Harness 重建工具清单 */
 function currentToolVisibilitySignature() {
   try {
-    return toolVisibilitySignature({ workbenchConnectorCount: workbenchDb.listWorkbenchConnectors().length })
+    return toolVisibilitySignature(visibilityStateFrom(workbenchDb))
   } catch (_e) {
     // db 尚未初始化时按 0 处理，不影响启动
-    return toolVisibilitySignature({ workbenchConnectorCount: 0 })
+    return toolVisibilitySignature({})
   }
 }
 
 function mcpToolConfiguration() {
-  // 与对话 Agent 共用同一可见性规则：没有工作台系统时不暴露工作台工具组。
+  // 与对话 Agent 共用同一可见性规则：没有工作台系统时不暴露工作台工具组，没有数据源时不暴露问数工具组。
   let definitions = listRegisteredTools()
   try {
-    definitions = filterVisibleTools(definitions, {
-      workbenchConnectorCount: workbenchDb.listWorkbenchConnectors().length
-    })
+    definitions = filterVisibleTools(definitions, visibilityStateFrom(workbenchDb))
   } catch (_e) { /* db 未初始化时用全量定义，不阻断 Harness 启动 */ }
   const manifest = buildHarnessToolManifest(definitions, { serverName: MCP_SERVER_NAME })
   return {
@@ -323,6 +322,20 @@ async function retrieveKnowledgeForLocalTool(args = {}) {
   }
 }
 
+// 本地 PluginHost 的问数上下文工具：复用智能问数的检索，只有命中表名 / 业务名 / 同义词这类强字段时
+// 才返回内容，插件据此决定是否把“候选表 + 指标口径 + 已验证示例”并入本轮输入。
+// 只挂在本地宿主上：完整 DSH 通道默认关闭，且那里没有对应的内部工具，接入后也只会静默降级。
+async function searchDataContextForLocalTool(args = {}) {
+  const query = typeof args.query === 'string' ? args.query : ''
+  if (!query.trim()) return '未检索到相关的表：query 不能为空'
+  try {
+    const service = await import('../dataquery/service.js')
+    return await service.searchForInjection(query) || '未检索到相关的表、口径或示例。'
+  } catch (error) {
+    return `问数上下文检索失败: ${error.message}`
+  }
+}
+
 function ensurePluginHost() {
   if (pluginHost) return pluginHost
   const paths = harnessPaths()
@@ -354,12 +367,26 @@ function ensurePluginHost() {
           captureUser: false,
           memoryFile: paths.memoryFile
         }
+      },
+      {
+        id: 'builtin-o-hino-dataquery',
+        label: 'o-hino 智能问数注入',
+        spec: pathToFileURL(paths.dataQueryPlugin).href,
+        config: {
+          toolName: `mcp__${MCP_SERVER_NAME}__search_data_context`,
+          preStepTimeoutMs: 800,
+          maxQueryChars: 500
+        }
       }
     ],
     tools: [{
       name: `mcp__${MCP_SERVER_NAME}__retrieve_knowledge`,
       description: '从 o-hino 本地知识库检索相关内容',
       handler: retrieveKnowledgeForLocalTool
+    }, {
+      name: `mcp__${MCP_SERVER_NAME}__search_data_context`,
+      description: '检索与问题相关的表结构、指标口径和已验证示例',
+      handler: searchDataContextForLocalTool
     }],
     onEvent: (channel, payload) => {
       if (mainWindow && !mainWindow.isDestroyed()) {

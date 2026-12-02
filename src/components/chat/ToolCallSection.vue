@@ -51,6 +51,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 
 const props = defineProps({
@@ -60,6 +61,8 @@ const props = defineProps({
   status: { type: String, default: 'running' },
   defaultCollapsed: { type: Boolean, default: false }
 })
+
+const { t } = useI18n()
 
 const collapsed = ref(props.defaultCollapsed)
 
@@ -89,6 +92,29 @@ const ACTION_LABELS = {
   layout_drawing: '自动布局绘图'
 }
 
+// 智能问数工具：文案走 i18n（dataquery.tool / dataquery.arg）。上面两张表是早期写法，这里不去改动它们。
+// 值是 i18n 键的后缀，而不是写死的文案
+const DATAQUERY_TOOLS = {
+  db_list_datasources: 'list',
+  db_search_metadata: 'search',
+  db_get_table_detail: 'detail',
+  db_lookup_terms: 'terms',
+  db_find_examples: 'examples',
+  db_explain_sql: 'explain',
+  db_query: 'query',
+  db_query_large: 'queryLarge'
+}
+const DATAQUERY_ARGS = {
+  datasourceId: 'datasource', sql: 'sql', tableId: 'tableId', tableName: 'tableName',
+  schemaName: 'schema', maxRows: 'maxRows', topK: 'topK'
+}
+
+function argLabel(key) {
+  if (ARG_LABELS[key]) return ARG_LABELS[key]
+  const suffix = DATAQUERY_ARGS[key]
+  return suffix ? t(`dataquery.arg.${suffix}`) : key
+}
+
 const STATUS_PREFIX = {
   running: '',
   pending_approval: '等待批准 · ',
@@ -97,7 +123,9 @@ const STATUS_PREFIX = {
 }
 
 const titleText = computed(() => {
-  const action = ACTION_LABELS[props.toolName] || `调用 ${props.toolName}`
+  const dataqueryTool = DATAQUERY_TOOLS[props.toolName]
+  const action = ACTION_LABELS[props.toolName]
+    || (dataqueryTool ? t(`dataquery.tool.${dataqueryTool}`) : `调用 ${props.toolName}`)
   const prefix = STATUS_PREFIX[props.status] || ''
   return prefix + action
 })
@@ -161,7 +189,7 @@ const argEntries = computed(() => {
       value = String(val)
     }
     return {
-      key: ARG_LABELS[key] || key,
+      key: argLabel(key),
       value,
       isLong: value.length > 60 || typeof val === 'object'
     }
