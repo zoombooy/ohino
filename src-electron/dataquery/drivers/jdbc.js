@@ -52,6 +52,19 @@ const DIALECTS = {
   }
 }
 
+/**
+ * PostgreSQL 驱动只注册 jdbc:postgresql: 协议；界面给 GaussDB 预填的是 jdbc:gaussdb:，
+ * 直接交给 DriverManager 会报 "No suitable driver"。兼容协议后仍走同一套 PG 方言与护栏。
+ * 用户显式选了非 PG 驱动类（如华为官方驱动）时原样保留 URL。
+ */
+export function normalizeJdbcUrl(url, driverClass) {
+  const value = String(url || '')
+  if (driverClass === 'org.postgresql.Driver' && /^jdbc:gaussdb:/i.test(value)) {
+    return value.replace(/^jdbc:gaussdb:/i, 'jdbc:postgresql:')
+  }
+  return value
+}
+
 /** 按 JDBC URL 推断默认驱动类（DBX 式：多数情况用户不必填驱动类） */
 export function inferDriverClass(url) {
   const value = String(url || '').toLowerCase()
@@ -158,8 +171,12 @@ export default {
         pending.delete(String(response.id))
         if (response.ok) item.resolve(response.data || {})
         else {
-          const code = response.error?.code || 'BRIDGE_ERROR'
-          item.reject(queryError(response.error?.message || 'JDBC 桥返回错误', code))
+          // Java 桥错误体是平铺的 { code, error, sqlState }；兼容嵌套 { error: { code, message } } 写法
+          const code = response.error?.code || response.code || 'BRIDGE_ERROR'
+          const message = response.error?.message
+            || (typeof response.error === 'string' ? response.error : '')
+            || 'JDBC 桥返回错误'
+          item.reject(queryError(response.sqlState ? `${message}（SQLState=${response.sqlState}）` : message, code))
         }
       }
     }
@@ -199,9 +216,11 @@ export default {
 
     // 密码只走 stdin 的 open 请求，不进 java 进程参数
     const candidates = []
-    if (driverClass) candidates.push({ driverClass, url })
+    if (driverClass) candidates.push({ driverClass, url: normalizeJdbcUrl(url, driverClass) })
     // 兜底候选：同一产品不同发行版类名不同，让桥依次尝试
-    if (driverClass === 'org.postgresql.Driver') candidates.push({ driverClass: 'org.opengauss.Driver', url })
+    if (driverClass === 'org.postgresql.Driver') {
+      candidates.push({ driverClass: 'org.opengauss.Driver', url: normalizeJdbcUrl(url, 'org.opengauss.Driver') })
+    }
     const opened = await request('open', {
       candidates,
       user: String(credential?.username || ''),

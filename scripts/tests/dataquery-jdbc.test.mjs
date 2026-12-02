@@ -6,7 +6,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import jdbcDriver, { inferDriverClass } from '../../src-electron/dataquery/drivers/jdbc.js'
+import jdbcDriver, { inferDriverClass, normalizeJdbcUrl } from '../../src-electron/dataquery/drivers/jdbc.js'
 import {
   setJdbcJarDir, getJdbcJarDir, importJdbcJar, listJdbcJars, getJdbcJar, deleteJdbcJar
 } from '../../src-electron/dataquery/jdbcJars.js'
@@ -64,6 +64,18 @@ test('JDBC URL 推断驱动类：GaussDB / PostgreSQL / Oracle / 达梦', () => 
   assert.equal(inferDriverClass('unknown://x'), '')
 })
 
+test('JDBC URL 归一化：PG 驱动接管 gaussdb 协议，官方驱动保留原 URL', () => {
+  assert.equal(
+    normalizeJdbcUrl('jdbc:gaussdb://172.33.0.1:8017/yxzhdb', 'org.postgresql.Driver'),
+    'jdbc:postgresql://172.33.0.1:8017/yxzhdb'
+  )
+  assert.equal(
+    normalizeJdbcUrl('jdbc:gaussdb://172.33.0.1:8017/yxzhdb', 'com.huawei.gaussdb.jdbc.Driver'),
+    'jdbc:gaussdb://172.33.0.1:8017/yxzhdb'
+  )
+  assert.equal(normalizeJdbcUrl('jdbc:postgresql://h/db', 'org.postgresql.Driver'), 'jdbc:postgresql://h/db')
+})
+
 // ========== 假 Java 进程：验证 JSON-RPC 协议与只读传递 ==========
 
 /**
@@ -82,7 +94,11 @@ function fakeBridge(responder) {
       requests.push(req)
       const response = responder(req)
       if (response !== undefined) {
-        child.stdout.write(JSON.stringify({ id: req.id, ok: response.ok !== false, ...(response.ok === false ? { error: response.error } : { data: response.data }) }) + '\n')
+        child.stdout.write(JSON.stringify({
+          id: req.id,
+          ok: response.ok !== false,
+          ...(response.ok === false ? { ...response, id: req.id, ok: false } : { data: response.data })
+        }) + '\n')
       }
     }
   })
@@ -113,7 +129,7 @@ test('JDBC 驱动：open 传密码走 stdin、query/explain/元数据按协议�
   const open = requests.find(r => r.op === 'open')
   assert.equal(open.password, 'secret')
   assert.equal(open.user, 'reader')
-  assert.deepEqual(open.candidates[0], { driverClass: 'org.postgresql.Driver', url: 'jdbc:gaussdb://host:8017/db' })
+  assert.deepEqual(open.candidates[0], { driverClass: 'org.postgresql.Driver', url: 'jdbc:postgresql://host:8017/db' })
   assert.deepEqual(open.includeSchemas, ['yxyth_yj'])
 
   const tables = await conn.listTables()
@@ -150,6 +166,21 @@ test('JDBC 驱动：桥返回错误时转成带 code 的 queryError', async () =
   const conn = await jdbcDriver.open({ url: 'jdbc:gaussdb://h/db' }, {}, { spawn: () => child })
   await assert.rejects(() => conn.query('SELECT 1'), error => error.code === 'SQL_REJECTED' && /桥拒绝/.test(error.message))
   await conn.close()
+})
+
+test('JDBC 驱动：Java 桥平铺错误体 { code, error, sqlState } 能还原真实原因', async () => {
+  const { child } = fakeBridge(req => {
+    if (req.op === 'open') {
+      return { ok: false, code: 'CONNECT_FAILED', error: '连接被拒绝：127.0.0.1:1', sqlState: '08006' }
+    }
+    return commonResponses(req)
+  })
+  await assert.rejects(
+    () => jdbcDriver.open({ url: 'jdbc:gaussdb://127.0.0.1:1/db' }, {}, { spawn: () => child }),
+    error => error.code === 'CONNECT_FAILED'
+      && /连接被拒绝/.test(error.message)
+      && /SQLState=08006/.test(error.message)
+  )
 })
 
 test('JDBC 驱动：缺少 URL / JAR 时给出明确错误', async () => {

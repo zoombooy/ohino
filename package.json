@@ -12,6 +12,7 @@
   "scripts": {
     "test": "node --test scripts/tests/*.mjs",
     "jdbc:bridge:build": "node scripts/build-jdbc-bridge.mjs",
+    "verify:jdbc": "node scripts/verify-dataquery-jdbc.mjs",
     "harness:migrate": "node scripts/migrate-harness-config.mjs",
     "openui:probe": "node scripts/openui-model-probe.mjs",
     "dev": "vite",
