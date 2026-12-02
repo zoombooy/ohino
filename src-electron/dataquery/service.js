@@ -35,6 +35,9 @@ import { serializeRows } from './format.js'
 
 const log = createLogger('DataQuery')
 
+// 未限定 Schema 时允许直接枚举的表的上限；超过则要求用户指定扫描范围
+const MAX_UNSCOPED_TABLES = 1000
+
 const TERM_KINDS = ['metric', 'term', 'mapping']
 const TERM_FIELDS = [[4, entry => entry.name], [3.5, entry => entry.aliases], [1, entry => entry.definition], [0.8, entry => entry.notes]]
 const EXAMPLE_FIELDS = [[3, entry => entry.question], [0.6, entry => entry.sql]]
@@ -293,6 +296,17 @@ export async function testConnectionConfig(input = {}) {
 }
 
 /**
+ * 校验扫描范围：JDBC 桥白名单为空时会枚举全库，大库上会超时。
+ * 超过阈值时直接给出可操作提示，避免让用户等 60s 超时。
+ */
+export function assertScanScope({ driverId, schemaWhitelist }, tableCount) {
+  if (driverId !== 'jdbc' || (schemaWhitelist || []).length || tableCount <= MAX_UNSCOPED_TABLES) return
+  throw Object.assign(new Error(
+    `未限定 Schema，已发现 ${tableCount} 张表，全库扫描会超时。请在数据源编辑的「库(Schema)白名单」中填入目标 Schema（多个用逗号分隔）后重试。`
+  ), { code: 'SCHEMA_SCOPE_REQUIRED' })
+}
+
+/**
  * 收集列与外键。JDBC 桥在 schema 白名单为空时会退回 getColumns("%") 全库扫描，
  * 大库上单请求 60s 超时；改为按已扫到的 schema 分批查询，每批只查一个 schema。
  * 其余驱动沿用一次性全量查询（驱动自身的 schema 过滤已生效）。
@@ -336,6 +350,7 @@ export async function scanDatasource(id, { onProgress } = {}) {
     const stats = await withConnection(datasource, driver, async conn => {
       onProgress?.({ stage: 'tables' })
       const rawTables = await conn.listTables({ withRowCounts: !!driver.rowCountsCheap })
+      assertScanScope({ driverId: driver.id, schemaWhitelist: datasource.schemaWhitelist }, rawTables.length)
       onProgress?.({ stage: 'columns', tables: rawTables.length })
       const { columns, foreignKeys } = await collectColumnsForTables(conn, rawTables, {
         batchedBySchema: driver.id === 'jdbc'

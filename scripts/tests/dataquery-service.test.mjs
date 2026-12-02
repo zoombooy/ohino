@@ -104,6 +104,15 @@ test('数据源：校验、加密存储、局部更新不清空连接信息', as
   assert.equal(withDrivers.drivers.find(d => d.id === 'sqlite').available, true)
 })
 
+test('扫描范围保护：JDBC 未限定 Schema 且表数过大时给出可操作提示', () => {
+  const scope = { driverId: 'jdbc', schemaWhitelist: [] }
+  assert.doesNotThrow(() => service.assertScanScope(scope, 1000))
+  assert.throws(() => service.assertScanScope(scope, 48831), errorCode('SCHEMA_SCOPE_REQUIRED'))
+  assert.throws(() => service.assertScanScope(scope, 48831), /库\(Schema\)白名单/)
+  assert.doesNotThrow(() => service.assertScanScope({ driverId: 'jdbc', schemaWhitelist: ['yth_kf_yj_l'] }, 48831))
+  assert.doesNotThrow(() => service.assertScanScope({ driverId: 'sqlite', schemaWhitelist: [] }, 48831))
+})
+
 test('JDBC 元数据扫描：按 schema 分批查列，避免全库 getColumns 超时', async () => {
   const calls = []
   const conn = {
