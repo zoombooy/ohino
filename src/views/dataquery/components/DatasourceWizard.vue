@@ -18,6 +18,9 @@
         <!-- 第一步：选数据库类型（DBX 式分类侧栏 + 卡片网格 + 搜索） -->
         <div v-if="step === 0" class="picker">
           <aside class="picker-cats">
+            <button type="button" class="cat-btn" :class="{ active: category === '' }" @click="category = ''">
+              {{ t('dataquery.wizard.catAll') }}
+            </button>
             <button
               v-for="cat in CATEGORIES"
               :key="cat.id"
@@ -26,29 +29,40 @@
               :class="{ active: category === cat.id }"
               @click="category = cat.id"
             >{{ t(cat.labelKey) }}</button>
-            <button type="button" class="cat-btn" :class="{ active: category === '' }" @click="category = ''">
-              {{ t('dataquery.wizard.catAll') }}
-            </button>
           </aside>
           <div class="picker-main">
-            <input
-              v-model="query"
-              type="search"
-              class="dq-input picker-search"
-              :placeholder="t('dataquery.wizard.searchPlaceholder')"
-            />
-            <div class="type-grid">
+            <div class="picker-toolbar">
+              <div class="view-toggle">
+                <button type="button" class="view-btn" :class="{ active: viewMode === 'grid' }" :title="t('dataquery.wizard.gridView')" @click="viewMode = 'grid'">▦</button>
+                <button type="button" class="view-btn" :class="{ active: viewMode === 'list' }" :title="t('dataquery.wizard.listView')" @click="viewMode = 'list'">☰</button>
+              </div>
+              <input
+                v-model="query"
+                type="search"
+                class="dq-input picker-search"
+                :placeholder="t('dataquery.wizard.searchPlaceholder')"
+              />
+              <button type="button" class="jdbc-entry" @click="chooseType(getDbType('jdbc'))">
+                <img src="/icons/database/jdbcx.svg" alt="" />
+                {{ t('dataquery.wizard.jdbcEntry') }}
+              </button>
+            </div>
+            <div class="type-grid" :class="{ list: viewMode === 'list' }">
               <button
                 v-for="item in filtered"
                 :key="item.id"
                 type="button"
                 class="type-card"
-                :class="{ active: selectedType?.id === item.id }"
+                :class="{ active: selectedType?.id === item.id, unsupported: !item.supported }"
+                :title="item.supported ? '' : t('dataquery.wizard.notSupported')"
                 @click="chooseType(item)"
               >
-                <span class="type-mark">{{ item.name.slice(0, 2).toUpperCase() }}</span>
+                <span class="type-logo">
+                  <img v-if="item.iconFile" :src="item.iconFile" :alt="item.name" />
+                  <span v-else class="logo-fallback">{{ item.name.slice(0, 2) }}</span>
+                </span>
                 <span class="type-name">{{ item.name }}</span>
-                <span class="type-driver">{{ driverName(item.driverId) }}</span>
+                <span v-if="!item.supported" class="type-unsupported">{{ t('dataquery.wizard.notSupportedShort') }}</span>
               </button>
             </div>
             <p v-if="!filtered.length" class="dq-empty">{{ t('dataquery.wizard.noType') }}</p>
@@ -60,10 +74,11 @@
           <div class="form-row span-2">
             <label class="dq-label">{{ t('dataquery.wizard.selectedType') }}</label>
             <div class="chosen-type">
-              <span class="type-mark small">{{ selectedType.name.slice(0, 2).toUpperCase() }}</span>
+              <span class="type-logo small"><img v-if="selectedType.iconFile" :src="selectedType.iconFile" alt="" /></span>
               <strong>{{ selectedType.name }}</strong>
               <button type="button" class="link-btn" @click="step = 0">{{ t('dataquery.wizard.changeType') }}</button>
             </div>
+            <p v-if="!selectedType.supported" class="dq-error">{{ t('dataquery.wizard.notSupportedDetail') }}</p>
           </div>
 
           <div class="form-row span-2">
@@ -229,10 +244,13 @@
         <p v-if="formError" class="dq-error">{{ formError }}</p>
       </div>
 
+      <div v-if="step === 0" class="picker-status">
+        <span>{{ selectedType ? t('dataquery.wizard.selected', { name: selectedType.name }) : t('dataquery.wizard.noneSelected') }}</span>
+      </div>
       <div class="modal-foot">
         <button type="button" class="dq-btn" @click="$emit('close')">{{ t('dataquery.cancel') }}</button>
         <button v-if="step > 0" type="button" class="dq-btn" @click="step -= 1">{{ t('dataquery.wizard.prev') }}</button>
-        <button v-if="step === 0" type="button" class="dq-btn primary" :disabled="!selectedType" @click="goStep1">
+        <button v-if="step === 0" type="button" class="dq-btn primary" :disabled="!selectedType || !selectedType.supported" @click="goStep1">
           {{ t('dataquery.wizard.next') }}
         </button>
         <button v-else-if="step === 1" type="button" class="dq-btn primary" :disabled="saving" @click="goStep2">
@@ -252,7 +270,7 @@ import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 import UserPassFields from './UserPassFields.vue'
 import {
-  CATEGORIES, DB_TYPES, DIALECT_OPTIONS, filterDbTypes,
+  CATEGORIES, getDbType, DIALECT_OPTIONS, filterDbTypes,
   buildJdbcUrl, applyDbType, inferDbType
 } from '../datasourceCatalog.js'
 
@@ -267,6 +285,7 @@ const isEdit = computed(() => !!props.datasource?.id)
 const step = ref(0)
 const category = ref(props.datasource ? '' : 'relational')
 const query = ref('')
+const viewMode = ref('grid')
 const selectedType = ref(null)
 const formError = ref('')
 const saving = ref(false)
@@ -425,8 +444,9 @@ async function saveAndFinish() {
 function initFromDatasource() {
   const source = props.datasource || {}
   const options = source.options || {}
-  const type = inferDbType(source)
-  category.value = type ? type.category : ''
+  // 新增：停在关系型数据库分类，不预选任何卡片；编辑：按已有连接反推类型
+  const type = isEdit.value ? inferDbType(source) : null
+  category.value = isEdit.value ? (type ? type.category : '') : 'relational'
   selectedType.value = type
   Object.assign(form, emptyForm(), {
     id: source.id || '', name: source.name || '',
@@ -473,24 +493,39 @@ loadJars()
 .wizard-body { min-height: 380px; }
 .modal-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--border-color); }
 
-.picker { display: flex; gap: 16px; min-height: 380px; }
-.picker-cats { width: 132px; flex: none; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--border-color); padding-right: 12px; }
-.cat-btn { text-align: left; border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.wizard { width: min(980px, 100%); }
+.picker { display: flex; gap: 16px; min-height: 460px; }
+.picker-cats { width: 148px; flex: none; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border-color); padding-right: 12px; overflow-y: auto; }
+.cat-btn { text-align: left; border: 0; background: transparent; color: var(--text-secondary); font-size: 12px; padding: 9px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
 .cat-btn:hover { background: var(--bg-hover); }
 .cat-btn.active { background: var(--bg-hover); color: var(--accent-color, #2563eb); font-weight: 500; }
-.picker-main { flex: 1; min-width: 0; }
-.picker-search { width: 100%; margin-bottom: 14px; }
-.type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.type-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-primary); cursor: pointer; text-align: left; }
+.picker-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.picker-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.view-toggle { display: flex; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; flex: none; }
+.view-btn { border: 0; background: var(--bg-primary); color: var(--text-tertiary); font-size: 15px; width: 30px; height: 30px; cursor: pointer; line-height: 1; }
+.view-btn.active { background: var(--bg-hover); color: var(--accent-color, #2563eb); }
+.picker-search { flex: 1; }
+.jdbc-entry { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); border-radius: 6px; padding: 5px 10px; font-size: 12px; color: var(--text-secondary); cursor: pointer; white-space: nowrap; }
+.jdbc-entry:hover { border-color: var(--accent-color, #2563eb); }
+.jdbc-entry img { width: 20px; height: 20px; object-fit: contain; }
+.type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; overflow-y: auto; max-height: 430px; padding-right: 4px; align-content: start; }
+.type-grid.list { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.type-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 8px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-primary); cursor: pointer; text-align: center; min-height: 100px; }
 .type-card:hover { border-color: var(--accent-color, #2563eb); }
-.type-card.active { border-color: var(--accent-color, #2563eb); box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
-.type-mark { width: 34px; height: 34px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #fff; background: linear-gradient(135deg, #0d9488, #0891b2); }
-.type-mark.small { width: 28px; height: 28px; font-size: 10px; }
-.type-name { font-size: 13px; color: var(--text-primary); }
-.type-driver { font-size: 11px; color: var(--text-tertiary); }
+.type-card.active { border-color: var(--accent-color, #2563eb); box-shadow: 0 0 0 2px rgba(37,99,235,.15); background: var(--bg-hover); }
+.type-card.unsupported { opacity: .6; }
+.type-logo { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+.type-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.type-logo.small { width: 30px; height: 30px; }
+.logo-fallback { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.type-name { font-size: 12px; color: var(--text-primary); line-height: 1.3; word-break: break-word; }
+.type-unsupported { font-size: 10px; color: var(--text-tertiary); }
+.type-grid.list .type-card { flex-direction: row; justify-content: flex-start; text-align: left; min-height: 58px; padding: 10px 12px; }
+.type-grid.list .type-logo { width: 32px; height: 32px; flex: none; }
 .chosen-type { display: flex; align-items: center; gap: 10px; }
 .chosen-type strong { font-size: 13px; color: var(--text-primary); }
 .link-btn { border: 0; background: transparent; color: var(--accent-color, #2563eb); font-size: 12px; cursor: pointer; padding: 0; }
+.picker-status { display: flex; justify-content: flex-start; padding: 8px 20px; font-size: 12px; color: var(--text-secondary); background: var(--bg-primary); border-top: 1px solid var(--border-color); }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .form-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

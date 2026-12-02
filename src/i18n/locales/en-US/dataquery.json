@@ -266,6 +266,19 @@
     "jarNoneLabel": "Not imported",
     "confirmDeleteJar": "Delete this imported driver JAR? Connections using it will stop working.",
     "jdbcJarHint": "The JAR is copied into the app data directory; datasources only keep a reference, so it survives machine changes and repackaging.",
-    "securityNote": "Every query is checked by a read-only guardrail and audited. Keep per-query approval enabled for production databases."
+    "securityNote": "Every query is checked by a read-only guardrail and audited. Keep per-query approval enabled for production databases.",
+    "gridView": "Grid view",
+    "listView": "List view",
+    "jdbcEntry": "JDBC connection",
+    "selected": "Selected: {name}",
+    "noneSelected": "No database type selected",
+    "notSupported": "Not supported by data query yet",
+    "notSupportedShort": "No query support",
+    "notSupportedDetail": "This type is not supported by data query yet (SQL only). Choose a relational, analytics, domestic SQL database or a generic JDBC connection.",
+    "catDocument": "Document / cache / search",
+    "catGraph": "Graph / vector",
+    "catTimeseries": "Time series",
+    "catQueue": "Message queue",
+    "catRegistry": "Registry & config"
   }
 }

@@ -266,6 +266,19 @@
     "jarNoneLabel": "未导入",
     "confirmDeleteJar": "确定删除这个已导入的驱动 JAR？使用它的连接将无法打开。",
     "jdbcJarHint": "JAR 会复制到应用数据目录，数据源只保存引用，换机器或重新打包后仍可用。",
-    "securityNote": "所有查询都经过只读护栏校验并记入审计。生产库建议保持「逐条人工审批」。"
+    "securityNote": "所有查询都经过只读护栏校验并记入审计。生产库建议保持「逐条人工审批」。",
+    "gridView": "网格视图",
+    "listView": "列表视图",
+    "jdbcEntry": "JDBC 连接",
+    "selected": "已选择: {name}",
+    "noneSelected": "未选择数据库类型",
+    "notSupported": "该类型暂不支持智能问数查询",
+    "notSupportedShort": "暂不支持问数",
+    "notSupportedDetail": "该类型暂不支持智能问数（只支持 SQL 查询）。请选择关系型、数仓分析、国产数据库或 JDBC 通用连接。",
+    "catDocument": "文档/缓存/检索",
+    "catGraph": "图谱/向量",
+    "catTimeseries": "时序数据库",
+    "catQueue": "消息队列",
+    "catRegistry": "注册与配置"
   }
 }
