@@ -94,6 +94,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'dataquery_save',
       'dataquery_delete',
       'dataquery_test',
+      'dataquery_test_config',
       'dataquery_scan',
       'dataquery_list_tables',
       'dataquery_get_table',

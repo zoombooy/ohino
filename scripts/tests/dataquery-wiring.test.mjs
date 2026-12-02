@@ -79,6 +79,14 @@ test('i18n：问数页面用到的文案键在中英两份文件里都存在，�
   }
 })
 
+test('向导测试按钮：连接信息步骤的按钮调用临时配置测试命令', () => {
+  const wizard = read('src/views/dataquery/components/DatasourceWizard.vue')
+  assert.match(wizard, /@click="testConnection"/, '向导应有测试连接按钮')
+  assert.match(wizard, /invoke\('dataquery_test_config', buildPayload\(\)\)/, '测试按钮应调用临时配置测试命令')
+  assert.match(wizard, /invoke\('dataquery_save', buildPayload\(\)\)/, '保存与测试应共用同一份参数')
+  assert.match(wizard, /watch\(form,[\s\S]{0,120}connTestOk\.value = ''/, '参数变化后应清空旧测试结果')
+})
+
 test('前端入口：路由、侧边栏菜单、功能模块开关三处都登记了 dataquery', () => {
   assert.match(read('src/router/index.js'), /path: '\/dataquery'[\s\S]{0,80}views\/dataquery\/DataQueryView\.vue/)
   const menu = read('src/config/menu.js')

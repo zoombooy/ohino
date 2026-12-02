@@ -926,6 +926,7 @@ export function registerCommands(mainWindow) {
   ipcMain.handle('dataquery_save', dqWithHarnessSync(input => dataquery.saveDatasource(input), 'datasource'))
   ipcMain.handle('dataquery_delete', dqWithHarnessSync(input => dataquery.deleteDatasource(input.id)))
   ipcMain.handle('dataquery_test', dq(input => dataquery.testDatasource(input.id)))
+  ipcMain.handle('dataquery_test_config', dq(input => dataquery.testConnectionConfig(input)))
   ipcMain.handle('dataquery_scan', dq(input => dataquery.scanDatasource(input.id)))
 
   ipcMain.handle('dataquery_list_tables', dq(input => dataquery.listTables(input), 'page'))

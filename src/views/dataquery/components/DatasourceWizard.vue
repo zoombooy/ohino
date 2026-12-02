@@ -190,6 +190,16 @@
             <input id="wz-schemas" v-model="form.schemaWhitelist" class="dq-input" placeholder="sales, crm" />
             <span class="dq-hint">{{ t('dataquery.fSchemasHint') }}</span>
           </div>
+
+          <!-- 保存前验证当前填写的连接参数，不留数据、不改已有数据源状态 -->
+          <div class="form-row span-2 test-conn">
+            <button type="button" class="dq-btn" :disabled="connTesting" @click="testConnection">
+              {{ connTesting ? t('dataquery.wizard.testingConn') : t('dataquery.test') }}
+            </button>
+            <span v-if="connTestOk" class="test-result ok">{{ connTestOk }}</span>
+            <span v-else-if="connTestError" class="test-result error">{{ connTestError }}</span>
+            <span v-else class="dq-hint">{{ t('dataquery.wizard.testConnHint') }}</span>
+          </div>
         </div>
 
         <!-- 第三步：执行与安全 -->
@@ -266,7 +276,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick } from 'vue'
+import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 import UserPassFields from './UserPassFields.vue'
@@ -291,6 +301,9 @@ const selectedType = ref(null)
 const formError = ref('')
 const saving = ref(false)
 const testing = ref(false)
+const connTesting = ref(false)
+const connTestOk = ref('')
+const connTestError = ref('')
 const jars = ref([])
 const jarBusy = ref(false)
 const nameInput = ref(null)
@@ -404,36 +417,71 @@ async function deleteJar() {
   await loadJars()
 }
 
+/** 保存与“测试连接”共用同一份参数，保证测通的配置落库后行为一致 */
+function buildPayload() {
+  return {
+    id: form.id || undefined,
+    name: form.name.trim(),
+    driverId: form.driverId,
+    host: form.host.trim(),
+    port: form.driverId === 'jdbc' || form.driverId === 'sqlite' || form.driverId === 'clickhouse'
+      ? '' : (form.port === '' ? '' : Number(form.port)),
+    database: form.database.trim(),
+    username: form.username.trim(),
+    password: form.password,
+    schemaWhitelist: splitList(form.schemaWhitelist),
+    enabled: form.enabled,
+    options: {
+      approvalMode: form.approvalMode,
+      ssl: form.ssl,
+      allowSamples: form.allowSamples,
+      maskContacts: form.maskContacts,
+      sensitiveColumns: splitList(form.sensitiveColumns),
+      tableAllowlist: splitList(form.tableAllowlist),
+      maxRows: Number(form.maxRows) || 100,
+      queryTimeoutMs: (Number(form.timeoutSeconds) || 15) * 1000,
+      jdbcDriverClass: form.jdbcDriverClass.trim(),
+      jdbcJarId: form.jdbcJarId,
+      dialect: form.driverId === 'jdbc' ? form.dialect : ''
+    }
+  }
+}
+
+async function testConnection() {
+  connTestOk.value = ''
+  connTestError.value = ''
+  formError.value = ''
+  // 与“下一步”相同的必填校验，避免测一个明显不完整的配置
+  if (!form.name.trim()) { formError.value = t('dataquery.wizard.nameRequired'); return }
+  if (form.driverId === 'sqlite' && !form.database.trim()) {
+    formError.value = t('dataquery.wizard.fileRequired'); return
+  }
+  if (form.driverId === 'jdbc' && !form.host.trim()) {
+    formError.value = t('dataquery.wizard.urlRequired'); return
+  }
+  if (['mysql', 'postgres', 'mssql', 'clickhouse'].includes(form.driverId) && !form.host.trim()) {
+    formError.value = t('dataquery.wizard.hostRequired'); return
+  }
+  connTesting.value = true
+  try {
+    const res = await electronService.invoke('dataquery_test_config', buildPayload())
+    if (!res?.success) { connTestError.value = res?.error || ''; return }
+    const result = res.result
+    if (result?.ok) {
+      connTestOk.value = t(result.driverVerified ? 'dataquery.testOk' : 'dataquery.testOkExperimental', { ms: result.elapsedMs })
+    } else {
+      connTestError.value = result?.error || t('dataquery.wizard.testFailed')
+    }
+  } finally {
+    connTesting.value = false
+  }
+}
+
 async function saveAndFinish() {
   formError.value = ''
   saving.value = true
   try {
-    const res = await electronService.invoke('dataquery_save', {
-      id: form.id || undefined,
-      name: form.name.trim(),
-      driverId: form.driverId,
-      host: form.host.trim(),
-      port: form.driverId === 'jdbc' || form.driverId === 'sqlite' || form.driverId === 'clickhouse'
-        ? '' : (form.port === '' ? '' : Number(form.port)),
-      database: form.database.trim(),
-      username: form.username.trim(),
-      password: form.password,
-      schemaWhitelist: splitList(form.schemaWhitelist),
-      enabled: form.enabled,
-      options: {
-        approvalMode: form.approvalMode,
-        ssl: form.ssl,
-        allowSamples: form.allowSamples,
-        maskContacts: form.maskContacts,
-        sensitiveColumns: splitList(form.sensitiveColumns),
-        tableAllowlist: splitList(form.tableAllowlist),
-        maxRows: Number(form.maxRows) || 100,
-        queryTimeoutMs: (Number(form.timeoutSeconds) || 15) * 1000,
-        jdbcDriverClass: form.jdbcDriverClass.trim(),
-        jdbcJarId: form.jdbcJarId,
-        dialect: form.driverId === 'jdbc' ? form.dialect : ''
-      }
-    })
+    const res = await electronService.invoke('dataquery_save', buildPayload())
     if (!res?.success) { formError.value = res?.error || ''; return }
     emit('saved')
     emit('close')
@@ -475,6 +523,9 @@ function initFromDatasource() {
   }
   step.value = isEdit.value ? 1 : 0
 }
+
+// 参数变更后旧结果不再可信，清空提示
+watch(form, () => { connTestOk.value = ''; connTestError.value = '' }, { deep: true })
 
 initFromDatasource()
 loadJars()
@@ -537,4 +588,9 @@ loadJars()
 .jar-row .dq-hint { font-size: 11px; }
 .option-box { padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary); }
 .option-title { font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; font-weight: 500; }
+.test-conn { flex-direction: row; align-items: center; flex-wrap: wrap; padding-top: 2px; }
+.test-conn .dq-btn { flex: none; }
+.test-result { font-size: 12px; line-height: 1.4; }
+.test-result.ok { color: #16a34a; }
+.test-result.error { color: #dc2626; }
 </style>

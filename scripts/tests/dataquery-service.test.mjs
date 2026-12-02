@@ -188,6 +188,41 @@ test('连通性测试与元数据扫描：标注在重新扫描后保留，失�
   assert.ok(unresolved.reason.includes('no_such'))
 })
 
+test('向导临时配置测试连接：不落库、不改已有数据源状态，且与保存走同一份校验', async () => {
+  const before = service.listDatasources()
+  const statusBefore = service.getDatasource(dsId).testStatus
+
+  const ok = await service.testConnectionConfig({
+    name: '未保存的连接', driverId: 'sqlite', database: dbFile, password: ''
+  })
+  assert.equal(ok.ok, true, ok.error)
+  assert.equal(ok.driverVerified, true)
+  assert.ok(Number.isFinite(ok.elapsedMs))
+
+  const bad = await service.testConnectionConfig({
+    name: '坏连接', driverId: 'sqlite', database: path.join(dir, 'nope.db')
+  })
+  assert.equal(bad.ok, false)
+  assert.match(bad.error, /不存在|不可读/)
+
+  // 与保存相同的参数校验：缺主机 / 非法 ClickHouse 地址都返回明确的失败而不是抛异常
+  const noHost = await service.testConnectionConfig({ driverId: 'mysql', host: '' })
+  assert.equal(noHost.ok, false)
+  assert.match(noHost.error, /主机地址/)
+  const badCh = await service.testConnectionConfig({ driverId: 'clickhouse', host: 'ch.local' })
+  assert.equal(badCh.ok, false)
+  assert.match(badCh.error, /http/)
+  const badDriver = await service.testConnectionConfig({ driverId: 'nope', host: 'x' })
+  assert.equal(badDriver.ok, false)
+  assert.equal(badDriver.code, 'UNKNOWN_DRIVER')
+
+  // 测试过程不能新增数据源，也不能改动已有数据源的连通性状态
+  const after = service.listDatasources()
+  assert.equal(after.length, before.length, '临时配置测试不应创建数据源')
+  assert.equal(service.getDatasource(dsId).testStatus, statusBefore, '不应改动已有数据源的测试状态')
+  assert.ok(!JSON.stringify(ok).includes(dbFile), '返回值不带出连接参数')
+})
+
 test('检索：关键词召回、口径与示例进入上下文，无关问题不注入', async () => {
   const hit = await service.search({ query: '上个月各渠道的销售金额' })
   assert.equal(hit.reason, undefined)

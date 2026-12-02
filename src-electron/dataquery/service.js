@@ -80,6 +80,17 @@ function portOrNull(value) {
   return Number.isInteger(num) && num > 0 && num < 65536 ? num : null
 }
 
+/** 连接参数校验：保存与“测试连接”共用，保证测通的配置保存后也能连上 */
+function assertConnectionInput(driver, host, database) {
+  if (driver.id === 'clickhouse') {
+    if (!/^https?:\/\//i.test(host)) fail('ClickHouse 地址必须以 http:// 或 https:// 开头')
+  } else if (driver.id === 'sqlite') {
+    if (!database) fail('请选择 SQLite 数据库文件')
+  } else if (!host) {
+    fail('请填写数据库主机地址')
+  }
+}
+
 // ========== 数据源 ==========
 
 export function listDriversForUi() {
@@ -119,13 +130,7 @@ export function saveDatasource(input = {}) {
   const driver = requireDriver(input.driverId ?? existing?.driverId)
   const host = String(input.host ?? existing?.host ?? '').trim()
   const database = String(input.database ?? existing?.database ?? '').trim()
-  if (driver.id === 'clickhouse') {
-    if (!/^https?:\/\//i.test(host)) fail('ClickHouse 地址必须以 http:// 或 https:// 开头')
-  } else if (driver.id === 'sqlite') {
-    if (!database) fail('请选择 SQLite 数据库文件')
-  } else if (!host) {
-    fail('请填写数据库主机地址')
-  }
+  assertConnectionInput(driver, host, database)
   const driverChanged = !!existing && existing.driverId !== driver.id
   const options = normalizeOptions({ ...(existing?.options || {}), ...(input.options && typeof input.options === 'object' ? input.options : {}) })
 
@@ -191,8 +196,8 @@ function connectionConfig(datasource) {
  * 打开连接执行一个操作并确保关闭。
  * 明文密码只在这个调用栈里存在，不写日志、不进返回值。
  */
-async function withConnection(datasource, driver, fn) {
-  const credential = {
+async function withConnection(datasource, driver, fn, credentialOverride) {
+  const credential = credentialOverride || {
     username: datasource.username || '',
     password: datasource.hasPassword ? decryptSecret(db.getDataqueryDatasourceCredential(datasource.id)?.passwordEnc || '') : ''
   }
@@ -236,6 +241,55 @@ export async function testDatasource(id) {
     testedAt: new Date().toISOString()
   })
   return { ...outcome, elapsedMs: Date.now() - startedAt, datasourceId: id, driverVerified: driver.verified === true }
+}
+
+/**
+ * 用向导里尚未保存的参数做连通性测试：不写库、不改 testStatus、不留下任何数据源。
+ * 密码只在这个调用栈里以明文存在；编辑时留空表示沿用已保存的凭据。
+ * 走与 testDatasource 相同的驱动路径（SELECT 1），保证"测通即能保存使用"。
+ */
+export async function testConnectionConfig(input = {}) {
+  const startedAt = Date.now()
+  let driver
+  let datasource
+  try {
+    driver = requireDriver(input.driverId)
+    const host = String(input.host ?? '').trim()
+    const database = String(input.database ?? '').trim()
+    assertConnectionInput(driver, host, database)
+    datasource = {
+      id: '',
+      driverId: driver.id,
+      host,
+      port: portOrNull(input.port),
+      database,
+      username: String(input.username ?? '').trim(),
+      hasPassword: true,
+      schemaWhitelist: toList(input.schemaWhitelist ?? []),
+      options: normalizeOptions(input.options)
+    }
+  } catch (e) {
+    return { ok: false, elapsedMs: Date.now() - startedAt, error: e.message, code: e.code || 'CONNECT_FAILED' }
+  }
+
+  let password = String(input.password || '')
+  if (!password && input.id) {
+    const saved = db.getDataqueryDatasourceCredential(input.id)
+    password = saved?.passwordEnc ? decryptSecret(saved.passwordEnc) : ''
+  }
+
+  const credential = { username: datasource.username, password }
+  let outcome
+  try {
+    if (driver.isAvailable && !(await driver.isAvailable())) {
+      throw Object.assign(new Error(`驱动未安装：请在项目目录执行 npm install ${driver.packageName?.split('/')[0] || ''} --legacy-peer-deps`), { code: 'DRIVER_MISSING' })
+    }
+    await withConnection(datasource, driver, conn => conn.query('SELECT 1', { maxRows: 1, timeoutMs: Math.min(8000, driver.limits.autoTimeoutMs) }), credential)
+    outcome = { ok: true, error: null }
+  } catch (e) {
+    outcome = { ok: false, error: e.message, code: e.code || 'CONNECT_FAILED' }
+  }
+  return { ...outcome, elapsedMs: Date.now() - startedAt, driverVerified: driver.verified === true }
 }
 
 /**
