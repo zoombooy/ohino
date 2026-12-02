@@ -293,6 +293,28 @@ export async function testConnectionConfig(input = {}) {
 }
 
 /**
+ * 收集列与外键。JDBC 桥在 schema 白名单为空时会退回 getColumns("%") 全库扫描，
+ * 大库上单请求 60s 超时；改为按已扫到的 schema 分批查询，每批只查一个 schema。
+ * 其余驱动沿用一次性全量查询（驱动自身的 schema 过滤已生效）。
+ */
+export async function collectColumnsForTables(conn, tables, { batchedBySchema = false } = {}) {
+  if (!batchedBySchema) {
+    const { columns = [], foreignKeys = [] } = await conn.listColumns()
+    return { columns, foreignKeys }
+  }
+  const schemas = [...new Set((tables || []).map(t => String(t?.schema || '')).filter(Boolean))]
+  if (schemas.length === 0) return { columns: [], foreignKeys: [] }
+  const columns = []
+  const foreignKeys = []
+  for (const schema of schemas) {
+    const part = await conn.listColumns({ schema })
+    columns.push(...(part.columns || []))
+    foreignKeys.push(...(part.foreignKeys || []))
+  }
+  return { columns, foreignKeys }
+}
+
+/**
  * 扫描元数据：发现表与列 → 归一化 → 与已存元数据合并 → 整体写入。
  * 只在整个扫描成功后才落库；中途失败不影响已有元数据。失败一律返回 ok=false，不抛出。
  */
@@ -315,7 +337,9 @@ export async function scanDatasource(id, { onProgress } = {}) {
       onProgress?.({ stage: 'tables' })
       const rawTables = await conn.listTables({ withRowCounts: !!driver.rowCountsCheap })
       onProgress?.({ stage: 'columns', tables: rawTables.length })
-      const { columns = [], foreignKeys = [] } = await conn.listColumns()
+      const { columns, foreignKeys } = await collectColumnsForTables(conn, rawTables, {
+        batchedBySchema: driver.id === 'jdbc'
+      })
       const keyOf = (schema, table) => `${String(schema || '').toLowerCase()}.${String(table || '').toLowerCase()}`
       const columnsByTable = new Map()
       for (const column of columns) {

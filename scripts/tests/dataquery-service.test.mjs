@@ -104,6 +104,36 @@ test('数据源：校验、加密存储、局部更新不清空连接信息', as
   assert.equal(withDrivers.drivers.find(d => d.id === 'sqlite').available, true)
 })
 
+test('JDBC 元数据扫描：按 schema 分批查列，避免全库 getColumns 超时', async () => {
+  const calls = []
+  const conn = {
+    async listColumns(table) {
+      calls.push(table?.schema || '(all)')
+      if (!table?.schema) return { columns: [{ schema: 's1', table: 't', name: 'all' }], foreignKeys: [] }
+      return {
+        columns: [{ schema: table.schema, table: 't', name: `c_${table.schema}` }],
+        foreignKeys: [{ schema: table.schema, table: 't', name: `fk_${table.schema}` }]
+      }
+    }
+  }
+  const tables = [{ schema: 's1' }, { schema: 's2' }, { schema: 's1' }, { schema: '' }]
+
+  const normal = await service.collectColumnsForTables(conn, tables)
+  assert.deepEqual(calls, ['(all)'], '非 JDBC 驱动仍一次性查询')
+  assert.equal(normal.columns.length, 1)
+
+  calls.length = 0
+  const batched = await service.collectColumnsForTables(conn, tables, { batchedBySchema: true })
+  assert.deepEqual(calls, ['s1', 's2'], '按实际扫到的 schema 分批，去重且忽略空 schema')
+  assert.deepEqual(batched.columns.map(c => c.name), ['c_s1', 'c_s2'])
+  assert.deepEqual(batched.foreignKeys.map(f => f.name), ['fk_s1', 'fk_s2'])
+
+  calls.length = 0
+  const empty = await service.collectColumnsForTables(conn, [], { batchedBySchema: true })
+  assert.deepEqual(calls, [], '没有表时不应发起任何列查询')
+  assert.equal(empty.columns.length, 0)
+})
+
 test('连通性测试与元数据扫描：标注在重新扫描后保留，失败不影响已有元数据', async () => {
   const tested = await service.testDatasource(dsId)
   assert.equal(tested.ok, true, tested.error)
