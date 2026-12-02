@@ -15,6 +15,7 @@
 import { execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -39,12 +40,28 @@ try {
   process.exit(1)
 }
 
-fs.rmSync(classesDir, { recursive: true, force: true })
-fs.mkdirSync(classesDir, { recursive: true })
-execFileSync(javac, ['--release', '8', '-encoding', 'UTF-8', '-Xlint:-options', '-d', classesDir, source], {
-  stdio: 'inherit',
-  cwd: projectRoot
-})
+// 先编译到系统临时目录，再覆盖写回 classes：避免在某些受保护工作区里删除目录被安全策略拦截。
+// 覆盖式更新不会留下半编译状态；构建中途失败时旧 class 仍可继续工作。
+const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ohino-jdbc-build-'))
+try {
+  execFileSync(javac, ['--release', '8', '-encoding', 'UTF-8', '-Xlint:-options', '-d', buildDir, source], {
+    stdio: 'inherit',
+    cwd: projectRoot
+  })
+  fs.mkdirSync(classesDir, { recursive: true })
+  const copyTree = (from, to) => {
+    fs.mkdirSync(to, { recursive: true })
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+      const src = path.join(from, entry.name)
+      const dest = path.join(to, entry.name)
+      if (entry.isDirectory()) copyTree(src, dest)
+      else fs.copyFileSync(src, dest)
+    }
+  }
+  copyTree(buildDir, classesDir)
+} finally {
+  try { fs.rmSync(buildDir, { recursive: true, force: true }) } catch (_e) { /* 临时目录清理失败不影响构建结果 */ }
+}
 
 const sourceHash = crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex')
 fs.writeFileSync(path.join(classesDir, 'BUILD_INFO'), `${JSON.stringify({

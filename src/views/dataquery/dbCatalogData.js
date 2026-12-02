@@ -384,6 +384,7 @@ export default [
     "jdbcUrlTemplate": "jdbc:opengauss://{host}:{port}/{database}",
     "driverClass": "org.opengauss.Driver",
     "dialect": "gaussdb",
+    "driverHint": "真机验证：请导入 openGauss JDBC 6.0.6 驱动 JAR，驱动类填 org.postgresql.Driver；PostgreSQL 官方驱动会在 GaussDB 的 SCRAM 认证阶段失败。",
     "iconFile": "/icons/database/opengauss.svg",
     "supported": true
   },
@@ -393,9 +394,10 @@ export default [
     "category": "domestic",
     "driverId": "jdbc",
     "defaultPort": 5432,
-    "jdbcUrlTemplate": "jdbc:gaussdb://{host}:{port}/{database}",
+    "jdbcUrlTemplate": "jdbc:postgresql://{host}:{port}/{database}",
     "driverClass": "org.postgresql.Driver",
     "dialect": "gaussdb",
+    "driverHint": "真机验证：请导入 openGauss JDBC 6.0.6 驱动 JAR，驱动类填 org.postgresql.Driver；PostgreSQL 官方驱动会在 GaussDB 的 SCRAM 认证阶段失败。",
     "iconFile": "/icons/database/gaussdb.svg",
     "supported": true
   },

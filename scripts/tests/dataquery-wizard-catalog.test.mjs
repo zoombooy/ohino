@@ -58,7 +58,7 @@ test('JDBC URL 模板：填入主机端口库名，缺省端口用 DBX 默认值
   const gauss = getDbType('gaussdb')
   assert.equal(
     buildJdbcUrl(gauss, { host: '172.33.0.1', port: '', database: 'yxzhdb' }),
-    `jdbc:gaussdb://172.33.0.1:${gauss.defaultPort}/yxzhdb`
+    `jdbc:postgresql://172.33.0.1:${gauss.defaultPort}/yxzhdb`
   )
   assert.equal(
     buildJdbcUrl(getDbType('dm'), { host: 'db', port: '5237', database: 'test' }),
@@ -71,9 +71,10 @@ test('预填：选中 GaussDB 卡片带出驱动、端口、驱动类与方言',
   const patched = applyDbType(getDbType('gaussdb'), { host: '', port: '', database: 'yxzhdb' })
   assert.equal(patched.driverId, 'jdbc')
   assert.equal(patched.port, getDbType('gaussdb').defaultPort)
-  assert.ok(patched.host.startsWith('jdbc:gaussdb://'))
+  assert.ok(patched.host.startsWith('jdbc:postgresql://'))
   assert.equal(patched.options.jdbcDriverClass, 'org.postgresql.Driver')
   assert.equal(patched.options.dialect, 'gaussdb')
+  assert.match(getDbType('gaussdb').driverHint, /openGauss JDBC/)
 })
 
 test('编辑反推：原生驱动 / JDBC URL 前缀 / 通用兜底', () => {
@@ -81,6 +82,7 @@ test('编辑反推：原生驱动 / JDBC URL 前缀 / 通用兜底', () => {
   assert.equal(inferDbType({ driverId: 'sqlite' }).id, 'sqlite')
   assert.equal(inferDbType({ driverId: 'mssql' }).id, 'sqlserver')
   assert.equal(inferDbType({ driverId: 'jdbc', host: 'jdbc:gaussdb://h:8017/db' }).id, 'gaussdb')
+  assert.equal(inferDbType({ driverId: 'jdbc', host: 'jdbc:postgresql://h:8000/muts', options: { dialect: 'gaussdb' } }).id, 'gaussdb')
   assert.equal(inferDbType({ driverId: 'jdbc', host: 'jdbc:dm://h:5236/db' }).id, 'dm')
   assert.equal(inferDbType({ driverId: 'jdbc', host: 'jdbc:oracle:thin:@h:1521:orcl' }).id, 'oracle')
   assert.equal(inferDbType({ driverId: 'jdbc', host: 'jdbc:自定义://x' }).id, 'jdbc')

@@ -88,6 +88,8 @@ export function inferDbType(datasource = {}) {
     return byDriver.find(item => ['mysql', 'postgres', 'mssql', 'clickhouse', 'sqlite'].includes(item.id)) || byDriver[0] || null
   }
   const prefix = String(host).toLowerCase()
+  // GaussDB 与 PostgreSQL 共用 jdbc:postgresql 协议，先按方言/旧 URL 前缀区分，避免识别成通用 PostgreSQL
+  if (options.dialect === 'gaussdb' || prefix.startsWith('jdbc:gaussdb:')) return getDbType('gaussdb')
   const byUrl = DB_TYPES.find(item => {
     if (!item.jdbcUrlTemplate) return false
     const match = item.jdbcUrlTemplate.match(/^jdbc:([a-z0-9]+)/i)

@@ -19,6 +19,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,6 +72,7 @@ public final class OhinoJdbcBridge {
         final Connection connection;
         final DatabaseMetaData meta;
         final Set<String> includeSchemas = new LinkedHashSet<String>();
+        final List<String> includeSchemaPatterns = new ArrayList<String>();
         final Set<String> excludeSchemas = new LinkedHashSet<String>();
         final String identifierQuote;
 
@@ -78,7 +80,12 @@ public final class OhinoJdbcBridge {
             this.connection = connection;
             this.meta = connection.getMetaData();
             if (include != null) {
-                for (Object item : include) addLower(includeSchemas, item);
+                for (Object item : include) {
+                    addLower(includeSchemas, item);
+                    // 元数据查询保留原始大小写：部分数据库对 schema 模式匹配区分大小写
+                    String pattern = item == null ? "" : item.toString().trim();
+                    if (!pattern.isEmpty()) includeSchemaPatterns.add(pattern);
+                }
             }
             if (exclude != null) {
                 for (Object item : exclude) addLower(excludeSchemas, item);
@@ -93,6 +100,13 @@ public final class OhinoJdbcBridge {
                 String value = item.toString().trim().toLowerCase(Locale.ROOT);
                 if (!value.isEmpty()) target.add(value);
             }
+        }
+
+        /** 元数据检索模式：白名单逐个精确查，避免在大库上扫描全部 schema */
+        List<String> schemaPatterns() {
+            return includeSchemaPatterns.isEmpty()
+                    ? Collections.singletonList("%")
+                    : includeSchemaPatterns;
         }
 
         /** 配置了白名单就只看白名单；否则排除系统 schema */
@@ -260,29 +274,32 @@ public final class OhinoJdbcBridge {
 
     static Map<String, Object> tables(Session session) throws SQLException {
         List<Map<String, Object>> tables = new ArrayList<Map<String, Object>>();
-        ResultSet rows;
-        try {
-            rows = session.meta.getTables(null, "%", "%", TABLE_TYPES);
-        } catch (SQLException unsupportedTypes) {
-            // 个别驱动不认识 MATERIALIZED VIEW / BASE TABLE，退回不限定类型
-            rows = session.meta.getTables(null, "%", "%", null);
-        }
-        try {
-            while (rows.next()) {
-                String schema = rows.getString("TABLE_SCHEM");
-                if (!session.schemaVisible(schema)) continue;
-                String type = string(rows.getString("TABLE_TYPE"), "").toUpperCase(Locale.ROOT);
-                Map<String, Object> table = new LinkedHashMap<String, Object>();
-                table.put("schema", schema == null ? "" : schema);
-                table.put("name", rows.getString("TABLE_NAME"));
-                table.put("kind", type.contains("VIEW") ? "view" : "table");
-                table.put("comment", string(rows.getString("REMARKS"), ""));
-                // JDBC 标准接口不提供行数，统一留给上层按“未知”处理，避免逐表 count(*) 拖垮大库
-                table.put("rowCount", null);
-                tables.add(table);
+        // 有 schema 白名单时逐个查，避免在万表级实例上枚举全库元数据
+        for (String schemaPattern : session.schemaPatterns()) {
+            ResultSet rows;
+            try {
+                rows = session.meta.getTables(null, schemaPattern, "%", TABLE_TYPES);
+            } catch (SQLException unsupportedTypes) {
+                // 个别驱动不认识 MATERIALIZED VIEW / BASE TABLE，退回不限定类型
+                rows = session.meta.getTables(null, schemaPattern, "%", null);
             }
-        } finally {
-            rows.close();
+            try {
+                while (rows.next()) {
+                    String schema = rows.getString("TABLE_SCHEM");
+                    if (!session.schemaVisible(schema)) continue;
+                    String type = string(rows.getString("TABLE_TYPE"), "").toUpperCase(Locale.ROOT);
+                    Map<String, Object> table = new LinkedHashMap<String, Object>();
+                    table.put("schema", schema == null ? "" : schema);
+                    table.put("name", rows.getString("TABLE_NAME"));
+                    table.put("kind", type.contains("VIEW") ? "view" : "table");
+                    table.put("comment", string(rows.getString("REMARKS"), ""));
+                    // JDBC 标准接口不提供行数，统一留给上层按“未知”处理，避免逐表 count(*) 拖垮大库
+                    table.put("rowCount", null);
+                    tables.add(table);
+                }
+            } finally {
+                rows.close();
+            }
         }
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("tables", tables);
@@ -292,14 +309,18 @@ public final class OhinoJdbcBridge {
     static Map<String, Object> columns(Session session, Map<String, Object> request) throws SQLException {
         String schema = string(request.get("schema"), "");
         String table = string(request.get("table"), "");
-        ResultSet rows = session.meta.getColumns(null,
-                schema.isEmpty() ? "%" : schema,
-                table.isEmpty() ? "%" : table,
-                "%");
+        List<String> schemaPatterns = schema.isEmpty()
+                ? session.schemaPatterns() : Collections.singletonList(schema);
         List<Map<String, Object>> columns = new ArrayList<Map<String, Object>>();
         // 主键按 (schema, table, 列) 记位置；外键按 (schema, table, 约束名) 聚合多列
         Map<String, Map<String, Object>> columnByKey = new LinkedHashMap<String, Map<String, Object>>();
         Set<String> tableKeys = new LinkedHashSet<String>();
+        // 白名单场景下逐 schema 查列，避免 getColumns(null,"%","%","%") 拖垮大库
+        for (String schemaPattern : schemaPatterns) {
+        ResultSet rows = session.meta.getColumns(null,
+                schemaPattern,
+                table.isEmpty() ? "%" : table,
+                "%");
         try {
             while (rows.next()) {
                 String tableSchema = string(rows.getString("TABLE_SCHEM"), "");
@@ -335,6 +356,7 @@ public final class OhinoJdbcBridge {
             }
         } finally {
             rows.close();
+        }
         }
 
         List<Map<String, Object>> foreignKeys = new ArrayList<Map<String, Object>>();

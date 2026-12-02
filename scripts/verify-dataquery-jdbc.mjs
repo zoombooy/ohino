@@ -12,6 +12,9 @@
  *   DQ_JAR="D:/path/to/postgresql-42.7.15.jar" \
  *   node scripts/verify-dataquery-jdbc.mjs
  *
+ * GaussDB 实测结论：PostgreSQL 官方驱动在 SCRAM 认证阶段失败，需用 openGauss JDBC
+ * 6.0.6（类 org.postgresql.Driver），URL 用 jdbc:postgresql://host:port/db。
+ *
  * 可选：DQ_SQL 自定义只读 SQL（默认 SELECT * FROM "<schema>"."<table>" LIMIT 5）；
  *       DQ_DRIVER_CLASS 自定义驱动类；DQ_DIALECT 自定义方言（默认 gaussdb）。
  * 全程只发只读 SQL；临时目录在结束时删除，不在用户应用库里留任何数据源。

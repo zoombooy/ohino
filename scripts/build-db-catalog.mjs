@@ -56,7 +56,8 @@ const PROTOCOL = {
   mysql:      { url: 'jdbc:mysql://{host}:{port}/{database}',    cls: 'com.mysql.cj.jdbc.Driver',           dialect: 'generic' },
   postgres:   { url: 'jdbc:postgresql://{host}:{port}/{database}', cls: 'org.postgresql.Driver',            dialect: 'postgres' },
   oracle:     { url: 'jdbc:oracle:thin:@{host}:{port}:{database}', cls: 'oracle.jdbc.OracleDriver',          dialect: 'oracle' },
-  gaussdb:    { url: 'jdbc:gaussdb://{host}:{port}/{database}',   cls: 'org.postgresql.Driver',             dialect: 'gaussdb' },
+  // GaussDB 走 PG 兼容协议：实测 PG 官方驱动在 SCRAM 握手失败，需导入 openGauss JDBC 6.0.6（类名仍是 org.postgresql.Driver）
+  gaussdb:    { url: 'jdbc:postgresql://{host}:{port}/{database}', cls: 'org.postgresql.Driver',             dialect: 'gaussdb' },
   opengauss:  { url: 'jdbc:opengauss://{host}:{port}/{database}', cls: 'org.opengauss.Driver',              dialect: 'gaussdb' },
   dameng:     { url: 'jdbc:dm://{host}:{port}/{database}',        cls: 'dm.jdbc.driver.DmDriver',           dialect: 'generic' },
   kingbase:   { url: 'jdbc:kingbase8://{host}:{port}/{database}', cls: 'com.kingbase8.Driver',              dialect: 'postgres' },
@@ -134,6 +135,9 @@ for (const opt of pickerOptions) {
     defaultPort: profile.port || '',
     // 原生驱动不输出 JDBC URL，否则 applyDbType 会把 host 预填成 JDBC URL
     ...(!isNative && proto.url ? { jdbcUrlTemplate: proto.url, driverClass: proto.cls, dialect: proto.dialect } : {}),
+    ...(family === 'gaussdb' || family === 'opengauss'
+      ? { driverHint: '真机验证：请导入 openGauss JDBC 6.0.6 驱动 JAR，驱动类填 org.postgresql.Driver；PostgreSQL 官方驱动会在 GaussDB 的 SCRAM 认证阶段失败。' }
+      : {}),
     iconFile,
     supported: !NON_SQL.has(opt.id) && !NON_SQL.has(profile.type)
   })

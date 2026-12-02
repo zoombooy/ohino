@@ -132,6 +132,7 @@
             <div class="form-row">
               <label class="dq-label" for="wz-jclass">{{ t('dataquery.wizard.driverClass') }}</label>
               <input id="wz-jclass" v-model="form.jdbcDriverClass" class="dq-input mono" placeholder="org.postgresql.Driver" />
+              <span v-if="selectedType?.driverHint" class="dq-hint">{{ selectedType.driverHint }}</span>
             </div>
             <div class="form-row">
               <label class="dq-label" for="wz-dialect">{{ t('dataquery.wizard.dialect') }}</label>
