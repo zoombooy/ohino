@@ -21,7 +21,38 @@ import { isContactColumn } from '../../../dataquery/mask.js'
 
 const datasourceIdSchema = z.string().trim().min(1).describe('数据源 ID（先用 db_list_datasources 获取）')
 
-const WORKFLOW_HINT = '推荐流程：db_list_datasources → db_search_metadata → db_get_table_detail → db_lookup_terms / db_find_examples → db_explain_sql → db_query 或 db_query_large。只依据真实查询结果作答。'
+const WORKFLOW_HINT = '推荐流程：db_list_datasources → db_search_metadata → db_get_table_detail → db_lookup_terms / db_find_examples → db_explain_sql → db_query 或 db_query_large → 读 warnings 做结果合理性检查。SQL 报错时把数据库原始报错回喂修正，同一问题最多重试 3 次；仍失败就如实说“答不了”，绝不编数。口径、阈值、时间范围未登记时必须向用户澄清，禁止自拟（例如“异常”阈值）。回答里写明 confidence（高/中/低）和 assumptions，只依据真实查询结果作答。'
+
+/**
+ * 同一轮里记录本次问数已命中的上下文，执行时随审计一起写入。
+ * 用途是让“为什么是这个数”可追溯：命中了哪些口径、示例、表，而不是只留一条裸 SQL。
+ */
+const traceByThread = new Map()
+function traceKey(ctx) {
+  return String(ctx?.threadId || ctx?.requestId || 'default')
+}
+function rememberTrace(ctx, patch) {
+  if (!ctx && !patch) return
+  const key = traceKey(ctx)
+  const prev = traceByThread.get(key) || {}
+  traceByThread.set(key, { ...prev, ...patch })
+  if (traceByThread.size > 200) traceByThread.delete(traceByThread.keys().next().value)
+}
+function sourceTrace(ctx) {
+  const trace = traceByThread.get(traceKey(ctx)) || {}
+  const merge = (a, b) => [...new Set([...(a || []), ...(b || [])])].slice(0, 12)
+  return {
+    question: trace.question || '',
+    terms: merge(trace.terms, []),
+    examples: merge(trace.examples, []),
+    tables: merge(trace.tables, []),
+    semantic: !!trace.semantic
+  }
+}
+function formatWarnings(warnings) {
+  if (!warnings?.length) return '结果合理性检查：未发现空结果 / 全空字段 / 未聚合大明细。仍需自行核对业务口径。'
+  return `结果合理性检查（请逐条回应，不要直接下结论）：\n${warnings.map(item => `- ${item}`).join('\n')}`
+}
 
 async function loadService() {
   return import('../../../dataquery/service.js')
@@ -130,6 +161,13 @@ registerTool({
       topK: args.topK || 5
     })
     ctx.logger.info(`[db_search_metadata] tables=${result.tables.length} terms=${result.terms.length} examples=${result.examples.length} reason=${result.reason || '-'}`)
+    rememberTrace(ctx, {
+      question: args.query,
+      tables: result.tables.map(item => [item.schemaName, item.tableName].filter(Boolean).join('.')),
+      terms: result.terms.map(item => item.name || item.definition || '').filter(Boolean),
+      examples: result.examples.map(item => item.question || '').filter(Boolean),
+      semantic: !!result.semantic
+    })
     if (result.reason === 'NO_DATASOURCE') {
       return '没有可用的数据源。请到「智能问数」页面添加并启用数据源；不要编造任何业务数据。'
     }
@@ -214,6 +252,7 @@ registerTool({
       topK: 8
     })
     ctx.logger.info(`[db_lookup_terms] count=${terms.length}`)
+    rememberTrace(ctx, { terms: terms.map(item => item.name).filter(Boolean) })
     if (!terms.length) {
       return [
         `没有登记与「${args.query}」相关的口径或术语。`,
@@ -242,6 +281,7 @@ registerTool({
       topK: args.topK || 3
     })
     ctx.logger.info(`[db_find_examples] count=${examples.length}`)
+    rememberTrace(ctx, { examples: examples.map(item => item.question || '').filter(Boolean) })
     if (!examples.length) return `没有找到与「${args.query}」相似的已验证示例。请按 db_search_metadata 与 db_get_table_detail 返回的结构自行编写，并用 db_explain_sql 校验。`
     return [
       `找到 ${examples.length} 条相似示例（数据源: ${[...new Set(examples.map(item => item.datasourceId))].join('、')}）：`,
@@ -267,6 +307,7 @@ registerTool({
     const service = await loadService()
     const result = await service.explainSql({ datasourceId: args.datasourceId, sql: args.sql })
     ctx.logger.info(`[db_explain_sql] ok=${result.ok} tables=${result.tables.length}`)
+    rememberTrace(ctx, { tables: result.tables.map(item => item.table).filter(Boolean) })
     if (!result.ok) {
       return [
         `SQL 未通过校验：${result.errors.map(item => item.message).join('；')}`,
@@ -307,15 +348,18 @@ registerTool({
         channel: 'auto',
         source: 'agent',
         threadId: ctx.threadId,
-        requestId: ctx.requestId
+        requestId: ctx.requestId,
+        traceContext: sourceTrace(ctx)
       })
     } catch (e) {
       throw new Error(describeQueryError(e))
     }
     ctx.logger.info(`[db_query] rows=${result.rows.length} truncated=${result.truncated} durationMs=${result.durationMs}`)
     const footer = [
+      formatWarnings(result.warnings),
       result.truncated ? '注意：结果已被截断，上面只是前一部分行。需要完整数据请缩小范围，或改用 db_query_large 的 saveToFile 保存成文件。' : '',
-      '请只依据以上真实结果作答，并说明用到的表与口径。'
+      '如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）；口径仍不确定就向用户澄清。',
+      '请只依据以上真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。'
     ].filter(Boolean).join('\n')
     return `${formatResultTable(result).text}\n\n${footer}`
   },
@@ -349,14 +393,15 @@ registerTool({
         channel: 'large',
         source: 'agent',
         threadId: ctx.threadId,
-        requestId: ctx.requestId
+        requestId: ctx.requestId,
+        traceContext: sourceTrace(ctx)
       })
     } catch (e) {
       throw new Error(describeQueryError(e))
     }
     ctx.logger.info(`[db_query_large] rows=${result.rows.length} truncated=${result.truncated} durationMs=${result.durationMs} saveToFile=${args.saveToFile || '-'}`)
     if (!args.saveToFile) {
-      return `${formatResultTable(result).text}\n\n${result.truncated ? '注意：结果已被截断，上面只是前一部分行。\n' : ''}请只依据以上真实结果作答，并说明用到的表与口径。`
+      return `${formatResultTable(result).text}\n\n${formatWarnings(result.warnings)}\n${result.truncated ? '注意：结果已被截断，上面只是前一部分行。\n' : ''}如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）；口径仍不确定就向用户澄清。请只依据以上真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。`
     }
     if (!ctx.agentRootDir) throw new Error('当前会话没有可用的沙箱目录，无法保存文件；请去掉 saveToFile 后重试。')
     const file = service.writeResultFile(result, { dir: path.join(ctx.agentRootDir, 'SANDBOX', 'dataquery'), format: args.saveToFile })
@@ -370,7 +415,8 @@ registerTool({
       `前 ${preview.shownRows} 行预览：`,
       preview.text,
       '',
-      '请只依据真实结果作答，并说明用到的表与口径。'
+      formatWarnings(result.warnings),
+      '如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）。请只依据真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。'
     ].join('\n')
   },
   meta: { requireApproval: true, exposedViaMcp: true, group: 'dataquery' }

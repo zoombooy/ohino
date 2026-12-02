@@ -18,6 +18,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import * as db from '../db.js'
 import { encryptSecret, decryptSecret } from '../workbench-crypto.js'
 import { getJdbcJar } from './jdbcJars.js'
@@ -607,6 +608,50 @@ function cosine(a, b) {
   return (dot / Math.sqrt(normA * normB) + 1) / 2
 }
 
+/**
+ * 语义层：从内置技能文件读取高风险口径规则，按关键词命中后随口径一起返回。
+ * 规则只描述“哪些口径必须先澄清”，不含未经验证的计算公式。
+ */
+let semanticLayerCache
+function semanticLayerSections() {
+  if (semanticLayerCache !== undefined) return semanticLayerCache
+  semanticLayerCache = []
+  try {
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+    const file = path.join(projectRoot, 'public', 'skills', 'data-query', 'semantic-layer.md')
+    const text = fs.readFileSync(file, 'utf8')
+    for (const section of text.split(/^##\s+/m).slice(1)) {
+      const lines = section.split(/\r?\n/)
+      const title = lines.shift().trim()
+      if (!title || title === '通用硬约束') continue
+      const kwLine = lines.find(line => /^关键词\s*:/.test(line)) || ''
+      const keywords = kwLine.replace(/^关键词\s*:\s*/, '').split(/[,，]/).map(item => item.trim()).filter(Boolean)
+      const body = lines.filter(line => line && !/^关键词\s*:/.test(line)).join('\n').trim()
+      if (keywords.length && body) semanticLayerCache.push({ title, keywords, body })
+    }
+  } catch (e) {
+    log.warn(`[dataquery] 语义层加载失败：${e.message}`)
+    semanticLayerCache = []
+  }
+  return semanticLayerCache
+}
+
+function semanticTermsFor(query, kind) {
+  if (kind && kind !== 'metric') return []
+  const text = String(query || '').toLowerCase()
+  return semanticLayerSections()
+    .filter(section => section.keywords.some(keyword => text.includes(keyword.toLowerCase())))
+    .map(section => ({
+      id: `semantic:${section.title}`,
+      kind: 'metric',
+      name: `语义层 · ${section.title}`,
+      aliases: [],
+      definition: section.body,
+      notes: '必须先按语义层确认口径；未确认就向用户澄清，禁止自拟阈值或分母。',
+      source: 'semantic-layer'
+    }))
+}
+
 /** 在指定数据源（含全局条目）的范围里按业务说法给口径 / 术语排序 */
 export function lookupTerms({ query, datasourceIds = [], kind, topK = 5 } = {}) {
   const targets = enabledDatasources(datasourceIds)
@@ -614,7 +659,8 @@ export function lookupTerms({ query, datasourceIds = [], kind, topK = 5 } = {}) 
   const allowed = new Set(targets.map(item => item.id))
   const entries = db.listDataqueryTerms({ enabledOnly: true })
     .filter(term => (!kind || term.kind === kind) && (!term.datasourceId || allowed.has(term.datasourceId)))
-  return rankEntries(entries, query, TERM_FIELDS, { topK }).map(item => item.entry)
+  const semantic = semanticTermsFor(query, kind)
+  return [...semantic, ...rankEntries(entries, query, TERM_FIELDS, { topK }).map(item => item.entry)].slice(0, topK + semantic.length)
 }
 
 /** 已验证的 SQL 示例按问题相似度排序 */
@@ -763,7 +809,8 @@ function publicValidation(validation) {
   return { ok: validation.ok, statement: validation.statement, tables: validation.tables.map(table => table.raw) }
 }
 
-function recordAttempt({ datasourceId, sql, validation, threadId, requestId, source, approval, status, error, rowCount, truncated, durationMs }) {
+function recordAttempt({ datasourceId, sql, validation, threadId, requestId, source, approval, status, error, rowCount, truncated, durationMs, context }) {
+  const base = context && typeof context === 'object' && !Array.isArray(context) ? context : {}
   return db.createDataqueryQueryLog({
     datasourceId,
     threadId,
@@ -777,8 +824,43 @@ function recordAttempt({ datasourceId, sql, validation, threadId, requestId, sou
     truncated,
     durationMs,
     approval,
-    source
+    source,
+    context: {
+      ...base,
+      question: clipText(base.question || '', 500),
+      terms: (Array.isArray(base.terms) ? base.terms : []).slice(0, 12),
+      examples: (Array.isArray(base.examples) ? base.examples : []).slice(0, 8),
+      warnings: (Array.isArray(base.warnings) ? base.warnings : []).slice(0, 8)
+    }
   })
+}
+
+/**
+ * 结果合理性检查：不判断业务对错，只标出最容易让模型“看似合理地答错”的几种形态。
+ * 提示随查询结果一起回给模型，并写入审计上下文，界面可展开查看。
+ */
+export function inspectResult(result, sql = '') {
+  const warnings = []
+  const rows = Array.isArray(result?.rows) ? result.rows : []
+  const columns = Array.isArray(result?.columns) ? result.columns : []
+  const statement = String(sql || '')
+  if (!rows.length) {
+    warnings.push('返回 0 行：先核对过滤条件、状态取值和时间范围，不要直接断言“没有数据”。')
+  } else {
+    // 驱动既可能返回对象行（键为列名），也可能返回数组行（顺序与 columns 一致）
+    for (const [index, column] of columns.slice(0, 40).entries()) {
+      const blank = rows.every(row => {
+        const value = Array.isArray(row) ? row[index] : row?.[column]
+        return value === null || value === undefined || String(value).trim() === ''
+      })
+      if (blank) warnings.push(`字段「${column}」全部为空：检查是否使用了错误的字段或关联条件。`)
+    }
+    if (!/\bgroup\s+by\b/i.test(statement) && rows.length >= 100) {
+      warnings.push(`返回 ${rows.length} 行明细且没有聚合：作答前确认用户是否需要逐行数据，必要时改为汇总。`)
+    }
+  }
+  if (result?.truncated) warnings.push('结果已按行数上限截断，不能当作全量数据。')
+  return warnings
 }
 
 /**
@@ -793,10 +875,11 @@ function recordAttempt({ datasourceId, sql, validation, threadId, requestId, sou
  * @param {string} [args.source] agent / ui
  * @param {string} [args.threadId]
  * @param {string} [args.requestId]
- * @returns {Promise<{ok: true, columns: string[], rows: Array, truncated: boolean, durationMs: number, tables: string[], limits: Object}>}
+ * @param {Object} [args.traceContext] 本轮命中的口径 / 示例 / 问题，用于审计里的“为什么是这个数”
+ * @returns {Promise<{ok: true, columns: string[], rows: Array, truncated: boolean, durationMs: number, tables: string[], warnings: string[], limits: Object}>}
  *   失败时抛出带 code 的 Error（SQL_REJECTED / APPROVAL_REQUIRED / QUERY_TIMEOUT / QUERY_FAILED …）
  */
-export async function runQuery({ datasourceId, sql, maxRows, timeoutMs, channel = 'auto', source = 'agent', threadId = null, requestId = null } = {}) {
+export async function runQuery({ datasourceId, sql, maxRows, timeoutMs, channel = 'auto', source = 'agent', threadId = null, requestId = null, traceContext = null } = {}) {
   const { datasource, driver } = context(datasourceId)
   const options = datasource.options || {}
   const auto = channel === 'auto'
@@ -839,19 +922,22 @@ export async function runQuery({ datasourceId, sql, maxRows, timeoutMs, channel 
   try {
     const result = await withConnection(datasource, driver, conn => conn.query(String(sql).trim(), limits))
     const durationMs = Date.now() - startedAt
-    recordAttempt({ ...audit, validation, status: 'success', rowCount: result.rows.length, truncated: !!result.truncated, durationMs })
+    const warnings = inspectResult({ ...result, sql: String(sql).trim() }, String(sql).trim())
+    const successContext = { ...(traceContext || {}), warnings, tables: validation.tables.map(table => table.raw) }
+    recordAttempt({ ...audit, validation, status: 'success', rowCount: result.rows.length, truncated: !!result.truncated, durationMs, context: successContext })
     return {
       ok: true,
       columns: result.columns,
       rows: result.rows,
       truncated: !!result.truncated,
       durationMs,
+      warnings,
       tables: validation.tables.map(table => table.raw),
       limits
     }
   } catch (e) {
     const durationMs = Date.now() - startedAt
-    recordAttempt({ ...audit, validation, status: 'error', error: e.message, durationMs })
+    recordAttempt({ ...audit, validation, status: 'error', error: e.message, durationMs, context: traceContext })
     throw Object.assign(new Error(e.message), { code: e.code || 'QUERY_FAILED', durationMs })
   }
 }

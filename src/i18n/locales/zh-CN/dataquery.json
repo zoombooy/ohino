@@ -208,7 +208,18 @@
     "error": "原因",
     "empty": "还没有查询记录",
     "loadMore": "加载更多",
-    "limitHint": "最多显示最近 {n} 条"
+    "limitHint": "最多显示最近 {n} 条",
+    "detail": "执行详情",
+    "detailTitle": "为什么是这个数 · 执行详情",
+    "close": "关闭",
+    "question": "原始问题",
+    "why": "命中的口径与规则",
+    "examples": "参考的已验证示例",
+    "tables": "涉及的表",
+    "checks": "结果合理性检查",
+    "noWarnings": "未发现空结果 / 全空字段 / 未聚合大明细",
+    "noContext": "这条记录没有留下口径上下文（可能是旧记录或控制台直接执行）",
+    "sqlFull": "实际执行的 SQL"
   },
   "tool": {
     "list": "查看可用数据源",

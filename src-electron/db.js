@@ -652,9 +652,16 @@ async function initDatabase() {
       durationMs INTEGER,
       approval INTEGER NOT NULL DEFAULT 0,
       source TEXT NOT NULL DEFAULT 'agent',
+      context TEXT NOT NULL DEFAULT '{}',
       createdAt TEXT NOT NULL
     );
   `)
+  // 迁移：为旧版审计表补充执行上下文（命中的口径 / 示例 / 合理性提示）
+  try {
+    db.run("ALTER TABLE dataquery_query_logs ADD COLUMN context TEXT NOT NULL DEFAULT '{}'")
+  } catch (_e) {
+    // 列已存在，忽略
+  }
   db.run('CREATE INDEX IF NOT EXISTS idx_dataquery_query_logs_ds ON dataquery_query_logs(datasourceId, createdAt)')
   db.run('CREATE INDEX IF NOT EXISTS idx_messages_sessionId ON messages(sessionId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_notes_knowledgeBaseId ON notes(knowledgeBaseId)')
@@ -2519,15 +2526,15 @@ export function createDataqueryQueryLog(record = {}) {
   const id = record.id || generateId()
   db.run(
     `INSERT INTO dataquery_query_logs
-      (id, datasourceId, threadId, requestId, sql, sqlHash, tables, status, error, rowCount, truncated, durationMs, approval, source, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, datasourceId, threadId, requestId, sql, sqlHash, tables, status, error, rowCount, truncated, durationMs, approval, source, context, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, record.datasourceId || '', record.threadId || null, record.requestId || null, record.sql || '',
       record.sqlHash || '', JSON.stringify(Array.isArray(record.tables) ? record.tables : []),
       record.status || '', record.error ? String(record.error).slice(0, 500) : null,
       Number.isSafeInteger(record.rowCount) ? record.rowCount : null, record.truncated ? 1 : 0,
       Number.isSafeInteger(record.durationMs) ? record.durationMs : null, record.approval ? 1 : 0,
-      record.source || 'agent', nowISO()
+      record.source || 'agent', JSON.stringify(record.context && typeof record.context === 'object' ? record.context : {}), nowISO()
     ]
   )
   saveDb()
@@ -2550,7 +2557,14 @@ export function listDataqueryQueryLogs({ datasourceId, status, limit = 100 } = {
   return queryAll(
     `SELECT * FROM dataquery_query_logs ${clause} ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
     [...params, Math.max(1, Number(limit) || 100)]
-  ).map(row => ({ ...row, tables: parseJsonArrayField(row.tables), truncated: !!row.truncated, approval: !!row.approval }))
+  ).map(row => {
+    let context = {}
+    try {
+      const parsed = JSON.parse(row.context || '{}')
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) context = parsed
+    } catch (_e) { /* 旧记录或损坏内容按空上下文处理 */ }
+    return { ...row, tables: parseJsonArrayField(row.tables), truncated: !!row.truncated, approval: !!row.approval, context }
+  })
 }
 
 /** 最近成功且尚未被采纳为示例的 Agent 查询，供“回流”为已验证示例 */

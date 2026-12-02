@@ -208,7 +208,18 @@
     "error": "Reason",
     "empty": "No queries recorded yet",
     "loadMore": "Load more",
-    "limitHint": "Showing the latest {n}"
+    "limitHint": "Showing the latest {n}",
+    "detail": "Details",
+    "detailTitle": "Why this number · Execution details",
+    "close": "Close",
+    "question": "Original question",
+    "why": "Matched definitions & rules",
+    "examples": "Verified examples used",
+    "tables": "Tables involved",
+    "checks": "Result sanity checks",
+    "noWarnings": "No empty result / all-blank column / unaggregated large detail",
+    "noContext": "No context saved for this record (older record or direct console run)",
+    "sqlFull": "SQL actually executed"
   },
   "tool": {
     "list": "List datasources",
