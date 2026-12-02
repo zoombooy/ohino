@@ -86,17 +86,18 @@ export function cancelApproval(requestId) {
  * @param {{ type: 'approve' } | { type: 'reject', reason?: string }} decision
  * @returns {Command}
  */
-export function buildResumeCommand(decision) {
+export function buildResumeCommand(decision, count = 1) {
   // DeepAgent SDK 的 HITL 恢复格式：Command({ resume: { decisions: [...] } })
-  if (decision.type === 'approve') {
-    return new Command({
-      resume: { decisions: [{ type: 'approve' }] }
-    })
-  } else {
-    return new Command({
-      resume: { decisions: [{ type: 'reject', reason: decision.reason || '用户拒绝' }] }
-    })
-  }
+  // 模型可能在同一轮发起多个需要审批的工具调用；interrupts[0].actionRequests
+  // 里有几个 hanging tool calls，就必须回传几个 decision，否则 LangGraph 会报
+  // “Number of human decisions does not match number of hanging tool calls”。
+  const n = Math.max(1, Number(count) || 1)
+  const item = decision.type === 'approve'
+    ? { type: 'approve' }
+    : { type: 'reject', reason: decision.reason || '用户拒绝' }
+  return new Command({
+    resume: { decisions: Array.from({ length: n }, () => ({ ...item })) }
+  })
 }
 
 /**

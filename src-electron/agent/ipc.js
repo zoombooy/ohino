@@ -512,7 +512,7 @@ function extractToolOutput(output) {
  * @param {Object} params { agent, input, config, requestId, mainWindow, cancelToken }
  * @returns {Promise<{ fullContent, fullReasoning }>}
  */
-async function streamAgentWithHITL({ agent, input, config, requestId, mainWindow, cancelToken }) {
+export async function streamAgentWithHITL({ agent, input, config, requestId, mainWindow, cancelToken }) {
   let fullContent = ''
   let fullReasoning = ''
   let currentInput = input
@@ -707,6 +707,7 @@ async function streamAgentWithHITL({ agent, input, config, requestId, mainWindow
 
         // 提取工具调用信息，推送到前端审批
         const actionRequests = interrupt.value?.actionRequests || interrupt.value?.action_requests || []
+        const actionCount = Math.max(1, actionRequests.length)
         let approvalToolCallId = `approval_${iteration}`
         let approvalToolName = 'unknown'
         let approvalToolArgs = {}
@@ -727,7 +728,7 @@ async function streamAgentWithHITL({ agent, input, config, requestId, mainWindow
           currentInput = buildResumeCommand({
             type: 'reject',
             reason: '该工具调用缺少必填的 riskAssessment。请根据本次实际参数补充 level（high/medium/low）和具体 evaluation 后重新调用。'
-          })
+          }, actionCount)
           continue
         }
         emitApprovalRequest(mainWindow, {
@@ -736,7 +737,9 @@ async function streamAgentWithHITL({ agent, input, config, requestId, mainWindow
           toolName: approvalToolName,
           arguments: businessArgs,
           riskAssessment,
-          description: interrupt.value?.description || `工具 ${approvalToolName} 需要审批`
+          description: actionCount > 1
+            ? `本轮共 ${actionCount} 个工具需要审批（首个：${approvalToolName}），确认后一并批准`
+            : (interrupt.value?.description || `工具 ${approvalToolName} 需要审批`)
         })
 
         // 添加需要审批的 tool 段
@@ -808,7 +811,7 @@ async function streamAgentWithHITL({ agent, input, config, requestId, mainWindow
         }
 
         // 构造 Command resume 继续执行
-        currentInput = buildResumeCommand(decision)
+        currentInput = buildResumeCommand(decision, actionCount)
         continue
       }
     }
