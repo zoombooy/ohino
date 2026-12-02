@@ -108,151 +108,18 @@
     <QueryConsole v-else-if="tab === 'console'" :datasources="enabledDatasources" />
     <AuditPanel v-else-if="tab === 'audit'" :datasources="datasources" />
 
-    <!-- 接入 / 编辑数据源：密码只写不读，绝不回显 -->
-    <div v-if="showForm" class="modal-mask" @click.self="closeForm">
-      <div class="modal" @keydown.esc="closeForm">
-        <div class="modal-head">
-          <h2 class="panel-title">{{ form.id ? t('dataquery.formTitleEdit') : t('dataquery.formTitleAdd') }}</h2>
-          <button type="button" class="icon-btn" :aria-label="t('dataquery.close')" :title="t('dataquery.close')" @click="closeForm">×</button>
-        </div>
-
-        <div class="modal-body">
-          <div class="form-grid">
-            <div class="form-row">
-              <label class="dq-label" for="dq-name">{{ t('dataquery.fName') }} *</label>
-              <input id="dq-name" ref="nameInput" v-model="form.name" class="dq-input" :placeholder="t('dataquery.fNamePlaceholder')" />
-            </div>
-            <div class="form-row">
-              <label class="dq-label" for="dq-driver">{{ t('dataquery.fDriver') }}</label>
-              <select id="dq-driver" v-model="form.driverId" class="dq-select">
-                <option v-for="item in drivers" :key="item.id" :value="item.id">
-                  {{ item.name }}{{ item.verified ? '' : `（${t('dataquery.driverExperimental')}）` }}{{ item.available ? '' : `（${t('dataquery.driverMissing')}）` }}
-                </option>
-              </select>
-              <span class="dq-hint">{{ t('dataquery.fDriverHint') }}</span>
-            </div>
-
-            <div v-if="isSqlite" class="form-row span-2">
-              <label class="dq-label" for="dq-file">{{ t('dataquery.fFile') }} *</label>
-              <div class="inline-row">
-                <input id="dq-file" v-model="form.database" class="dq-input" readonly :placeholder="t('dataquery.fFile')" />
-                <button type="button" class="dq-btn small" @click="chooseFile">{{ t('dataquery.fChooseFile') }}</button>
-              </div>
-            </div>
-
-            <template v-else>
-              <div class="form-row" :class="{ 'span-2': isClickhouse }">
-                <label class="dq-label" for="dq-host">{{ isClickhouse ? t('dataquery.fUrl') : t('dataquery.fHost') }} *</label>
-                <input id="dq-host" v-model="form.host" class="dq-input" :placeholder="isClickhouse ? t('dataquery.fUrlPlaceholder') : t('dataquery.fHostPlaceholder')" />
-              </div>
-              <div v-if="!isClickhouse" class="form-row">
-                <label class="dq-label" for="dq-port">{{ t('dataquery.fPort') }}</label>
-                <input id="dq-port" v-model="form.port" class="dq-input" :placeholder="String(DEFAULT_PORTS[form.driverId] || '')" />
-              </div>
-              <div class="form-row">
-                <label class="dq-label" for="dq-database">{{ t('dataquery.fDatabase') }}</label>
-                <input id="dq-database" v-model="form.database" class="dq-input" :placeholder="t('dataquery.fDatabasePlaceholder')" />
-              </div>
-              <div class="form-row">
-                <label class="dq-label" for="dq-user">{{ t('dataquery.fUsername') }}</label>
-                <input id="dq-user" v-model="form.username" class="dq-input" autocomplete="off" />
-              </div>
-              <div class="form-row">
-                <label class="dq-label" for="dq-pass">{{ t('dataquery.fPassword') }}</label>
-                <input
-                  id="dq-pass"
-                  v-model="form.password"
-                  type="password"
-                  class="dq-input"
-                  autocomplete="new-password"
-                  :placeholder="form.id && form.hasPassword ? t('dataquery.fPasswordKeep') : t('dataquery.fPasswordPlaceholder')"
-                />
-                <span v-if="form.id && form.hasPassword" class="dq-hint">{{ t('dataquery.fPasswordSaved') }}</span>
-              </div>
-              <div v-if="!isClickhouse" class="form-row">
-                <label class="dq-check">
-                  <input v-model="form.ssl" type="checkbox" />
-                  <span>{{ t('dataquery.fSsl') }}</span>
-                </label>
-                <span class="dq-hint">{{ t('dataquery.fSslHint') }}</span>
-              </div>
-              <div class="form-row span-2">
-                <label class="dq-label" for="dq-schemas">{{ t('dataquery.fSchemas') }}</label>
-                <input id="dq-schemas" v-model="form.schemaWhitelist" class="dq-input" placeholder="sales, crm" />
-                <span class="dq-hint">{{ t('dataquery.fSchemasHint') }}</span>
-              </div>
-            </template>
-          </div>
-
-          <div class="option-box">
-            <div class="option-title">{{ t('dataquery.fOptions') }}</div>
-            <div class="form-grid">
-              <div class="form-row span-2">
-                <label class="dq-label" for="dq-approval">{{ t('dataquery.fApproval') }}</label>
-                <select id="dq-approval" v-model="form.approvalMode" class="dq-select">
-                  <option value="always">{{ t('dataquery.approvalAlways') }}</option>
-                  <option value="auto">{{ t('dataquery.approvalAuto') }}</option>
-                </select>
-                <span class="dq-hint">
-                  {{ form.approvalMode === 'auto'
-                    ? t('dataquery.fApprovalHintAuto', { rows: form.maxRows || 100, seconds: form.timeoutSeconds || 15 })
-                    : t('dataquery.fApprovalHintAlways') }}
-                </span>
-              </div>
-              <div class="form-row">
-                <label class="dq-label" for="dq-maxrows">{{ t('dataquery.fMaxRows') }}</label>
-                <input id="dq-maxrows" v-model.number="form.maxRows" type="number" min="1" max="100" class="dq-input" />
-              </div>
-              <div class="form-row">
-                <label class="dq-label" for="dq-timeout">{{ t('dataquery.fTimeout') }}</label>
-                <input id="dq-timeout" v-model.number="form.timeoutSeconds" type="number" min="1" max="15" class="dq-input" />
-              </div>
-              <div class="form-row span-2">
-                <label class="dq-check">
-                  <input v-model="form.allowSamples" type="checkbox" />
-                  <span>{{ t('dataquery.fAllowSamples') }}</span>
-                </label>
-                <span class="dq-hint">{{ t('dataquery.fAllowSamplesHint') }}</span>
-              </div>
-              <div class="form-row">
-                <label class="dq-check">
-                  <input v-model="form.maskContacts" type="checkbox" />
-                  <span>{{ t('dataquery.fMaskContacts') }}</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="dq-check">
-                  <input id="dq-enabled" v-model="form.enabled" type="checkbox" />
-                  <span>{{ t('dataquery.dsEnabled') }}</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="dq-label" for="dq-sensitive">{{ t('dataquery.fSensitiveColumns') }}</label>
-                <input id="dq-sensitive" v-model="form.sensitiveColumns" class="dq-input" placeholder="salary, id_card_no" />
-                <span class="dq-hint">{{ t('dataquery.fSensitiveColumnsHint') }}</span>
-              </div>
-              <div class="form-row">
-                <label class="dq-label" for="dq-allowlist">{{ t('dataquery.fTableAllowlist') }}</label>
-                <input id="dq-allowlist" v-model="form.tableAllowlist" class="dq-input" placeholder="sales.orders, customers" />
-                <span class="dq-hint">{{ t('dataquery.fTableAllowlistHint') }}</span>
-              </div>
-            </div>
-          </div>
-
-          <p v-if="formError" class="error-text">{{ formError }}</p>
-        </div>
-
-        <div class="modal-foot">
-          <button type="button" class="dq-btn" @click="closeForm">{{ t('dataquery.cancel') }}</button>
-          <button type="button" class="dq-btn primary" :disabled="saving" @click="saveForm">{{ t('dataquery.save') }}</button>
-        </div>
-      </div>
-    </div>
+    <DatasourceWizard
+      v-if="showForm"
+      :datasource="editingDs"
+      :drivers="drivers"
+      @close="closeForm"
+      @saved="loadAll"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 import MetadataPanel from './components/MetadataPanel.vue'
@@ -260,6 +127,7 @@ import TermsPanel from './components/TermsPanel.vue'
 import ExamplesPanel from './components/ExamplesPanel.vue'
 import QueryConsole from './components/QueryConsole.vue'
 import AuditPanel from './components/AuditPanel.vue'
+import DatasourceWizard from './components/DatasourceWizard.vue'
 
 const { t } = useI18n()
 
@@ -271,9 +139,6 @@ const TABS = [
   { key: 'console', label: 'dataquery.tabConsole' },
   { key: 'audit', label: 'dataquery.tabAudit' }
 ]
-// 仅用于输入框占位：真正的默认端口由各驱动自己决定
-const DEFAULT_PORTS = { mysql: 3306, postgres: 5432, mssql: 1433 }
-
 const datasources = ref([])
 const drivers = ref([])
 const termsCount = ref(0)
@@ -284,29 +149,10 @@ const message = ref('')
 // 正在测试 / 扫描的数据源 ID，期间禁用该卡片的全部操作
 const busyId = ref('')
 const showForm = ref(false)
-const saving = ref(false)
-const formError = ref('')
-const nameInput = ref(null)
-const form = reactive(emptyForm())
+const editingDs = ref(null)
 
 const enabledDatasources = computed(() => datasources.value.filter(item => item.enabled))
 const totalTables = computed(() => datasources.value.reduce((sum, item) => sum + (item.tableCount || 0), 0))
-const isSqlite = computed(() => form.driverId === 'sqlite')
-const isClickhouse = computed(() => form.driverId === 'clickhouse')
-
-function emptyForm() {
-  return {
-    id: '', name: '', driverId: '', host: '', port: '', database: '', username: '', password: '', hasPassword: false,
-    schemaWhitelist: '', enabled: true,
-    approvalMode: 'always', ssl: false, allowSamples: false, maskContacts: true,
-    sensitiveColumns: '', tableAllowlist: '', maxRows: 100, timeoutSeconds: 15
-  }
-}
-
-// 逗号（中英文）或换行分隔的输入 → 数组
-function splitList(text) {
-  return String(text || '').split(/[,，\n]/).map(item => item.trim()).filter(Boolean)
-}
 
 function driverOf(ds) {
   return drivers.value.find(item => item.id === ds.driverId) || null
@@ -416,83 +262,13 @@ async function removeDs(ds) {
 }
 
 function openForm(ds) {
-  const source = ds || {}
-  const options = source.options || {}
-  Object.assign(form, emptyForm(), {
-    id: source.id || '',
-    name: source.name || '',
-    driverId: source.driverId || drivers.value[0]?.id || '',
-    host: source.host || '',
-    port: source.port ?? '',
-    database: source.database || '',
-    username: source.username || '',
-    hasPassword: !!source.hasPassword,
-    schemaWhitelist: (source.schemaWhitelist || []).join(', '),
-    enabled: source.enabled !== false,
-    approvalMode: options.approvalMode === 'auto' ? 'auto' : 'always',
-    ssl: options.ssl === true,
-    allowSamples: options.allowSamples === true,
-    maskContacts: options.maskContacts !== false,
-    sensitiveColumns: (options.sensitiveColumns || []).join(', '),
-    tableAllowlist: (options.tableAllowlist || []).join(', '),
-    maxRows: options.maxRows || 100,
-    timeoutSeconds: Math.round((options.queryTimeoutMs || 15000) / 1000)
-  })
-  formError.value = ''
+  editingDs.value = ds || null
   showForm.value = true
-  nextTick(() => nameInput.value?.focus())
 }
 
 function closeForm() {
   showForm.value = false
-  formError.value = ''
-  // 关闭即清掉密码输入，避免残留在内存的表单状态里
-  form.password = ''
-}
-
-async function chooseFile() {
-  const file = await electronService.invoke('open-file-dialog', {
-    filters: [{ name: 'SQLite', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] }]
-  })
-  if (file) form.database = file
-}
-
-async function saveForm() {
-  formError.value = ''
-  saving.value = true
-  try {
-    const res = await electronService.invoke('dataquery_save', {
-      id: form.id || undefined,
-      name: form.name.trim(),
-      driverId: form.driverId,
-      host: form.host.trim(),
-      // 留空表示不指定端口，由驱动取默认值
-      port: form.port === '' ? '' : Number(form.port),
-      database: form.database.trim(),
-      username: form.username.trim(),
-      password: form.password,
-      schemaWhitelist: splitList(form.schemaWhitelist),
-      enabled: form.enabled,
-      options: {
-        approvalMode: form.approvalMode,
-        ssl: form.ssl,
-        allowSamples: form.allowSamples,
-        maskContacts: form.maskContacts,
-        sensitiveColumns: splitList(form.sensitiveColumns),
-        tableAllowlist: splitList(form.tableAllowlist),
-        maxRows: Number(form.maxRows) || 100,
-        queryTimeoutMs: (Number(form.timeoutSeconds) || 15) * 1000
-      }
-    })
-    if (!res?.success) {
-      formError.value = res?.error || ''
-      return
-    }
-    closeForm()
-    await loadAll()
-  } finally {
-    saving.value = false
-  }
+  editingDs.value = null
 }
 
 onMounted(loadAll)
