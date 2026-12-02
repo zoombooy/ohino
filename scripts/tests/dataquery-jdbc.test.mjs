@@ -215,7 +215,7 @@ test('JDBC 桥：预编译 class 与 Java 源码哈希一致（防止改源码�
   const infoFile = path.join(root, 'classes', 'BUILD_INFO')
   assert.ok(fs.existsSync(sourceFile), 'Java 源码存在')
   assert.ok(fs.existsSync(infoFile), 'BUILD_INFO 存在')
-  const sourceHash = crypto.createHash('sha256').update(fs.readFileSync(sourceFile)).digest('hex')
+  const sourceHash = crypto.createHash('sha256').update(fs.readFileSync(sourceFile, 'utf8').replace(/\r\n/g, '\n')).digest('hex')
   const info = JSON.parse(fs.readFileSync(infoFile, 'utf8'))
   assert.equal(info.sourceSha256, sourceHash, 'Java 源码已变更，必须重新执行 npm run jdbc:bridge:build')
   const classes = fs.readdirSync(path.join(root, 'classes', 'ohino', 'jdbc')).filter(f => f.endsWith('.class'))

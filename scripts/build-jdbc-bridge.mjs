@@ -63,7 +63,8 @@ try {
   try { fs.rmSync(buildDir, { recursive: true, force: true }) } catch (_e) { /* 临时目录清理失败不影响构建结果 */ }
 }
 
-const sourceHash = crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex')
+// core.autocrlf=true 时检出文件会变成 CRLF，统一按 LF 计算，保证跨平台哈希一致
+const sourceHash = crypto.createHash('sha256').update(fs.readFileSync(source, 'utf8').replace(/\r\n/g, '\n')).digest('hex')
 fs.writeFileSync(path.join(classesDir, 'BUILD_INFO'), `${JSON.stringify({
   sourceSha256: sourceHash,
   javac: version,
