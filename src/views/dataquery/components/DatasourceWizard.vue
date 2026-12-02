@@ -463,6 +463,12 @@ async function testConnection() {
   }
   connTesting.value = true
   try {
+    // JAR 可能在向导打开后才导入，测试前刷新一次列表
+    await loadJars()
+    // Java 桥是独立进程，classpath 里没有驱动：只有一个候选 JAR 时自动选中
+    if (form.driverId === 'jdbc' && !form.jdbcJarId && jars.value.length === 1) {
+      form.jdbcJarId = jars.value[0].id
+    }
     const res = await electronService.invoke('dataquery_test_config', buildPayload())
     if (!res) { connTestError.value = t('dataquery.wizard.testUnavailable'); return }
     if (!res.success) { connTestError.value = res.error || t('dataquery.wizard.testFailed'); return }
