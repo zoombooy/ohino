@@ -190,16 +190,6 @@
             <input id="wz-schemas" v-model="form.schemaWhitelist" class="dq-input" placeholder="sales, crm" />
             <span class="dq-hint">{{ t('dataquery.fSchemasHint') }}</span>
           </div>
-
-          <!-- 保存前验证当前填写的连接参数，不留数据、不改已有数据源状态 -->
-          <div class="form-row span-2 test-conn">
-            <button type="button" class="dq-btn" :disabled="connTesting" @click="testConnection">
-              {{ connTesting ? t('dataquery.wizard.testingConn') : t('dataquery.test') }}
-            </button>
-            <span v-if="connTestOk" class="test-result ok">{{ connTestOk }}</span>
-            <span v-else-if="connTestError" class="test-result error">{{ connTestError }}</span>
-            <span v-else class="dq-hint">{{ t('dataquery.wizard.testConnHint') }}</span>
-          </div>
         </div>
 
         <!-- 第三步：执行与安全 -->
@@ -258,7 +248,16 @@
       <div v-if="step === 0" class="picker-status">
         <span>{{ selectedType ? t('dataquery.wizard.selected', { name: selectedType.name }) : t('dataquery.wizard.noneSelected') }}</span>
       </div>
+      <!-- 测试结果固定占一行，不挤表单、不撑高弹窗 -->
+      <div v-if="step === 1" class="conn-status">
+        <span v-if="connTestOk" class="test-result ok">{{ connTestOk }}</span>
+        <span v-else-if="connTestError" class="test-result error">{{ connTestError }}</span>
+        <span v-else class="dq-hint">{{ t('dataquery.wizard.testConnHint') }}</span>
+      </div>
       <div class="modal-foot">
+        <button v-if="step === 1" type="button" class="dq-btn test-btn" :disabled="connTesting || saving" @click="testConnection">
+          {{ connTesting ? t('dataquery.wizard.testingConn') : t('dataquery.test') }}
+        </button>
         <button type="button" class="dq-btn" @click="$emit('close')">{{ t('dataquery.cancel') }}</button>
         <button v-if="step > 0" type="button" class="dq-btn" @click="step -= 1">{{ t('dataquery.wizard.prev') }}</button>
         <button v-if="step === 0" type="button" class="dq-btn primary" :disabled="!selectedType || !selectedType.supported" @click="goStep1">
@@ -465,7 +464,8 @@ async function testConnection() {
   connTesting.value = true
   try {
     const res = await electronService.invoke('dataquery_test_config', buildPayload())
-    if (!res?.success) { connTestError.value = res?.error || ''; return }
+    if (!res) { connTestError.value = t('dataquery.wizard.testUnavailable'); return }
+    if (!res.success) { connTestError.value = res.error || t('dataquery.wizard.testFailed'); return }
     const result = res.result
     if (result?.ok) {
       connTestOk.value = t(result.driverVerified ? 'dataquery.testOk' : 'dataquery.testOkExperimental', { ms: result.elapsedMs })
@@ -588,9 +588,11 @@ loadJars()
 .jar-row .dq-hint { font-size: 11px; }
 .option-box { padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary); }
 .option-title { font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; font-weight: 500; }
-.test-conn { flex-direction: row; align-items: center; flex-wrap: wrap; padding-top: 2px; }
-.test-conn .dq-btn { flex: none; }
-.test-result { font-size: 12px; line-height: 1.4; }
+.test-btn { margin-right: auto; }
+.conn-status { display: flex; align-items: center; min-height: 34px; padding: 6px 20px; border-top: 1px solid var(--border-color); background: var(--bg-primary); overflow: hidden; }
+.test-result { font-size: 12px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .test-result.ok { color: #16a34a; }
 .test-result.error { color: #dc2626; }
+/* 子组件里的 dq-* 控件使用 DataQueryView 的 :deep 样式，这里确保输入框铺满所在列 */
+.form-row > .dq-input, .form-row > .dq-select { width: 100%; }
 </style>

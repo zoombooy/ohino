@@ -251,6 +251,7 @@
     "testingConn": "测试中…",
     "testConnHint": "可先测试当前填写的参数，测试不会保存数据源；编辑时密码留空表示沿用已保存密码。",
     "testFailed": "连接失败",
+    "testUnavailable": "测试命令不可用，请完全退出客户端后重新启动（旧进程可能仍在运行）",
     "nameRequired": "请填写数据源名称",
     "fileRequired": "请选择数据库文件",
     "urlRequired": "请填写 JDBC URL",

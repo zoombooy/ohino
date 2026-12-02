@@ -251,6 +251,7 @@
     "testingConn": "Testing…",
     "testConnHint": "Test the current parameters before saving. Testing does not create a datasource; leave the password blank while editing to keep the saved one.",
     "testFailed": "Connection failed",
+    "testUnavailable": "Test command unavailable. Quit the app completely and restart (an old process may still be running)",
     "nameRequired": "Please enter a datasource name",
     "fileRequired": "Please choose a database file",
     "urlRequired": "Please enter a JDBC URL",
