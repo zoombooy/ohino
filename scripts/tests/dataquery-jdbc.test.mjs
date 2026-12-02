@@ -229,3 +229,10 @@ test('JDBC 桥：PG 系走 pg_catalog 批量查键，非 PG 逐表查键有上�
   assert.match(source, /MAX_KEY_TABLES/, '逐表回退有数量上限')
   assert.match(source, /getDatabaseProductName/, '按数据库产品名判断方言')
 })
+
+test('JDBC 桥：PG 系批量读表/字段中文注释（pg_description）', () => {
+  const source = fs.readFileSync(path.resolve('src-electron/dataquery/jdbc/OhinoJdbcBridge.java'), 'utf8')
+  assert.match(source, /obj_description/, '表注释走 obj_description')
+  assert.match(source, /col_description/, '字段注释走 col_description')
+  assert.match(source, /schemaInClause/, '注释查询按 schema 白名单过滤，避免全库扫描')
+})
