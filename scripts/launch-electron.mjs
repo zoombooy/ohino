@@ -15,29 +15,83 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 if (args.length === 0) args.push('.')
 
-const childEnv = { ...process.env }
-delete childEnv.ELECTRON_RUN_AS_NODE
+// 开发模式下主窗口固定加载 http://localhost:5173。此前 npm start / 直接调用本脚本
+// 只拉起 Electron，不带 Vite，页面就会因 ERR_CONNECTION_REFUSED 变成空白。
+// 这里在启动客户端前探测端口，必要时自动拉起 Vite，退出时一并回收。
+const DEV_URL = 'http://localhost:5173/'
+const isClientLaunch = args[0] === '.' || args[0] === projectRoot
+let devServer = null
 
-const child = spawn(electron, args, {
-  cwd: projectRoot,
-  env: childEnv,
-  stdio: 'inherit',
-})
+async function serverResponds() {
+  try {
+    const response = await fetch(DEV_URL, { signal: AbortSignal.timeout(1000) })
+    return response.ok
+  } catch {
+    return false
+  }
+}
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => {
-    if (!child.killed) child.kill(signal)
+async function ensureDevServer() {
+  if (!isClientLaunch || await serverResponds()) return
+
+  const viteEntry = resolve(projectRoot, 'node_modules/vite/bin/vite.js')
+  devServer = spawn(process.execPath, [viteEntry, '--port', '5173', '--strictPort'], {
+    cwd: projectRoot,
+    stdio: 'inherit',
+  })
+
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    if (devServer.exitCode !== null) {
+      throw new Error('Vite 开发服务启动失败，请检查 5173 端口是否被占用')
+    }
+    if (await serverResponds()) return
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 250))
+  }
+  throw new Error('等待 Vite 开发服务超时（30 秒）')
+}
+
+function stopDevServer() {
+  if (devServer && devServer.exitCode === null && !devServer.killed) devServer.kill()
+}
+
+async function main() {
+  try {
+    await ensureDevServer()
+  } catch (error) {
+    stopDevServer()
+    console.error(`[launch-electron] ${error.message}`)
+    process.exit(1)
+  }
+
+  const childEnv = { ...process.env }
+  delete childEnv.ELECTRON_RUN_AS_NODE
+
+  const child = spawn(electron, args, {
+    cwd: projectRoot,
+    env: childEnv,
+    stdio: 'inherit',
+  })
+
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+      if (!child.killed) child.kill(signal)
+    })
+  }
+
+  child.on('exit', (code, signal) => {
+    stopDevServer()
+    if (signal) {
+      process.kill(process.pid, signal)
+    } else {
+      process.exit(code ?? 0)
+    }
+  })
+  child.on('error', (error) => {
+    stopDevServer()
+    console.error('[launch-electron] failed to start Electron:', error)
+    process.exit(1)
   })
 }
 
-child.on('exit', (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal)
-  } else {
-    process.exit(code ?? 0)
-  }
-})
-child.on('error', (error) => {
-  console.error('[launch-electron] failed to start Electron:', error)
-  process.exit(1)
-})
+main()
