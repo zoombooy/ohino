@@ -31,7 +31,7 @@
                 <em v-if="table.kind === 'view'">{{ t('dataquery.metadata.view') }}</em>
               </span>
               <span class="table-sub">
-                <span v-if="table.businessName">{{ table.businessName }}</span>
+                <span v-if="displayName(table)">{{ displayName(table) }}</span>
                 <span v-if="table.ignored" class="dq-badge muted">{{ t('dataquery.metadata.ignoreTag') }}</span>
                 <span v-else-if="isAnnotated(table)" class="dq-badge ok">{{ t('dataquery.metadata.annotated') }}</span>
               </span>
@@ -48,7 +48,7 @@
           <div class="detail-heading">
             <h2 class="dq-panel-title">
               {{ detail.table.schemaName ? `${detail.table.schemaName}.` : '' }}{{ detail.table.tableName }}
-              <span v-if="detail.table.businessName">（{{ detail.table.businessName }}）</span>
+              <span v-if="displayName(detail.table)">（{{ displayName(detail.table) }}）</span>
             </h2>
             <p class="dq-desc">
               {{ detail.table.kind === 'view' ? `${t('dataquery.metadata.view')} · ` : '' }}
@@ -86,7 +86,7 @@
         <div class="form-grid">
           <div class="form-row">
             <label class="dq-label">{{ t('dataquery.metadata.businessName') }}</label>
-            <input v-model="businessName" class="dq-input" :placeholder="t('dataquery.metadata.businessNamePlaceholder')" @change="saveTable" />
+            <input v-model="businessName" class="dq-input" :placeholder="detail.table.comment || t('dataquery.metadata.businessNamePlaceholder')" @change="saveTable" />
           </div>
           <div class="form-row">
             <label class="dq-label">{{ t('dataquery.metadata.synonyms') }}</label>
@@ -98,7 +98,7 @@
           </div>
           <div class="form-row span-2">
             <label class="dq-label">{{ t('dataquery.metadata.description') }}</label>
-            <input v-model="description" class="dq-input" @change="saveTable" />
+            <input v-model="description" class="dq-input" :placeholder="detail.table.comment" @change="saveTable" />
             <span v-if="detail.table.comment" class="dq-hint">{{ t('dataquery.metadata.dbComment', { comment: detail.table.comment }) }}</span>
           </div>
         </div>
@@ -131,6 +131,7 @@
                     <span class="dq-code">{{ column.columnName }}</span>
                     <span v-if="column.isPrimaryKey" class="dq-badge info">{{ t('dataquery.metadata.pk') }}</span>
                   </div>
+                  <span v-if="column.comment" class="col-comment">{{ column.comment }}</span>
                   <span v-if="!column.nullable" class="dq-muted">{{ t('dataquery.metadata.notNull') }}</span>
                 </td>
                 <td class="dq-muted">{{ column.dataType }}</td>
@@ -141,7 +142,7 @@
                   </select>
                 </td>
                 <td class="col-edit">
-                  <input class="dq-input" :value="column.businessName" @change="saveColumn(column, { businessName: $event.target.value })" />
+                  <input class="dq-input" :value="column.businessName" :placeholder="column.comment" @change="saveColumn(column, { businessName: $event.target.value })" />
                 </td>
                 <td class="col-edit">
                   <input
@@ -234,6 +235,11 @@ const aiSummary = computed(() => {
 
 function splitList(text) {
   return String(text || '').split(/[,，\n]/).map(item => item.trim()).filter(Boolean)
+}
+
+/** 人工业务名优先；没填时直接用数据库里扫描到的中文注释，避免界面看起来“没识别到” */
+function displayName(table) {
+  return table?.businessName || table?.comment || ''
 }
 
 function isAnnotated(table) {
@@ -425,6 +431,7 @@ async function loadSample() {
 .table-scroll { overflow-x: auto; }
 .col-name { min-width: 170px; }
 .col-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.col-comment { display: block; margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--text-tertiary); word-break: break-all; max-width: 260px; }
 .col-role { min-width: 130px; }
 .col-edit { min-width: 130px; }
 .col-desc { min-width: 200px; }
