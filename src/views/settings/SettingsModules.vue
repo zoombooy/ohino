@@ -563,6 +563,8 @@ const goBack = () => router.push('/settings');
 .module-chip-automation { color: #4f46e5; }
 .preview-item-workbench,
 .module-chip-workbench { color: #0891b2; }
+.preview-item-dataquery,
+.module-chip-dataquery { color: #0d9488; }
 .preview-item-harness,
 .module-chip-harness { color: #7c3aed; }
 .preview-item-history,

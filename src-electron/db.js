@@ -3,6 +3,7 @@ import path from 'path'
 import crypto from 'crypto'
 import initSqlJs from 'sql.js'
 import { setCredentialKeyDir } from './workbench-crypto.js'
+import { setJdbcJarDir } from './dataquery/jdbcJars.js'
 import { migrateLegacyDbFile } from './legacy-names.js'
 
 let dataDir = null
@@ -11,6 +12,8 @@ let db = null
 export function setDataDir(dir) {
   dataDir = dir
   setCredentialKeyDir(dir)
+  // JDBC 驱动 JAR 统一存放于数据目录下；未设置数据目录时 jdbc 操作会给出明确错误
+  if (dir) setJdbcJarDir(path.join(dir, 'dataquery', 'jdbc-jars'))
 }
 
 function generateId() {
@@ -514,6 +517,145 @@ async function initDatabase() {
 
   db.run('CREATE INDEX IF NOT EXISTS idx_workbench_tasks_connector ON workbench_tasks(connectorId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_workbench_actions_connector ON workbench_actions(connectorId)')
+
+  // ========== 智能问数（dataquery） ==========
+  // 数据源：密码只存加密串 passwordEnc，对外映射为 hasPassword，明文只在主进程查询链路内短暂存在
+  db.run(`
+    CREATE TABLE IF NOT EXISTS dataquery_datasources (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      driverId TEXT NOT NULL,
+      host TEXT NOT NULL DEFAULT '',
+      port INTEGER,
+      database TEXT NOT NULL DEFAULT '',
+      username TEXT NOT NULL DEFAULT '',
+      passwordEnc TEXT NOT NULL DEFAULT '',
+      schemaWhitelist TEXT NOT NULL DEFAULT '[]',
+      options TEXT NOT NULL DEFAULT '{}',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      tableCount INTEGER NOT NULL DEFAULT 0,
+      columnCount INTEGER NOT NULL DEFAULT 0,
+      scanStatus TEXT NOT NULL DEFAULT 'never',
+      lastScanAt TEXT,
+      lastScanError TEXT,
+      testStatus TEXT NOT NULL DEFAULT '',
+      testedAt TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `)
+
+  // 表元数据：物理字段来自扫描，业务名 / 说明 / 同义词 / 标签 / ignored 为人工标注
+  db.run(`
+    CREATE TABLE IF NOT EXISTS dataquery_tables (
+      id TEXT PRIMARY KEY,
+      datasourceId TEXT NOT NULL,
+      schemaName TEXT NOT NULL DEFAULT '',
+      tableName TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'table',
+      comment TEXT NOT NULL DEFAULT '',
+      rowCount INTEGER,
+      primaryKey TEXT NOT NULL DEFAULT '[]',
+      foreignKeys TEXT NOT NULL DEFAULT '[]',
+      columnCount INTEGER NOT NULL DEFAULT 0,
+      fingerprint TEXT NOT NULL DEFAULT '',
+      businessName TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      synonyms TEXT NOT NULL DEFAULT '[]',
+      tags TEXT NOT NULL DEFAULT '[]',
+      ignored INTEGER NOT NULL DEFAULT 0,
+      aiSuggestion TEXT,
+      scannedAt TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `)
+  db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_dataquery_tables_key ON dataquery_tables(datasourceId, schemaName, tableName)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_dataquery_tables_ds ON dataquery_tables(datasourceId, tableName)')
+
+  // 列元数据：inferredRole 由扫描推断，role 是人工确认后的角色（为空表示沿用推断）
+  db.run(`
+    CREATE TABLE IF NOT EXISTS dataquery_columns (
+      id TEXT PRIMARY KEY,
+      tableId TEXT NOT NULL,
+      datasourceId TEXT NOT NULL,
+      columnName TEXT NOT NULL,
+      dataType TEXT NOT NULL DEFAULT '',
+      nullable INTEGER NOT NULL DEFAULT 1,
+      defaultValue TEXT,
+      comment TEXT NOT NULL DEFAULT '',
+      position INTEGER NOT NULL DEFAULT 0,
+      isPrimaryKey INTEGER NOT NULL DEFAULT 0,
+      primaryKeyPosition INTEGER NOT NULL DEFAULT 0,
+      inferredRole TEXT NOT NULL DEFAULT '',
+      businessName TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      synonyms TEXT NOT NULL DEFAULT '[]',
+      enumValues TEXT NOT NULL DEFAULT '[]',
+      role TEXT NOT NULL DEFAULT '',
+      sensitive INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+  db.run('CREATE INDEX IF NOT EXISTS idx_dataquery_columns_table ON dataquery_columns(tableId)')
+
+  // 指标口径 / 业务术语 / 值映射：datasourceId 为空表示对所有数据源生效
+  db.run(`
+    CREATE TABLE IF NOT EXISTS dataquery_terms (
+      id TEXT PRIMARY KEY,
+      datasourceId TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'term',
+      name TEXT NOT NULL,
+      aliases TEXT NOT NULL DEFAULT '[]',
+      definition TEXT NOT NULL DEFAULT '',
+      unit TEXT NOT NULL DEFAULT '',
+      tables TEXT NOT NULL DEFAULT '[]',
+      notes TEXT NOT NULL DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `)
+
+  // 已验证 SQL 示例：verified=0 为待确认候选，不参与检索
+  db.run(`
+    CREATE TABLE IF NOT EXISTS dataquery_examples (
+      id TEXT PRIMARY KEY,
+      datasourceId TEXT NOT NULL,
+      question TEXT NOT NULL,
+      sql TEXT NOT NULL,
+      sqlHash TEXT NOT NULL DEFAULT '',
+      tables TEXT NOT NULL DEFAULT '[]',
+      verified INTEGER NOT NULL DEFAULT 1,
+      source TEXT NOT NULL DEFAULT 'manual',
+      threadId TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `)
+  db.run('CREATE INDEX IF NOT EXISTS idx_dataquery_examples_hash ON dataquery_examples(datasourceId, sqlHash)')
+
+  // 查询审计：每条到达数据库的 SQL 都留痕（通过、被护栏拒绝、执行失败均记录）
+  db.run(`
+    CREATE TABLE IF NOT EXISTS dataquery_query_logs (
+      id TEXT PRIMARY KEY,
+      datasourceId TEXT NOT NULL,
+      threadId TEXT,
+      requestId TEXT,
+      sql TEXT NOT NULL,
+      sqlHash TEXT NOT NULL DEFAULT '',
+      tables TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT '',
+      error TEXT,
+      rowCount INTEGER,
+      truncated INTEGER NOT NULL DEFAULT 0,
+      durationMs INTEGER,
+      approval INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'agent',
+      createdAt TEXT NOT NULL
+    );
+  `)
+  db.run('CREATE INDEX IF NOT EXISTS idx_dataquery_query_logs_ds ON dataquery_query_logs(datasourceId, createdAt)')
   db.run('CREATE INDEX IF NOT EXISTS idx_messages_sessionId ON messages(sessionId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_notes_knowledgeBaseId ON notes(knowledgeBaseId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_notes_notebookId ON notes(notebookId)')
@@ -1871,4 +2013,558 @@ export function deleteParentDocsByKbType(kbType, kbRootPath) {
     [`${kbRootPath}%`]
   )
   saveDb()
+}
+
+// ========== 智能问数：数据源 / 元数据 / 口径 / 示例 / 审计 CRUD ==========
+
+// 元数据版本号：任何影响检索索引的写入都会递增，service 据此判断内存索引缓存是否失效
+let dataqueryMetaVersion = 0
+function bumpDataqueryMetaVersion() { dataqueryMetaVersion += 1 }
+
+export function getDataqueryMetaVersion() {
+  return dataqueryMetaVersion
+}
+
+function parseJsonArrayField(value) {
+  const parsed = parseJsonField(value)
+  return Array.isArray(parsed) ? parsed : []
+}
+
+function parseJsonObjectField(value) {
+  const parsed = parseJsonField(value)
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+}
+
+/** 供批量 IN 查询分块，SQLite 默认最多绑定 999 个参数 */
+function chunkArray(list, size = 400) {
+  const chunks = []
+  for (let i = 0; i < list.length; i += size) chunks.push(list.slice(i, i + size))
+  return chunks
+}
+
+function placeholders(count) {
+  return new Array(count).fill('?').join(', ')
+}
+
+// 对外映射：绝不带出 passwordEnc，只给 hasPassword
+function mapDataqueryDatasource(row) {
+  if (!row) return row
+  const { passwordEnc, schemaWhitelist, options, ...rest } = row
+  return {
+    ...rest,
+    schemaWhitelist: parseJsonArrayField(schemaWhitelist),
+    options: parseJsonObjectField(options),
+    hasPassword: !!passwordEnc,
+    enabled: !!row.enabled
+  }
+}
+
+function mapDataqueryTable(row) {
+  if (!row) return row
+  return {
+    ...row,
+    primaryKey: parseJsonArrayField(row.primaryKey),
+    foreignKeys: Array.isArray(parseJsonField(row.foreignKeys)) ? parseJsonField(row.foreignKeys) : [],
+    synonyms: parseJsonArrayField(row.synonyms),
+    tags: parseJsonArrayField(row.tags),
+    ignored: !!row.ignored,
+    aiSuggestion: row.aiSuggestion ? parseJsonField(row.aiSuggestion) : null
+  }
+}
+
+function mapDataqueryColumn(row) {
+  if (!row) return row
+  return {
+    ...row,
+    nullable: !!row.nullable,
+    isPrimaryKey: !!row.isPrimaryKey,
+    sensitive: !!row.sensitive,
+    synonyms: parseJsonArrayField(row.synonyms),
+    enumValues: parseJsonArrayField(row.enumValues)
+  }
+}
+
+/** 通用的 UPDATE 拼装：只更新 patch 里出现的字段，布尔 / JSON 字段按约定转换 */
+function updateRowById(table, id, patch, { booleanFields = [], jsonFields = [], touchUpdatedAt = true } = {}) {
+  const sets = []
+  const params = []
+  for (const [field, raw] of Object.entries(patch || {})) {
+    let value = raw
+    if (booleanFields.includes(field)) value = raw ? 1 : 0
+    else if (jsonFields.includes(field)) value = JSON.stringify(raw ?? null)
+    else if (value === undefined) value = null
+    sets.push(`${field} = ?`)
+    params.push(value)
+  }
+  if (!sets.length) return
+  if (touchUpdatedAt) {
+    sets.push('updatedAt = ?')
+    params.push(nowISO())
+  }
+  params.push(id)
+  db.run(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = ?`, params)
+}
+
+// ---------- 数据源 ----------
+
+export function listDataqueryDatasources() {
+  return queryAll('SELECT * FROM dataquery_datasources ORDER BY createdAt ASC').map(mapDataqueryDatasource)
+}
+
+export function getDataqueryDatasource(id) {
+  return mapDataqueryDatasource(queryOne('SELECT * FROM dataquery_datasources WHERE id = ?', [id]))
+}
+
+/** 仅主进程内部使用：返回加密后的密码字段，不经过 mapDataqueryDatasource 脱敏 */
+export function getDataqueryDatasourceCredential(id) {
+  return queryOne('SELECT passwordEnc FROM dataquery_datasources WHERE id = ?', [id])
+}
+
+export function createDataqueryDatasource(record = {}) {
+  const id = record.id || generateId()
+  const now = nowISO()
+  db.run(
+    `INSERT INTO dataquery_datasources
+      (id, name, driverId, host, port, database, username, passwordEnc, schemaWhitelist, options, enabled, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      record.name,
+      record.driverId,
+      record.host || '',
+      Number.isFinite(Number(record.port)) && record.port !== null && record.port !== '' ? Number(record.port) : null,
+      record.database || '',
+      record.username || '',
+      record.passwordEnc || '',
+      JSON.stringify(Array.isArray(record.schemaWhitelist) ? record.schemaWhitelist : []),
+      JSON.stringify(record.options && typeof record.options === 'object' ? record.options : {}),
+      record.enabled === false ? 0 : 1,
+      now,
+      now
+    ]
+  )
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return getDataqueryDatasource(id)
+}
+
+export function updateDataqueryDatasource(id, patch = {}) {
+  const fields = [
+    'name', 'driverId', 'host', 'port', 'database', 'username', 'passwordEnc', 'schemaWhitelist', 'options', 'enabled',
+    'tableCount', 'columnCount', 'scanStatus', 'lastScanAt', 'lastScanError', 'testStatus', 'testedAt'
+  ]
+  const allowed = {}
+  for (const field of fields) {
+    if (!(field in patch)) continue
+    allowed[field] = field === 'port' && (patch[field] === '' || patch[field] === undefined) ? null : patch[field]
+  }
+  if (!Object.keys(allowed).length) return getDataqueryDatasource(id)
+  updateRowById('dataquery_datasources', id, allowed, { booleanFields: ['enabled'], jsonFields: ['schemaWhitelist', 'options'] })
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return getDataqueryDatasource(id)
+}
+
+export function deleteDataqueryDatasource(id) {
+  db.run('DELETE FROM dataquery_columns WHERE datasourceId = ?', [id])
+  db.run('DELETE FROM dataquery_tables WHERE datasourceId = ?', [id])
+  db.run('DELETE FROM dataquery_terms WHERE datasourceId = ?', [id])
+  db.run('DELETE FROM dataquery_examples WHERE datasourceId = ?', [id])
+  db.run('DELETE FROM dataquery_query_logs WHERE datasourceId = ?', [id])
+  db.run('DELETE FROM dataquery_datasources WHERE id = ?', [id])
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return { success: true, id }
+}
+
+// ---------- 表 / 列元数据 ----------
+
+/** 分页列表（不含列），供管理界面浏览 */
+export function listDataqueryTables({ datasourceId, search = '', ignored = null, limit = 200, offset = 0 } = {}) {
+  const where = []
+  const params = []
+  if (datasourceId) {
+    where.push('datasourceId = ?')
+    params.push(datasourceId)
+  }
+  if (ignored === true) where.push('ignored = 1')
+  if (ignored === false) where.push('ignored = 0')
+  if (search) {
+    where.push('(tableName LIKE ? OR businessName LIKE ? OR description LIKE ? OR comment LIKE ?)')
+    const like = `%${String(search).trim()}%`
+    params.push(like, like, like, like)
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  const total = queryOne(`SELECT COUNT(*) AS c FROM dataquery_tables ${clause}`, params)?.c || 0
+  const tables = queryAll(
+    `SELECT * FROM dataquery_tables ${clause} ORDER BY schemaName ASC, tableName ASC LIMIT ? OFFSET ?`,
+    [...params, Math.max(1, Number(limit) || 200), Math.max(0, Number(offset) || 0)]
+  ).map(mapDataqueryTable)
+  return { total, tables }
+}
+
+/** 单表详情（含全部列） */
+export function getDataqueryTable(tableId) {
+  const table = mapDataqueryTable(queryOne('SELECT * FROM dataquery_tables WHERE id = ?', [tableId]))
+  if (!table) return null
+  const columns = queryAll('SELECT * FROM dataquery_columns WHERE tableId = ? ORDER BY position ASC', [tableId]).map(mapDataqueryColumn)
+  return { table, columns }
+}
+
+/** 按“数据源 + 表名”定位（大小写不敏感）。不给 schema 时返回所有同名表，供调用方消歧 */
+export function listDataqueryTablesByName(datasourceId, schemaName, tableName) {
+  const params = [datasourceId, String(tableName || '')]
+  const schemaClause = schemaName ? ' AND schemaName = ? COLLATE NOCASE' : ''
+  if (schemaName) params.push(String(schemaName))
+  const rows = queryAll(
+    `SELECT id FROM dataquery_tables WHERE datasourceId = ? AND tableName = ? COLLATE NOCASE${schemaClause} ORDER BY schemaName ASC`,
+    params
+  )
+  return rows.map(row => getDataqueryTable(row.id)).filter(Boolean)
+}
+
+export function findDataqueryTable(datasourceId, schemaName, tableName) {
+  const matches = listDataqueryTablesByName(datasourceId, schemaName, tableName)
+  return matches.length === 1 ? matches[0] : null
+}
+
+/** 表白名单来源：某数据源已扫描到的表（不带列，数据量可能很大）。默认不含被忽略的表 */
+export function listDataqueryTableKeys(datasourceId, { includeIgnored = false } = {}) {
+  return queryAll(
+    `SELECT schemaName, tableName FROM dataquery_tables WHERE datasourceId = ?${includeIgnored ? '' : ' AND ignored = 0'}`,
+    [datasourceId]
+  ).map(row => ({ schema: row.schemaName, name: row.tableName }))
+}
+
+/**
+ * 供检索索引 / 合并规划使用的全量元数据：表 + 全部列。
+ * @param {string[]} [datasourceIds] 为空表示全部数据源
+ * @param {{includeIgnored?: boolean}} [options] 默认不含 ignored 的表（检索用）；合并规划需要包含
+ */
+export function listDataquerySchemaForIndex(datasourceIds = [], { includeIgnored = false } = {}) {
+  const ids = datasourceIds.filter(Boolean)
+  const ignoredClause = includeIgnored ? '' : 'AND ignored = 0'
+  const tables = ids.length
+    ? queryAll(`SELECT * FROM dataquery_tables WHERE 1 = 1 ${ignoredClause} AND datasourceId IN (${placeholders(ids.length)})`, ids)
+    : queryAll(`SELECT * FROM dataquery_tables WHERE 1 = 1 ${ignoredClause}`)
+  const mapped = tables.map(mapDataqueryTable)
+  if (!mapped.length) return []
+  const byId = new Map(mapped.map(table => [table.id, table]))
+  for (const table of mapped) table.columns = []
+  for (const chunk of chunkArray([...byId.keys()])) {
+    const rows = queryAll(
+      `SELECT * FROM dataquery_columns WHERE tableId IN (${placeholders(chunk.length)}) ORDER BY position ASC`,
+      chunk
+    )
+    for (const row of rows) {
+      const table = byId.get(row.tableId)
+      if (table) table.columns.push(mapDataqueryColumn(row))
+    }
+  }
+  return mapped
+}
+
+/**
+ * 把一次扫描结果整体写入：删除消失的表、逐表 upsert、按最新结构重建列并回填人工标注，
+ * 最后刷新数据源的统计信息。整体只调用一次 saveDb（批量写操作，避免中途落盘拖慢扫描）。
+ *
+ * @param {Object} args
+ * @param {string} args.datasourceId
+ * @param {Array} args.tables planMetadataMerge().upsert（每项带 manual / columnManual）
+ * @param {string[]} args.removeIds planMetadataMerge().remove
+ */
+export function replaceDataquerySchema({ datasourceId, tables = [], removeIds = [] } = {}) {
+  if (!datasourceId) throw new Error('缺少数据源 ID')
+  const now = nowISO()
+
+  for (const chunk of chunkArray(removeIds)) {
+    db.run(`DELETE FROM dataquery_columns WHERE tableId IN (${placeholders(chunk.length)})`, chunk)
+    db.run(`DELETE FROM dataquery_tables WHERE datasourceId = ? AND id IN (${placeholders(chunk.length)})`, [datasourceId, ...chunk])
+  }
+
+  // 仅内容字段；scannedAt / createdAt / updatedAt 由各语句按需追加
+  const tableValues = table => {
+    const manual = table.manual || {}
+    return [
+      table.schemaName || '', table.tableName, table.kind === 'view' ? 'view' : 'table', table.comment || '',
+      Number.isSafeInteger(table.rowCount) ? table.rowCount : null,
+      JSON.stringify(table.primaryKey || []), JSON.stringify(table.foreignKeys || []),
+      table.columnCount || 0, table.fingerprint || '',
+      manual.businessName ?? '', manual.description ?? '',
+      JSON.stringify(Array.isArray(manual.synonyms) ? manual.synonyms : []),
+      JSON.stringify(Array.isArray(manual.tags) ? manual.tags : []),
+      manual.ignored ? 1 : 0
+    ]
+  }
+  const columnValues = (column, manual) => [
+    column.id, column.tableId, datasourceId, column.columnName, column.dataType || '',
+    column.nullable ? 1 : 0, column.defaultValue ?? null, column.comment || '', column.position || 0,
+    column.isPrimaryKey ? 1 : 0, column.primaryKeyPosition || 0, column.inferredRole || '',
+    manual.businessName ?? '', manual.description ?? '',
+    JSON.stringify(Array.isArray(manual.synonyms) ? manual.synonyms : []),
+    JSON.stringify(Array.isArray(manual.enumValues) ? manual.enumValues : []),
+    manual.role ?? '', manual.sensitive ? 1 : 0
+  ]
+
+  for (const table of tables) {
+    const exists = queryOne('SELECT id FROM dataquery_tables WHERE id = ?', [table.id])
+    if (exists) {
+      // 13 个内容字段 + scannedAt + updatedAt，共 15 个占位符
+      db.run(
+        `UPDATE dataquery_tables SET schemaName=?, tableName=?, kind=?, comment=?, rowCount=?, primaryKey=?, foreignKeys=?,
+           columnCount=?, fingerprint=?, businessName=?, description=?, synonyms=?, tags=?, ignored=?, scannedAt=?, updatedAt=?
+         WHERE id = ?`,
+        [...tableValues(table), now, now, table.id]
+      )
+    } else {
+      db.run(
+        `INSERT INTO dataquery_tables
+          (id, datasourceId, schemaName, tableName, kind, comment, rowCount, primaryKey, foreignKeys, columnCount, fingerprint,
+           businessName, description, synonyms, tags, ignored, scannedAt, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [table.id, datasourceId, ...tableValues(table), now, now, now]
+      )
+    }
+    db.run('DELETE FROM dataquery_columns WHERE tableId = ?', [table.id])
+    const columnManual = table.columnManual || {}
+    // sensitive 没有人工标注时沿用扫描时的推断
+    const columns = (table.columns || []).map(column => {
+      const manual = { sensitive: !!column.sensitive, ...(columnManual[column.id] || {}) }
+      return columnValues(column, manual)
+    })
+    for (const values of columns) {
+      db.run(
+        `INSERT INTO dataquery_columns
+          (id, tableId, datasourceId, columnName, dataType, nullable, defaultValue, comment, position, isPrimaryKey, primaryKeyPosition,
+           inferredRole, businessName, description, synonyms, enumValues, role, sensitive)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        values
+      )
+    }
+  }
+
+  const stats = queryOne(
+    'SELECT COUNT(*) AS t, COALESCE(SUM(columnCount), 0) AS c FROM dataquery_tables WHERE datasourceId = ?',
+    [datasourceId]
+  )
+  db.run(
+    'UPDATE dataquery_datasources SET tableCount=?, columnCount=?, scanStatus=?, lastScanAt=?, lastScanError=NULL, updatedAt=? WHERE id=?',
+    [stats?.t || 0, stats?.c || 0, 'ok', now, now, datasourceId]
+  )
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return { tableCount: stats?.t || 0, columnCount: stats?.c || 0 }
+}
+
+/** 人工标注表级信息（业务名 / 说明 / 同义词 / 标签 / 是否忽略）或保存 AI 建议 */
+export function updateDataqueryTable(tableId, patch = {}) {
+  const allowed = {}
+  for (const field of ['businessName', 'description', 'synonyms', 'tags', 'ignored', 'aiSuggestion']) {
+    if (field in patch) allowed[field] = patch[field]
+  }
+  if ('aiSuggestion' in allowed) allowed.aiSuggestion = allowed.aiSuggestion ? JSON.stringify(allowed.aiSuggestion) : null
+  updateRowById('dataquery_tables', tableId, allowed, { booleanFields: ['ignored'], jsonFields: ['synonyms', 'tags'] })
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return getDataqueryTable(tableId)
+}
+
+/** 人工标注列级信息；role 为空表示沿用推断角色 */
+export function updateDataqueryColumn(columnId, patch = {}) {
+  const allowed = {}
+  for (const field of ['businessName', 'description', 'synonyms', 'enumValues', 'role', 'sensitive']) {
+    if (field in patch) allowed[field] = patch[field]
+  }
+  // dataquery_columns 没有 updatedAt 列：列的修改时间以所属表的为准
+  updateRowById('dataquery_columns', columnId, allowed, { booleanFields: ['sensitive'], jsonFields: ['synonyms', 'enumValues'], touchUpdatedAt: false })
+  saveDb()
+  bumpDataqueryMetaVersion()
+  const row = queryOne('SELECT tableId FROM dataquery_columns WHERE id = ?', [columnId])
+  return row ? getDataqueryTable(row.tableId) : null
+}
+
+// ---------- 指标口径 / 业务术语 / 值映射 ----------
+
+function termValues(term) {
+  return [
+    term.datasourceId || '', term.kind || 'term', term.name,
+    JSON.stringify(Array.isArray(term.aliases) ? term.aliases : []),
+    term.definition || '', term.unit || '',
+    JSON.stringify(Array.isArray(term.tables) ? term.tables : []),
+    term.notes || '', term.enabled === false ? 0 : 1
+  ]
+}
+
+function mapDataqueryTerm(row) {
+  if (!row) return row
+  return {
+    ...row,
+    aliases: parseJsonArrayField(row.aliases),
+    tables: parseJsonArrayField(row.tables),
+    enabled: !!row.enabled
+  }
+}
+
+function mapDataqueryExample(row) {
+  if (!row) return row
+  return { ...row, tables: parseJsonArrayField(row.tables), verified: !!row.verified }
+}
+
+/** 不指定数据源时返回全局条目；指定时同时带上全局条目 */
+export function listDataqueryTerms({ datasourceId, kind, enabledOnly = false } = {}) {
+  const where = []
+  const params = []
+  if (datasourceId) {
+    where.push('(datasourceId = ? OR datasourceId = \'\')')
+    params.push(datasourceId)
+  }
+  if (kind) {
+    where.push('kind = ?')
+    params.push(kind)
+  }
+  if (enabledOnly) where.push('enabled = 1')
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  return queryAll(`SELECT * FROM dataquery_terms ${clause} ORDER BY kind ASC, name ASC`, params).map(mapDataqueryTerm)
+}
+
+export function saveDataqueryTerm(term = {}) {
+  if (!term.name) throw new Error('口径 / 术语名称不能为空')
+  const now = nowISO()
+  const id = term.id || generateId()
+  if (term.id && queryOne('SELECT id FROM dataquery_terms WHERE id = ?', [term.id])) {
+    db.run(
+      'UPDATE dataquery_terms SET datasourceId=?, kind=?, name=?, aliases=?, definition=?, unit=?, tables=?, notes=?, enabled=?, updatedAt=? WHERE id=?',
+      [...termValues(term), now, id]
+    )
+  } else {
+    db.run(
+      `INSERT INTO dataquery_terms (id, datasourceId, kind, name, aliases, definition, unit, tables, notes, enabled, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, ...termValues(term), now, now]
+    )
+  }
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return mapDataqueryTerm(queryOne('SELECT * FROM dataquery_terms WHERE id = ?', [id]))
+}
+
+export function deleteDataqueryTerm(id) {
+  db.run('DELETE FROM dataquery_terms WHERE id = ?', [id])
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return { success: true, id }
+}
+
+// ---------- 已验证 SQL 示例 ----------
+
+export function listDataqueryExamples({ datasourceId, verified = null, limit = 200 } = {}) {
+  const where = []
+  const params = []
+  if (datasourceId) {
+    where.push('datasourceId = ?')
+    params.push(datasourceId)
+  }
+  if (verified === true) where.push('verified = 1')
+  if (verified === false) where.push('verified = 0')
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  return queryAll(
+    `SELECT * FROM dataquery_examples ${clause} ORDER BY createdAt DESC LIMIT ?`,
+    [...params, Math.max(1, Number(limit) || 200)]
+  ).map(mapDataqueryExample)
+}
+
+export function saveDataqueryExample(example = {}) {
+  if (!example.sql) throw new Error('示例 SQL 不能为空')
+  if (!example.question) throw new Error('示例问题不能为空')
+  const now = nowISO()
+  const values = [
+    example.datasourceId || '', example.question, example.sql, example.sqlHash || '',
+    JSON.stringify(Array.isArray(example.tables) ? example.tables : []),
+    example.verified === false ? 0 : 1, example.source || 'manual', example.threadId || null, example.note || ''
+  ]
+  const id = example.id || generateId()
+  if (example.id && queryOne('SELECT id FROM dataquery_examples WHERE id = ?', [example.id])) {
+    db.run(
+      'UPDATE dataquery_examples SET datasourceId=?, question=?, sql=?, sqlHash=?, tables=?, verified=?, source=?, threadId=?, note=?, updatedAt=? WHERE id=?',
+      [...values, now, id]
+    )
+  } else {
+    db.run(
+      `INSERT INTO dataquery_examples (id, datasourceId, question, sql, sqlHash, tables, verified, source, threadId, note, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, ...values, now, now]
+    )
+  }
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return mapDataqueryExample(queryOne('SELECT * FROM dataquery_examples WHERE id = ?', [id]))
+}
+
+export function deleteDataqueryExample(id) {
+  db.run('DELETE FROM dataquery_examples WHERE id = ?', [id])
+  saveDb()
+  bumpDataqueryMetaVersion()
+  return { success: true, id }
+}
+
+export function findDataqueryExampleByHash(datasourceId, sqlHash) {
+  if (!sqlHash) return null
+  const row = queryOne('SELECT * FROM dataquery_examples WHERE datasourceId = ? AND sqlHash = ?', [datasourceId, sqlHash])
+  return row ? mapDataqueryExample(row) : null
+}
+
+// ---------- 查询审计 ----------
+
+export function createDataqueryQueryLog(record = {}) {
+  const id = record.id || generateId()
+  db.run(
+    `INSERT INTO dataquery_query_logs
+      (id, datasourceId, threadId, requestId, sql, sqlHash, tables, status, error, rowCount, truncated, durationMs, approval, source, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, record.datasourceId || '', record.threadId || null, record.requestId || null, record.sql || '',
+      record.sqlHash || '', JSON.stringify(Array.isArray(record.tables) ? record.tables : []),
+      record.status || '', record.error ? String(record.error).slice(0, 500) : null,
+      Number.isSafeInteger(record.rowCount) ? record.rowCount : null, record.truncated ? 1 : 0,
+      Number.isSafeInteger(record.durationMs) ? record.durationMs : null, record.approval ? 1 : 0,
+      record.source || 'agent', nowISO()
+    ]
+  )
+  saveDb()
+  return id
+}
+
+export function listDataqueryQueryLogs({ datasourceId, status, limit = 100 } = {}) {
+  const where = []
+  const params = []
+  if (datasourceId) {
+    where.push('datasourceId = ?')
+    params.push(datasourceId)
+  }
+  if (status) {
+    where.push('status = ?')
+    params.push(status)
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  // 时间戳只到毫秒，同一毫秒内的多条记录靠 rowid 保持写入顺序
+  return queryAll(
+    `SELECT * FROM dataquery_query_logs ${clause} ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
+    [...params, Math.max(1, Number(limit) || 100)]
+  ).map(row => ({ ...row, tables: parseJsonArrayField(row.tables), truncated: !!row.truncated, approval: !!row.approval }))
+}
+
+/** 最近成功且尚未被采纳为示例的 Agent 查询，供“回流”为已验证示例 */
+export function listDataqueryAdoptableQueries({ datasourceId, limit = 50 } = {}) {
+  const rows = listDataqueryQueryLogs({ datasourceId, status: 'success', limit: Math.max(1, limit) * 3 })
+  const seenHashes = new Set()
+  const result = []
+  for (const row of rows) {
+    if (row.source !== 'agent') continue
+    if (seenHashes.has(`${row.datasourceId}:${row.sqlHash}`)) continue
+    seenHashes.add(`${row.datasourceId}:${row.sqlHash}`)
+    if (findDataqueryExampleByHash(row.datasourceId, row.sqlHash)) continue
+    result.push(row)
+    if (result.length >= limit) break
+  }
+  return result
 }

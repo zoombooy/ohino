@@ -72,6 +72,8 @@
   "harnessModuleDesc": "使用 DeepSeek 编程助手",
   "workbenchModule": "工作台",
   "workbenchModuleDesc": "接入第三方研发系统",
+  "dataqueryModule": "智能问数",
+  "dataqueryModuleDesc": "接入业务数据库并用自然语言查数",
   "historyModule": "历史记录",
   "historyModuleDesc": "查看历史对话记录",
   "scheduleModule": "日程",

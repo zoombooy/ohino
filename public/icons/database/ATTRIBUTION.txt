@@ -1,0 +1,4 @@
+Database icons in this directory are sourced from DBX
+(https://github.com/t8y2/dbx, Apache License 2.0) by t8y2.
+The original icons remain the property of their respective database vendors.
+DBX source: Apache-2.0. Generated catalog: scripts/build-db-catalog.mjs.

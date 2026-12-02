@@ -25,8 +25,8 @@ npm run electron:dev
 # 前端构建验证（改完代码至少跑这个确认可编译）
 npm run build
 
-# 运行测试（node:test，无 npm test 脚本）
-node --test scripts/tests/
+# 运行测试（node:test，无 npm test 脚本；Node 24 下目录参数不会被展开，要用通配符）
+node --test "scripts/tests/*.test.mjs"
 node --test scripts/*.test.cjs
 
 # 构建安装包（macOS arm64 示例，产物在 release/）
@@ -80,6 +80,23 @@ npm run electron:build:mac
 
 流水线：loaders（多格式解析）→ chunkers（父子分块）→ embeddings → vectorstore（Zvec）。多知识库向量统一存储，按 `kb_type` 区分，勿破坏该约定。
 
+### 智能问数子系统（src-electron/dataquery/）
+
+把业务数据库以“只读、受限、可审计”的方式接入对话。链路：`drivers/`（各数据库驱动）→ `sqlGuard.js`（SQL 护栏）→ `service.js`（流水线）→ `agent/tools/builtin/dataQueryOps.js`（8 个 `db_*` 工具）。管理页面在 `src/views/dataquery/`。
+
+- **任何 SQL 到达驱动之前必须经过 `sqlGuard.validateSql`**，方言参数取自 `driver.guard`（系统库、受保护对象、禁用表函数）。不得为了“让查询通过”而绕过或放宽护栏
+- 表白名单默认是“最近一次扫描到且未被忽略的表”，可在数据源选项里收紧。不带 schema 的表名只在该名字于整个数据源内不重名时放行，重名必须写全名
+- 两条执行通道：`db_query` 免审批，只对 `approvalMode = 'auto'` 的数据源开放，行数 / 时限取驱动的严格上限；`db_query_large` 带 `requireApproval: true`，走 HITL。无人值守模式下框架不弹审批，所以它必须自行拒绝“逐条审批”的数据源
+- 数据库密码只存 `passwordEnc`（workbench-crypto 加密），明文只存在于 `withConnection` 的调用栈内；对外对象只有 `hasPassword`
+- 元数据扫描是增量的：`metadata.planMetadataMerge` 按物理指纹判断结构是否变化，人工标注（业务名 / 说明 / 同义词 / 角色 / 敏感标记）必须保留。`replaceDataquerySchema` 会按最新结构重建全部列，**列级标注靠 `columnManual` 回填**，新增写入路径时别弄丢
+- 扫描状态：`never` → `scanning` → `ok` / `error`；连接信息或 schema 白名单变化后置为 `stale`（旧元数据仍可查询，只是提醒重新扫描）。不要用“更新时间晚于扫描时间”判断是否过期——测试连接、切换启用状态也会刷新更新时间
+- 影响检索的写入都要走 db.js 的 dataquery 函数——它们会递增 `getDataqueryMetaVersion()`，service 据此让内存索引缓存失效；绕开它们直接写表，检索结果会是旧的
+- AI 标注只写入 `aiSuggestion`，经用户点“应用”才进入人工标注字段；样例数据必须经过 `mask.maskSampleRows`
+- 新增数据库 = 在 `drivers/` 下新写一个驱动并加入 `drivers/index.js` 的内置列表，service 无需改动。`sqlite` / `clickhouse` 有真实链路测试（`verified: true`）；`mysql` / `postgres` / `mssql` 的 npm 包**不在 package.json 里**（CI 用 `npm ci`，只改 package.json 会导致 lockfile 不一致），按需加载，目前只有用假模块的测试、未经真实实例验证
+- 预注入插件 `plugins/o-hino-dataquery/` 只挂在本地 PluginHost，纯逻辑在 `harness/dataQueryBridge.js`；它通过宿主内部工具 `mcp__o-hino__search_data_context` 检索，自己不 import db / Electron
+- 问数工具统一标 `meta.group: 'dataquery'`，没有数据源时整组隐藏（`agent/tools/visibility.js`）；新增工具必须带分组标记，否则会在没有数据源时白白占用上下文
+- 问数方法论写在内置技能 `public/skills/data-query/SKILL.md`，改工具名或流程时同步更新
+
 ### 数据库（src-electron/db.js）
 
 sql.js 内存库 + 防抖落盘。**每条写操作（INSERT/UPDATE/DELETE）之后必须调用 `saveDb()`**，否则数据丢失。表结构在 `initDatabase()` 中以 `CREATE TABLE IF NOT EXISTS` 维护，改表需考虑已有用户的迁移。
@@ -101,10 +118,11 @@ sql.js 内存库 + 防抖落盘。**每条写操作（INSERT/UPDATE/DELETE）之
 5. `preload.cjs` 必须保持 CJS（.cjs 后缀），主进程/渲染进程均为 ESM（`"type": "module"`）
 6. 不要在渲染进程代码里引用 Node API 或 electron 模块
 7. `@deepseek-ai/dsh-invariants`、`/invariant` 子路径、`dsh-experimental-schedule-bundle` 在 0.2.x 已移除，patch 中不得再引用
+8. 智能问数的 SQLite 驱动在 worker 线程里执行（`dataquery/drivers/sqliteWorker.js`），**不要改成在主进程同步跑 sql.js**：一条慢查询会卡住整个界面。也不要给这个 Worker 显式传 `execArgv`，会绕过 Node 对可继承参数的过滤
 
 ## 完成任务前
 
 1. `npm run build` 确认前端可编译
-2. 涉及 scripts/ 或构建流程：跑 `node --test scripts/tests/`
+2. 涉及 scripts/ 或构建流程：跑 `node --test "scripts/tests/*.test.mjs"`（Node 24 下直接传目录会被当成测试文件而报错）
 3. 涉及 Agent 工具/IPC：用 `npm run electron:dev` 手动冒烟验证对应功能
 4. 新增功能同步更新唯一的中文 README.md（不再维护 README.zh-CN.md / README.en.md）

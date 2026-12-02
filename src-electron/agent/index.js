@@ -31,7 +31,7 @@ import { buildPermissions } from './permissions.js'
 import { ensureSkillDir, listSkills } from './skills.js'
 import { buildSubagents } from './subagents.js'
 import { buildLangChainTools, buildInterruptConfig, listRegisteredTools } from './tools/registry.js'
-import { filterVisibleTools } from './tools/visibility.js'
+import { filterVisibleTools, visibilityStateFrom } from './tools/visibility.js'
 import { loadAgentMcpTools } from './mcp.js'
 import { ensureMemoryFiles, listMemoryFiles } from './memoryFiles.js'
 // 触发 builtin 工具注册
@@ -115,16 +115,14 @@ export async function createAgent(modelConfig, options = {}) {
     log.warn(`插件工具同步跳过: ${error.message}`)
   }
 
-  // 5.1 按当前工作台配置过滤工具组：没有配置任何系统时不注入工作台工具，减少上下文占用。
-  //     每次 createAgent 都重新读取数据库，因此保存连接器 / 确认画像后下次对话自动生效（热重载）。
+  // 5.1 按当前配置过滤工具组：没有配置任何系统时不注入工作台工具，没有数据源时不注入问数工具，
+  //     减少上下文占用。每次 createAgent 都重新读取数据库，因此保存连接器 / 数据源后下次对话自动生效（热重载）。
   let visibleDefinitions = listRegisteredTools()
   try {
     const db = await import('../db.js')
-    visibleDefinitions = filterVisibleTools(visibleDefinitions, {
-      workbenchConnectorCount: db.listWorkbenchConnectors().length
-    })
+    visibleDefinitions = filterVisibleTools(visibleDefinitions, visibilityStateFrom(db))
   } catch (error) {
-    log.warn(`工作台工具可见性判定失败，按全量工具装配: ${error.message}`)
+    log.warn(`工具组可见性判定失败，按全量工具装配: ${error.message}`)
   }
   const builtinTools = buildLangChainTools(toolCtx, { definitions: visibleDefinitions })
   // 加载已添加的 MCP 服务器工具（外部工具，跨 invoke 复用连接）

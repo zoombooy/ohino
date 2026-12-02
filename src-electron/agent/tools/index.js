@@ -28,6 +28,9 @@ import './builtin/automationOps.js'
 // 工作台第三方系统操作工具（list/tasks/report query/submit）
 import './builtin/workbenchOps.js'
 
+// 智能问数工具（受限只读地查询已接入的业务数据库）
+import './builtin/dataQueryOps.js'
+
 // Agent 文件操作工具（list/read/write）
 import './builtin/fileOps.js'
 

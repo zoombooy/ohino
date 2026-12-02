@@ -1,5 +1,6 @@
 import {
   Bot,
+  Database,
   LayoutDashboard
 } from 'lucide-vue-next'
 import OfficeIcon from '@/components/icons/OfficeIcon.vue'
@@ -22,6 +23,7 @@ export const sidebarMenuConfig = [
   // { key: 'schedule', path: '/schedule', icon: 'CalendarIcon', iconComponent: CalendarIcon, i18nKey: 'schedule.title' },
   { key: 'automation', path: '/automation', icon: 'AutomationIcon', iconComponent: AutomationIcon, i18nKey: 'automation.title' },
   { key: 'workbench', path: '/workbench', icon: 'LayoutDashboard', iconComponent: LayoutDashboard, i18nKey: 'workbench.title' },
+  { key: 'dataquery', path: '/dataquery', icon: 'Database', iconComponent: Database, i18nKey: 'dataquery.title' },
   { key: 'harness', path: '/harness', icon: 'PluginIcon', iconComponent: PluginIcon, i18nKey: 'harness.title' }
 ]
 

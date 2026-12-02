@@ -64,4 +64,6 @@ release/
 !MIGRATION-DSH-0.2.md
 !TESTING-DSH-0.2.md
 !INSTALL-AND-RUN.md
+# 内置技能的描述文件：public/skills/*/SKILL.md 会随应用打包并同步给 Agent，新增技能时不需要再逐个放行
+!public/skills/*/SKILL.md
 .codegraph/
