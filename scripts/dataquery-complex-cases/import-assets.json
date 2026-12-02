@@ -1,0 +1,184 @@
+{
+  "examples": [
+    {
+      "id": "dq-case-q1",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "统计佛山供电局 2026 年 11 月周期检查和专项检查的计划明细。按供电单位、计划类型分别统计计划户数、已派工户数、未派工户数和派工率，并按派工率从低到高排序。排除年度计划；派工率以符合统计条件的计划明细总数为分母。列出派工率最低的 5 个供电单位，并提供对应明细。",
+      "sql": "WITH filtered_details AS (\n    SELECT \n        d.supply_org_code,\n        d.plan_sort_code,\n        d.plan_deta_id,\n        d.wo_no,\n        d.elec_cust_no,\n        d.plan_check_date,\n        d.dispatch_type\n    FROM yth_kf_yj_h.mk_sv_ck_check_plan_det d\n    JOIN yth_kf_yj_h.mk_sv_ck_check_plan p ON d.plan_id = p.plan_id\n    WHERE p.area_code = '030600'\n      AND p.plan_y = 2026\n      AND p.plan_m = 11\n      AND COALESCE(p.plan_type_code, 'NONE') <> 'YEAR'\n      AND d.plan_check_date >= '2026-11-01'\n      AND d.plan_check_date < '2026-12-01'\n      AND d.plan_sort_code IN ('1', '2')\n),\nstats AS (\n    SELECT \n        supply_org_code,\n        plan_sort_code,\n        COUNT(*) AS total_plans,\n        SUM(CASE WHEN wo_no IS NOT NULL AND wo_no <> '' THEN 1 ELSE 0 END) AS dispatched_plans,\n        SUM(CASE WHEN wo_no IS NULL OR wo_no = '' THEN 1 ELSE 0 END) AS undisp_plans,\n        CASE \n            WHEN COUNT(*) = 0 THEN 0 \n            ELSE SUM(CASE WHEN wo_no IS NOT NULL AND wo_no <> '' THEN 1 ELSE 0 END)::numeric / COUNT(*)::numeric \n        END AS dispatch_rate\n    FROM filtered_details\n    GROUP BY supply_org_code, plan_sort_code\n),\nranked_stats AS (\n    SELECT \n        *,\n        ROW_NUMBER() OVER (PARTITION BY plan_sort_code ORDER BY dispatch_rate ASC, supply_org_code ASC) AS rn\n    FROM stats\n)\nSELECT \n    rs.supply_org_code,\n    rs.plan_sort_code,\n    rs.total_plans,\n    rs.dispatched_plans,\n    rs.undisp_plans,\n    rs.dispatch_rate,\n    fd.plan_deta_id,\n    fd.wo_no,\n    fd.elec_cust_no,\n    fd.plan_check_date,\n    fd.dispatch_type\nFROM ranked_stats rs\nLEFT JOIN filtered_details fd ON rs.supply_org_code = fd.supply_org_code AND rs.plan_sort_code = fd.plan_sort_code\nWHERE rs.rn <= 5\nORDER BY rs.plan_sort_code, rs.dispatch_rate ASC, rs.supply_org_code ASC, fd.plan_deta_id ASC",
+      "note": "复杂场景测试 Q1：分派进度与组织对比",
+      "source": "verified"
+    },
+    {
+      "id": "dq-case-q2",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "找出佛山供电局 2026 年 11 月同一个用户同时存在多条周期或专项检查计划的情况。按用户编号列出命中的计划数、计划类型、计划创建时间、计划检查日期和计划状态，并标记按计划创建时间取最新记录时应保留的那条。汇总此类用户总数，并按供电单位统计。",
+      "sql": "WITH base AS (\n    SELECT \n        d.elec_cust_no,\n        d.plan_id,\n        d.plan_deta_id,\n        d.plan_check_date,\n        d.create_time AS detail_create_time,\n        p.create_time AS plan_create_time,\n        p.plan_sort_code,\n        p.plan_statu_code,\n        p.supply_org_code,\n        p.plan_no\n    FROM yth_kf_yj_h.mk_sv_ck_check_plan_det d\n    JOIN yth_kf_yj_h.mk_sv_ck_check_plan p ON d.plan_id = p.plan_id\n    WHERE p.area_code = '030600'\n      AND p.plan_y = 2026\n      AND p.plan_m = 11\n      AND p.plan_sort_code IN ('1', '2')\n      AND COALESCE(p.plan_type_code, 'NONE') <> 'YEAR'\n      AND d.plan_check_date >= '2026-11-01'\n      AND d.plan_check_date < '2026-12-01'\n),\ndup_users AS (\n    SELECT \n        elec_cust_no,\n        COUNT(*) AS plan_count,\n        STRING_AGG(DISTINCT plan_sort_code, ',') AS plan_types,\n        STRING_AGG(DISTINCT plan_statu_code, ',') AS plan_statuses,\n        MIN(supply_org_code) AS supply_org_code\n    FROM base\n    GROUP BY elec_cust_no\n    HAVING COUNT(*) > 1\n),\nranked AS (\n    SELECT \n        b.*,\n        ROW_NUMBER() OVER (PARTITION BY b.elec_cust_no ORDER BY b.plan_create_time DESC, b.plan_id ASC) AS rn\n    FROM base b\n    JOIN dup_users du ON b.elec_cust_no = du.elec_cust_no\n)\nSELECT \n    r.elec_cust_no,\n    du.plan_count,\n    du.plan_types,\n    r.plan_create_time,\n    r.plan_check_date,\n    r.plan_statu_code,\n    CASE WHEN r.rn = 1 THEN 'Y' ELSE 'N' END AS is_latest,\n    du.supply_org_code\nFROM ranked r\nJOIN dup_users du ON r.elec_cust_no = du.elec_cust_no\nORDER BY r.elec_cust_no, r.plan_create_time DESC, r.plan_id ASC",
+      "note": "复杂场景测试 Q2：同用户多条历史计划",
+      "source": "verified"
+    },
+    {
+      "id": "dq-case-q3",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "统计佛山供电局 2026 年 11 月有检查包的待派工计划明细，按检查包名称汇总包内户数、计划检查日期分布和供电单位分布。找出同一个检查包内计划检查日期不一致的情况，并列出检查包标识、名称、涉及日期和对应用户数。",
+      "sql": "WITH base AS (\n  SELECT elec_chk_bag_id, elec_chk_bag_name, plan_check_date::date AS chk_date,\n         supply_org_code, elec_cust_no\n  FROM yth_kf_yj_h.mk_sv_ck_check_plan_det\n  WHERE area_code = '030600'\n    AND plan_check_date >= '2026-11-01' AND plan_check_date < '2026-12-01'\n    AND (wo_no IS NULL OR wo_no = '')\n    AND elec_chk_bag_id IS NOT NULL AND elec_chk_bag_id <> ''\n),\ndate_dist AS (\n  SELECT elec_chk_bag_id, chk_date, COUNT(DISTINCT elec_cust_no) AS households\n  FROM base GROUP BY elec_chk_bag_id, chk_date\n),\norg_dist AS (\n  SELECT elec_chk_bag_id, supply_org_code, COUNT(DISTINCT elec_cust_no) AS households\n  FROM base GROUP BY elec_chk_bag_id, supply_org_code\n),\ndate_agg AS (\n  SELECT elec_chk_bag_id, STRING_AGG(TO_CHAR(chk_date,'YYYY-MM-DD') || ':' || households || '户', ', ' ORDER BY chk_date) AS date_distribution,\n         COUNT(*) AS distinct_date_count\n  FROM date_dist GROUP BY elec_chk_bag_id\n),\norg_agg AS (\n  SELECT elec_chk_bag_id, STRING_AGG(supply_org_code || ':' || households || '户', ', ' ORDER BY supply_org_code) AS org_distribution\n  FROM org_dist GROUP BY elec_chk_bag_id\n),\nsummary AS (\n  SELECT elec_chk_bag_id, MAX(elec_chk_bag_name) AS bag_name,\n         COUNT(DISTINCT elec_cust_no) AS total_households\n  FROM base GROUP BY elec_chk_bag_id\n)\nSELECT s.elec_chk_bag_id, s.bag_name, s.total_households,\n       da.date_distribution, oa.org_distribution,\n       CASE WHEN da.distinct_date_count > 1 THEN da.date_distribution ELSE '' END AS inconsistent_dates,\n       CASE WHEN da.distinct_date_count > 1 THEN s.total_households ELSE 0 END AS affected_households,\n       CASE WHEN da.distinct_date_count > 1 THEN 'YES' ELSE 'NO' END AS has_date_inconsistency\nFROM summary s\nJOIN date_agg da ON da.elec_chk_bag_id = s.elec_chk_bag_id\nJOIN org_agg oa ON oa.elec_chk_bag_id = s.elec_chk_bag_id\nORDER BY s.bag_name",
+      "note": "复杂场景测试 Q3：检查包与计划日期调整核查",
+      "source": "verified"
+    },
+    {
+      "id": "dq-case-q4",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "对比佛山供电局 2026 年 11 月采用“一单一户”和“一单多户”方式派工的结果：分别统计涉及用户数、生成工作单数、生成检查记录数、尚未生成检查记录的工作单数，以及每张工作单平均关联用户数。按检查负责人和检查员分别汇总，并列出工作单数与关联用户数不一致的明细。",
+      "sql": "WITH base AS (\n    SELECT \n        d.plan_deta_id,\n        d.wo_no,\n        d.elec_cust_no,\n        d.check_res_person,\n        r.ck_person,\n        CASE WHEN d.wo_no IS NOT NULL AND d.wo_no <> '' THEN '已派工' ELSE '待派工' END AS dispatch_status\n    FROM yth_kf_yj_h.mk_sv_ck_check_plan_det d\n    LEFT JOIN yth_kf_yj_h.mk_sv_ck_check_record r ON d.plan_deta_id = r.plan_deta_id\n    WHERE d.area_code = '030600'\n      AND d.plan_check_date >= '2026-11-01'\n      AND d.plan_check_date < '2026-12-01'\n      AND d.plan_sort_code IN ('1', '2')\n),\nwo_stats AS (\n    SELECT \n        wo_no,\n        COUNT(DISTINCT elec_cust_no) AS cust_cnt,\n        COUNT(DISTINCT plan_deta_id) AS deta_cnt,\n        CASE WHEN COUNT(DISTINCT elec_cust_no) > 1 THEN '一单多户' ELSE '一单一户' END AS dispatch_mode\n    FROM base\n    WHERE dispatch_status = '已派工'\n    GROUP BY wo_no\n),\nwo_check_status AS (\n    SELECT \n        b.wo_no,\n        w.dispatch_mode,\n        w.cust_cnt,\n        w.deta_cnt,\n        COUNT(DISTINCT r.plan_deta_id) AS checked_deta_cnt,\n        SUM(CASE WHEN r.plan_deta_id IS NULL THEN 1 ELSE 0 END) AS unchecked_deta_cnt\n    FROM base b\n    JOIN wo_stats w ON b.wo_no = w.wo_no\n    LEFT JOIN yth_kf_yj_h.mk_sv_ck_check_record r ON b.plan_deta_id = r.plan_deta_id\n    WHERE b.dispatch_status = '已派工'\n    GROUP BY b.wo_no, w.dispatch_mode, w.cust_cnt, w.deta_cnt\n)\nSELECT \n    '汇总' AS report_type,\n    w.dispatch_mode,\n    b.check_res_person,\n    b.ck_person,\n    COUNT(DISTINCT b.elec_cust_no) AS total_users,\n    COUNT(DISTINCT w.wo_no) AS total_wo,\n    SUM(w.checked_deta_cnt) AS total_checked_records,\n    SUM(w.unchecked_deta_cnt) AS total_unchecked_wo,\n    ROUND(AVG(w.cust_cnt), 2) AS avg_users_per_wo\nFROM wo_check_status w\nJOIN base b ON w.wo_no = b.wo_no\nGROUP BY w.dispatch_mode, b.check_res_person, b.ck_person\n\nUNION ALL\n\nSELECT \n    '异常明细' AS report_type,\n    w.dispatch_mode,\n    b.check_res_person,\n    b.ck_person,\n    COUNT(DISTINCT b.elec_cust_no) AS total_users,\n    COUNT(DISTINCT w.wo_no) AS total_wo,\n    SUM(w.checked_deta_cnt) AS total_checked_records,\n    SUM(w.unchecked_deta_cnt) AS total_unchecked_wo,\n    ROUND(AVG(w.cust_cnt), 2) AS avg_users_per_wo\nFROM wo_check_status w\nJOIN base b ON w.wo_no = b.wo_no\nWHERE w.cust_cnt <> w.deta_cnt\nGROUP BY w.dispatch_mode, b.check_res_person, b.ck_person",
+      "note": "复杂场景测试 Q4：一单一户与一单多户派工结果对比",
+      "source": "verified"
+    },
+    {
+      "id": "dq-case-q5",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "统计佛山供电局 2026 年 11 月派工使用的检查模板，按模板归属供电单位、待检用户供电单位、周期/专项计划类型汇总使用户数和生成检查记录户数。找出模板归属单位与待检用户单位不在同一组织分支、或使用模板后没有生成检查记录的用户，列出模板名称、用户编号和计划明细标识。",
+      "sql": "WITH base AS ( SELECT t.temp_name, t.supply_org_code AS template_org_code, d.plan_deta_id, d.elec_cust_no, d.supply_org_code AS user_org_code, d.plan_sort_code, CASE WHEN d.plan_sort_code = '1' THEN '周期检查' WHEN d.plan_sort_code = '2' THEN '专项检查' ELSE '其他' END AS plan_type_desc, CASE WHEN r.check_rec_deta_id IS NOT NULL THEN 1 ELSE 0 END AS has_record FROM yth_kf_yj_h.mk_sv_ck_check_plan_det d JOIN yth_kf_yj_h.mk_sv_ck_check_template t ON d.check_template = t.temp_id LEFT JOIN yth_kf_yj_h.mk_sv_ck_check_record r ON d.plan_deta_id = r.plan_deta_id WHERE d.area_code = '030600' AND d.plan_check_date >= '2026-11-01' AND d.plan_check_date < '2026-12-01' AND d.wo_no IS NOT NULL AND d.wo_no != '' AND d.plan_sort_code IN ('1', '2') ), summary AS ( SELECT template_org_code, user_org_code, plan_type_desc, COUNT(DISTINCT elec_cust_no) AS user_count, SUM(has_record) AS record_count FROM base GROUP BY template_org_code, user_org_code, plan_type_desc ), anomalies AS ( SELECT temp_name, elec_cust_no, plan_deta_id, template_org_code, user_org_code, plan_type_desc, has_record, CASE WHEN template_org_code != user_org_code THEN '跨组织(编码不同)' ELSE '同组织(编码相同)' END AS org_relation, CASE WHEN has_record = 0 THEN '无检查记录' ELSE '有检查记录' END AS record_status FROM base WHERE template_org_code != user_org_code OR has_record = 0 ) SELECT s.template_org_code, s.user_org_code, s.plan_type_desc, s.user_count, s.record_count, a.temp_name, a.elec_cust_no, a.plan_deta_id, a.org_relation, a.record_status FROM summary s LEFT JOIN anomalies a ON s.template_org_code = a.template_org_code AND s.user_org_code = a.user_org_code AND s.plan_type_desc = a.plan_type_desc ORDER BY s.template_org_code, s.user_org_code, s.plan_type_desc, a.plan_deta_id",
+      "note": "复杂场景测试 Q5：模板使用范围与匹配情况",
+      "source": "verified"
+    },
+    {
+      "id": "dq-case-q6",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "统计佛山供电局 2026 年 11 月每名检查员每天完成的检查户数，按检查日期和检查员汇总，并计算每人每日户数占该单位当日总检查户数的比例。找出单人单日检查户数异常的日期和人员，列出异常户数、占比、涉及供电单位，并按异常户数从高到低排序。",
+      "sql": "WITH base AS (SELECT r.check_time::date AS check_date, r.ck_person AS checker, r.supply_org_code, COUNT(DISTINCT d.elec_cust_no) AS cust_count FROM yth_kf_yj_h.mk_sv_ck_check_record r JOIN yth_kf_yj_h.mk_sv_ck_check_plan_det d ON r.plan_deta_id = d.plan_deta_id WHERE r.area_code = '030600' AND r.supply_org_code LIKE '0306%' AND r.check_time >= '2026-11-01' AND r.check_time < '2026-12-01' GROUP BY r.check_time::date, r.ck_person, r.supply_org_code), daily_total AS (SELECT check_date, supply_org_code, SUM(cust_count) AS total_cust_count FROM base GROUP BY check_date, supply_org_code), stats AS (SELECT b.check_date, b.checker, b.supply_org_code, b.cust_count, dt.total_cust_count, (b.cust_count::numeric / NULLIF(dt.total_cust_count, 0)) * 100 AS ratio, AVG(b.cust_count) OVER (PARTITION BY b.check_date, b.supply_org_code) AS avg_cust_count FROM base b JOIN daily_total dt ON b.check_date = dt.check_date AND b.supply_org_code = dt.supply_org_code) SELECT check_date, checker, supply_org_code, cust_count AS abnormal_cust_count, ratio, avg_cust_count FROM stats WHERE cust_count > 2 * avg_cust_count ORDER BY cust_count DESC",
+      "note": "复杂场景测试 Q6：检查人员每日工作量与异常占比",
+      "source": "verified"
+    },
+    {
+      "id": "dq-case-q7",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "核对佛山供电局 2026 年 11 月的已派工计划明细与工作单、检查记录之间的关联情况。分别统计只有计划明细、已有工作单但没有检查记录、已有检查记录但计划明细没有工作单号、同一计划明细关联多条检查记录的数量，并按问题类型列出用户编号、计划明细标识、工作单号和计划状态。",
+      "sql": "WITH base AS (\n    SELECT \n        pd.plan_deta_id,\n        pd.elec_cust_no,\n        pd.wo_no,\n        pd.plan_exe_statu_code,\n        p.plan_statu_code,\n        CASE \n            WHEN pd.wo_no IS NOT NULL AND pd.wo_no != '' THEN 1 \n            ELSE 0 \n        END AS is_dispatched\n    FROM yth_kf_yj_h.mk_sv_ck_check_plan_det pd\n    JOIN yth_kf_yj_h.mk_sv_ck_check_plan p ON pd.plan_id = p.plan_id\n    WHERE p.area_code = '030600'\n      AND p.plan_y = 2026\n      AND p.plan_m = 11\n      AND pd.plan_check_date >= '2026-11-01'\n      AND pd.plan_check_date < '2026-12-01'\n),\nrecord_stats AS (\n    SELECT \n        cr.plan_deta_id,\n        COUNT(*) AS rec_count\n    FROM yth_kf_yj_h.mk_sv_ck_check_record cr\n    JOIN base b ON cr.plan_deta_id = b.plan_deta_id\n    GROUP BY cr.plan_deta_id\n),\ncombined AS (\n    SELECT \n        b.plan_deta_id,\n        b.elec_cust_no,\n        b.wo_no,\n        b.plan_exe_statu_code,\n        b.plan_statu_code,\n        b.is_dispatched,\n        COALESCE(rs.rec_count, 0) AS rec_count\n    FROM base b\n    LEFT JOIN record_stats rs ON b.plan_deta_id = rs.plan_deta_id\n),\nclassified AS (\n    SELECT \n        c.plan_deta_id,\n        c.elec_cust_no,\n        c.wo_no,\n        c.plan_exe_statu_code,\n        c.plan_statu_code,\n        CASE \n            WHEN c.is_dispatched = 0 THEN '1_只有计划明细(未派工)'\n            WHEN c.is_dispatched = 1 AND c.rec_count = 0 THEN '2_已有工作单但没有检查记录'\n            WHEN c.is_dispatched = 0 AND c.rec_count > 0 THEN '3_已有检查记录但计划明细没有工作单号'\n            WHEN c.is_dispatched = 1 AND c.rec_count > 1 THEN '4_同一计划明细关联多条检查记录'\n            ELSE '0_正常'\n        END AS issue_type\n    FROM combined c\n)\nSELECT \n    issue_type,\n    COUNT(*) AS cnt,\n    STRING_AGG(DISTINCT elec_cust_no, ',') AS user_nos,\n    STRING_AGG(DISTINCT plan_deta_id, ',') AS plan_deta_ids,\n    STRING_AGG(DISTINCT wo_no, ',') AS wo_nos,\n    STRING_AGG(DISTINCT plan_statu_code, ',') AS plan_statuses\nFROM classified\nWHERE issue_type != '0_正常'\nGROUP BY issue_type\nORDER BY issue_type",
+      "note": "复杂场景测试 Q7：计划、工作单与检查记录链路核对",
+      "source": "verified"
+    },
+    {
+      "id": "dq-case-q8",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "question": "对比佛山供电局 2026 年 10 月和 11 月周期检查、专项检查的计划户数、已派工户数、派工率和检查记录生成率。按供电单位列出两个月的数值、环比变化及变化最大的 5 个单位。请说明每项比例的分子、分母，并把没有数据的单位与统计值为 0 的单位区分开。",
+      "sql": "WITH base AS (\n    SELECT \n        d.supply_org_code,\n        d.plan_sort_code,\n        CASE WHEN d.plan_check_date >= '2026-10-01' AND d.plan_check_date < '2026-11-01' THEN '2026-10' ELSE '2026-11' END AS month_label,\n        COUNT(DISTINCT d.plan_deta_id) AS plan_cnt,\n        COUNT(DISTINCT CASE WHEN d.wo_no IS NOT NULL AND d.wo_no <> '' THEN d.plan_deta_id END) AS dispatch_cnt,\n        COUNT(DISTINCT CASE WHEN r.plan_deta_id IS NOT NULL THEN d.plan_deta_id END) AS record_cnt\n    FROM yth_kf_yj_h.mk_sv_ck_check_plan_det d\n    LEFT JOIN yth_kf_yj_h.mk_sv_ck_check_record r ON d.plan_deta_id = r.plan_deta_id\n    WHERE d.area_code = '030600'\n      AND d.supply_org_code LIKE '0306%'\n      AND d.plan_sort_code IN ('1', '2')\n      AND d.plan_check_date >= '2026-10-01'\n      AND d.plan_check_date < '2026-12-01'\n    GROUP BY d.supply_org_code, d.plan_sort_code, CASE WHEN d.plan_check_date >= '2026-10-01' AND d.plan_check_date < '2026-11-01' THEN '2026-10' ELSE '2026-11' END\n),\npivoted AS (\n    SELECT \n        supply_org_code,\n        plan_sort_code,\n        SUM(CASE WHEN month_label = '2026-10' THEN plan_cnt ELSE 0 END) AS plan_cnt_10,\n        SUM(CASE WHEN month_label = '2026-11' THEN plan_cnt ELSE 0 END) AS plan_cnt_11,\n        SUM(CASE WHEN month_label = '2026-10' THEN dispatch_cnt ELSE 0 END) AS dispatch_cnt_10,\n        SUM(CASE WHEN month_label = '2026-11' THEN dispatch_cnt ELSE 0 END) AS dispatch_cnt_11,\n        SUM(CASE WHEN month_label = '2026-10' THEN record_cnt ELSE 0 END) AS record_cnt_10,\n        SUM(CASE WHEN month_label = '2026-11' THEN record_cnt ELSE 0 END) AS record_cnt_11,\n        MAX(CASE WHEN month_label = '2026-10' THEN 1 ELSE 0 END) AS has_data_10,\n        MAX(CASE WHEN month_label = '2026-11' THEN 1 ELSE 0 END) AS has_data_11\n    FROM base\n    GROUP BY supply_org_code, plan_sort_code\n),\ncalculated AS (\n    SELECT \n        supply_org_code,\n        plan_sort_code,\n        plan_cnt_10,\n        plan_cnt_11,\n        dispatch_cnt_10,\n        dispatch_cnt_11,\n        record_cnt_10,\n        record_cnt_11,\n        CASE WHEN has_data_10 = 1 AND plan_cnt_10 > 0 THEN dispatch_cnt_10::numeric / plan_cnt_10 ELSE NULL END AS dispatch_rate_10,\n        CASE WHEN has_data_11 = 1 AND plan_cnt_11 > 0 THEN dispatch_cnt_11::numeric / plan_cnt_11 ELSE NULL END AS dispatch_rate_11,\n        CASE WHEN has_data_10 = 1 AND dispatch_cnt_10 > 0 THEN record_cnt_10::numeric / dispatch_cnt_10 ELSE NULL END AS record_rate_10,\n        CASE WHEN has_data_11 = 1 AND dispatch_cnt_11 > 0 THEN record_cnt_11::numeric / dispatch_cnt_11 ELSE NULL END AS record_rate_11,\n        CASE \n            WHEN has_data_10 = 1 AND has_data_11 = 1 AND plan_cnt_10 > 0 THEN (plan_cnt_11 - plan_cnt_10)::numeric / plan_cnt_10 \n            ELSE NULL \n        END AS plan_cnt_change,\n        CASE \n            WHEN has_data_10 = 1 AND has_data_11 = 1 AND dispatch_cnt_10 > 0 THEN (dispatch_cnt_11 - dispatch_cnt_10)::numeric / dispatch_cnt_10 \n            ELSE NULL \n        END AS dispatch_cnt_change,\n        CASE \n            WHEN has_data_10 = 1 AND has_data_11 = 1 AND dispatch_rate_10 IS NOT NULL AND dispatch_rate_11 IS NOT NULL AND dispatch_rate_10 > 0 THEN (dispatch_rate_11 - dispatch_rate_10) / dispatch_rate_10 \n            ELSE NULL \n        END AS dispatch_rate_change,\n        CASE \n            WHEN has_data_10 = 1 AND has_data_11 = 1 AND record_rate_10 IS NOT NULL AND record_rate_11 IS NOT NULL AND record_rate_10 > 0 THEN (record_rate_11 - record_rate_10) / record_rate_10 \n            ELSE NULL \n        END AS record_rate_change\n    FROM pivoted\n),\nranked AS (\n    SELECT \n        *,\n        ROW_NUMBER() OVER (PARTITION BY plan_sort_code ORDER BY COALESCE(ABS(plan_cnt_change), 0) + COALESCE(ABS(dispatch_cnt_change), 0) + COALESCE(ABS(dispatch_rate_change), 0) + COALESCE(ABS(record_rate_change), 0) DESC) AS rank_by_change\n    FROM calculated\n)\nSELECT \n    supply_org_code,\n    CASE plan_sort_code WHEN '1' THEN '周期检查' WHEN '2' THEN '专项检查' END AS check_type,\n    plan_cnt_10,\n    plan_cnt_11,\n    dispatch_cnt_10,\n    dispatch_cnt_11,\n    record_cnt_10,\n    record_cnt_11,\n    dispatch_rate_10,\n    dispatch_rate_11,\n    record_rate_10,\n    record_rate_11,\n    plan_cnt_change,\n    dispatch_cnt_change,\n    dispatch_rate_change,\n    record_rate_change,\n    CASE WHEN rank_by_change <= 5 THEN 'Top5变化' ELSE NULL END AS is_top5_change\nFROM ranked\nORDER BY plan_sort_code, rank_by_change",
+      "note": "复杂场景测试 Q8：跨月趋势与低派工率单位",
+      "source": "verified"
+    }
+  ],
+  "terms": [
+    {
+      "id": "dq-term-01",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "佛山供电局",
+      "definition": "地区编码 area_code = '030600'；供电单位编码 supply_org_code 以 '0306' 开头。不要用 FS 或 4405。",
+      "tables": [
+        "area_code",
+        "supply_org_code"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-02",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "周期检查",
+      "definition": "计划分类代码 plan_sort_code = '1'。",
+      "tables": [
+        "plan_sort_code"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-03",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "专项检查",
+      "definition": "计划分类代码 plan_sort_code = '2'。",
+      "tables": [
+        "plan_sort_code"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-04",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "年度计划",
+      "definition": "计划类型代码 plan_type_code = 'YEAR'，统计周期/专项计划时排除。",
+      "tables": [
+        "plan_type_code"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-05",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "2026年11月计划",
+      "definition": "计划主表用 plan_y = 2026 AND plan_m = 11；计划明细用 plan_check_date >= '2026-11-01' AND < '2026-12-01'。",
+      "tables": [
+        "plan_y",
+        "plan_m",
+        "plan_check_date"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-06",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "已派工",
+      "definition": "计划明细 wo_no 非空且不等于空串；dispatch_type 的 1/01 也表示已派工，但以 wo_no 为主。",
+      "tables": [
+        "wo_no",
+        "dispatch_type"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-07",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "待派工",
+      "definition": "计划明细 wo_no 为空或空串。",
+      "tables": [
+        "wo_no"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-08",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "检查记录",
+      "definition": "mk_sv_ck_check_record 通过 plan_deta_id 关联计划明细；检查日期用 check_time。",
+      "tables": [
+        "plan_deta_id",
+        "check_time"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-09",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "一单多户",
+      "definition": "同一 wo_no 下 DISTINCT elec_cust_no > 1；否则为一单一户。",
+      "tables": [
+        "wo_no",
+        "elec_cust_no"
+      ],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    },
+    {
+      "id": "dq-term-10",
+      "datasourceId": "5cdbabd9-20e0-45ba-ade5-9f2c35cfbb27",
+      "kind": "term",
+      "name": "组织层级",
+      "definition": "当前元数据中没有组织层级表，无法严格判定‘同一组织分支’；只能用 supply_org_code 编码前缀近似，并明确说明限制。",
+      "tables": [],
+      "notes": "从南网用检真实数据核对（2026-12-02）"
+    }
+  ]
+}
