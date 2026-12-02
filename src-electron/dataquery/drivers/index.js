@@ -22,6 +22,7 @@ import clickhouse from './clickhouse.js'
 import mysql from './mysql.js'
 import postgres from './postgres.js'
 import mssql from './mssql.js'
+import jdbc from './jdbc.js'
 
 const drivers = new Map()
 
@@ -30,7 +31,7 @@ export function registerDriver(driver) {
   drivers.set(driver.id, driver)
 }
 
-for (const driver of [sqlite, clickhouse, mysql, postgres, mssql]) registerDriver(driver)
+for (const driver of [sqlite, clickhouse, mysql, postgres, mssql, jdbc]) registerDriver(driver)
 
 export function getDriver(id) {
   return drivers.get(String(id || '')) || null

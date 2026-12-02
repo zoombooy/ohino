@@ -351,7 +351,7 @@ test('SQL Server 驱动：参数化白名单、行数统计降级、OFFSET/FETCH
 
 test('驱动注册表与公共工具', async () => {
   const ids = listDrivers().map(d => d.id)
-  assert.deepEqual(ids, ['sqlite', 'clickhouse', 'mysql', 'postgres', 'mssql'])
+  assert.deepEqual(ids, ['sqlite', 'clickhouse', 'mysql', 'postgres', 'mssql', 'jdbc'])
   assert.deepEqual(listDrivers().filter(d => d.verified).map(d => d.id), ['sqlite', 'clickhouse'], '只有经过真实链路测试的驱动才标记 verified')
   assert.equal(getDriver('mysql').packageName, 'mysql2/promise')
   assert.equal(getDriver('nope'), null)
@@ -359,6 +359,7 @@ test('驱动注册表与公共工具', async () => {
   assert.ok(!('open' in listDrivers()[0]), '对外描述不能带函数实现')
   const withAvailability = await listDriversWithAvailability()
   assert.deepEqual(withAvailability.filter(d => !d.available).map(d => d.id), ['mysql', 'postgres', 'mssql'])
+  assert.ok(withAvailability.find(d => d.id === 'jdbc'), 'JDBC 通用驱动应出现在清单中')
 
   assert.equal(wrapWithRowLimit('SELECT 1;', 'mysql', 5), 'SELECT * FROM (SELECT 1) AS _ohino_q LIMIT 5')
   assert.equal(serializeCell(new Date('2026-01-02T03:04:05.000Z')), '2026-01-02T03:04:05.000Z')

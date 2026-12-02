@@ -20,6 +20,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import * as db from '../db.js'
 import { encryptSecret, decryptSecret } from '../workbench-crypto.js'
+import { getJdbcJar } from './jdbcJars.js'
 import { createLogger } from '../agent/logger.js'
 import { requireDriver, listDrivers, listDriversWithAvailability } from './drivers/index.js'
 import { validateSql, buildTableAllowlist } from './sqlGuard.js'
@@ -64,7 +65,12 @@ function normalizeOptions(input = {}) {
     tableAllowlist: toList(raw.tableAllowlist, 2000),
     // auto 通道的行数与时限只能在驱动上限之内收紧
     maxRows: positive(raw.maxRows, 100, 100),
-    queryTimeoutMs: positive(raw.queryTimeoutMs, 15000, 15000)
+    queryTimeoutMs: positive(raw.queryTimeoutMs, 15000, 15000),
+    // JDBC 通用驱动：驱动类（可选，留空时按 URL 前缀自动推断）与已导入的驱动 JAR id
+    jdbcDriverClass: String(raw.jdbcDriverClass || '').trim().slice(0, 200),
+    jdbcJarId: String(raw.jdbcJarId || '').trim().slice(0, 200),
+    // 方言：决定 sqlGuard 的系统库/受保护对象；gaussdb 走 postgres 语义
+    dialect: String(raw.dialect || '').trim().slice(0, 40)
   }
 }
 
@@ -166,6 +172,18 @@ function connectionConfig(datasource) {
   const common = { schemaWhitelist: datasource.schemaWhitelist || [], ssl: !!(datasource.options && datasource.options.ssl) }
   if (datasource.driverId === 'sqlite') return { file: datasource.database }
   if (datasource.driverId === 'clickhouse') return { ...common, url: datasource.host, database: datasource.database }
+  // JDBC 通用驱动：host 字段直接存完整 JDBC URL（DBX 式），驱动类/JAR/方言从 options 取
+  if (datasource.driverId === 'jdbc') {
+    const options = datasource.options || {}
+    return {
+      ...common,
+      url: datasource.host,
+      database: datasource.database,
+      jdbcDriverClass: options.jdbcDriverClass || '',
+      jdbcJarId: options.jdbcJarId || '',
+      dialect: options.dialect || 'postgres'
+    }
+  }
   return { ...common, host: datasource.host, port: datasource.port, database: datasource.database }
 }
 
@@ -178,7 +196,11 @@ async function withConnection(datasource, driver, fn) {
     username: datasource.username || '',
     password: datasource.hasPassword ? decryptSecret(db.getDataqueryDatasourceCredential(datasource.id)?.passwordEnc || '') : ''
   }
-  const conn = await driver.open(connectionConfig(datasource), credential)
+  // JDBC 驱动需要把已导入的 JAR id 解析为本机路径；其它驱动忽略这个 deps
+  const deps = datasource.driverId === 'jdbc'
+    ? { resolveJar: id => getJdbcJar(id)?.path || '' }
+    : undefined
+  const conn = await driver.open(connectionConfig(datasource), credential, deps)
   let result
   try {
     result = await fn(conn)

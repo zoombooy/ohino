@@ -1,0 +1,6 @@
+{
+  "sourceSha256": "dd9f5397a04957a2e9e6f79a3aeb61a852131ec50ce8aa38c4f4ee64d950fa23",
+  "javac": "javac 17.0.14",
+  "target": "8",
+  "builtAt": "2026-12-02T00:36:43.875Z"
+}

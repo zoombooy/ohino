@@ -99,7 +99,7 @@ test('数据源：校验、加密存储、局部更新不清空连接信息', as
 
   const listed = service.listDatasources()
   assert.equal(listed.length, 1)
-  assert.deepEqual(service.listDriversForUi().map(d => d.id), ['sqlite', 'clickhouse', 'mysql', 'postgres', 'mssql'])
+  assert.deepEqual(service.listDriversForUi().map(d => d.id), ['sqlite', 'clickhouse', 'mysql', 'postgres', 'mssql', 'jdbc'])
   const withDrivers = await service.listDatasourcesWithDrivers()
   assert.equal(withDrivers.drivers.find(d => d.id === 'sqlite').available, true)
 })

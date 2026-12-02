@@ -37,6 +37,7 @@ import { diagnose as flywheelDiagnose, runOptimization, promoteRun, rollbackRun 
 import * as workbench from './workbench.js'
 import * as workbenchAutopilot from './workbench-autopilot.js'
 import * as dataquery from './dataquery/service.js'
+import * as jdbcJars from './dataquery/jdbcJars.js'
 import { sanitizeReportUiAction } from './report-ui-actions.js'
 import { sanitizeCapabilityUiAction } from './workbench-capability-ui.js'
 import { invokeCapability, listExecutableCapabilities } from './workbench-capability.js'
@@ -961,6 +962,19 @@ export function registerCommands(mainWindow) {
   ipcMain.handle('dataquery_list_query_logs', dq(input => dataquery.listQueryLogs(input), 'logs'))
   ipcMain.handle('dataquery_list_adoptable', dq(input => dataquery.listAdoptableQueries(input), 'queries'))
   ipcMain.handle('dataquery_adopt_query', dq(input => dataquery.adoptQuery(input), 'example'))
+
+  // JDBC 驱动 JAR 管理：导入到应用数据目录，数据源只保存 jar id，换机器仍可用
+  ipcMain.handle('dataquery_list_jdbc_jars', dq(() => jdbcJars.listJdbcJars(), 'jars'))
+  ipcMain.handle('dataquery_import_jdbc_jar', dq(args => jdbcJars.importJdbcJar(args?.file, args?.label), 'jar'))
+  ipcMain.handle('dataquery_delete_jdbc_jar', dq(args => jdbcJars.deleteJdbcJar(args?.id)))
+  // 选择本机 JAR 文件：走系统文件对话框，路径交给 importJdbcJar
+  ipcMain.handle('dataquery_choose_jdbc_jar', dq(async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openFile'],
+      filters: [{ name: 'JDBC 驱动', extensions: ['jar'] }]
+    })
+    return result.canceled || !result.filePaths?.length ? null : result.filePaths[0]
+  }, 'file'))
 
   ipcMain.handle('get_notes', (_event, args) => {
     return db.getNotes(args?.knowledgeBaseId, args?.notebookId)

@@ -3,6 +3,7 @@ import path from 'path'
 import crypto from 'crypto'
 import initSqlJs from 'sql.js'
 import { setCredentialKeyDir } from './workbench-crypto.js'
+import { setJdbcJarDir } from './dataquery/jdbcJars.js'
 import { migrateLegacyDbFile } from './legacy-names.js'
 
 let dataDir = null
@@ -11,6 +12,8 @@ let db = null
 export function setDataDir(dir) {
   dataDir = dir
   setCredentialKeyDir(dir)
+  // JDBC 驱动 JAR 统一存放于数据目录下；未设置数据目录时 jdbc 操作会给出明确错误
+  if (dir) setJdbcJarDir(path.join(dir, 'dataquery', 'jdbc-jars'))
 }
 
 function generateId() {
