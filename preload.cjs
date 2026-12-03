@@ -256,6 +256,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'office-open-dialog',
       'office-set-ai-model',
       'office-is-dirty',
+      'office-sync-chat',
       'obsidian-list-sources',
       'obsidian-new-source-template',
       'obsidian-save-source',

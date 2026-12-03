@@ -113,6 +113,7 @@ import { electronService } from '@/services/electron';
 import { useOhinoStore, useTabStore } from '@/store';
 import { useNoteStore } from '@/store/modules/note';
 import { handleCodeCopyClick, renderMarkdown, stripMarkdown } from '@/utils/markdown';
+import { syncChatMessageToOffice } from '@/utils/chatToOffice';
 import { ohinoChatLocation, getOhinoTabId, isNewSessionId } from '@/utils/ohinoNavigation';
 import UserMessage from '@/components/chat/UserMessage.vue';
 import AIMessage from '@/components/chat/AIMessage.vue';
@@ -516,10 +517,28 @@ async function handleOpenUiAction(event) {
   handleSuggestionSelect(event?.prompt || event?.humanFriendlyMessage || '');
 }
 
+async function handleSyncToOffice(index) {
+  const content = getAssistantContent(messages.value[index]);
+  if (!content.trim()) {
+    showToast(t('ohino.messageEmpty'));
+    return;
+  }
+  try {
+    const res = await syncChatMessageToOffice(content);
+    showToast(res?.success
+      ? t('ohino.syncToOfficeSuccess')
+      : `${t('ohino.syncToOfficeFailed')}: ${res?.error || ''}`);
+  } catch (error) {
+    console.error('[Office] sync chat content failed:', error);
+    showToast(t('ohino.syncToOfficeFailed'));
+  }
+}
+
 function handleAction(action, index) {
   if (action === 'rollback') handleRollback(index);
   else if (action === 'add') saveMessageToNote(index);
   else if (action === 'copy') handleCopyMessage(index);
+  else if (action === 'office') handleSyncToOffice(index);
 }
 
 async function handleCopyMessage(index) {

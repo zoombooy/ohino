@@ -530,7 +530,7 @@ function createBlankWorkbookFile() {
 }
 
 /** 落盘路径去重：同名时追加 (2)、(3)…（不依赖具体编辑器 bundle 的能力） */
-function uniqueOfficePath(dir, fileName) {
+export function uniqueOfficePath(dir, fileName) {
   const ext = path.extname(fileName)
   const base = fileName.slice(0, fileName.length - ext.length)
   let candidate = path.join(dir, fileName)
