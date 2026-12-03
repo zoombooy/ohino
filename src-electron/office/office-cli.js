@@ -3,6 +3,7 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
+import { officeSidecarFileName } from './office-files.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const MAX_OUTPUT = 10 * 1024
@@ -25,6 +26,13 @@ export function runOfficeCli(args, { timeoutMs = 120000 } = {}) {
   const bundle = officeCliBundle()
   if (!fs.existsSync(bundle)) return Promise.resolve('错误：Office CLI 未安装（office:build 产物缺失）')
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+  // CLI bundle 的默认路径不带 Linux 后缀；显式指向当前平台引擎，
+  // 避免 Linux 下误用随包的 macOS Mach-O 文件。
+  const root = app.isPackaged
+    ? path.join(process.resourcesPath, 'office')
+    : path.resolve(__dirname, '..', '..', 'resources', 'office')
+  const sidecar = path.join(root, 'native', officeSidecarFileName())
+  if (fs.existsSync(sidecar)) env.XLSX_SIDECAR_PATH = sidecar
   if (!app.isPackaged) {
     const devBin = path.resolve(__dirname, '..', '..', 'scripts', 'office', 'dev-app-bin.sh')
     if (fs.existsSync(devBin)) env.GENOFFICE_APP_BIN = devBin

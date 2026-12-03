@@ -64,15 +64,23 @@ function buildSidecar() {
   const cargo = spawnSync('cargo', ['--version'], { encoding: 'utf8' })
   if (cargo.status !== 0) {
     // 仓库已随包携带两份预编译引擎（macOS 无扩展名 / Windows .exe）。
-    // 无 cargo 时保留现有文件即可，Sheets 仍可正常打开工作簿。
-    console.warn('[office] cargo not found — keeping the checked-in prebuilt xlsx-sidecar')
+    // 三平台（macOS xlsx-sidecar / Linux xlsx-sidecar-linux / Windows xlsx-sidecar.exe）
+    // 已全部随包入库，无 cargo 时保留现有文件即可，各平台仍能正常打开工作簿。
+    console.warn('[office] cargo not found — keeping the checked-in prebuilt xlsx-sidecar binaries')
     return null
   }
   console.log('[office] Building Rust xlsx-sidecar…')
   run('cargo', ['build', '--release', '--manifest-path', cargoManifest], { cwd: VENDOR })
-  const exe = process.platform === 'win32' ? 'xlsx-sidecar.exe' : 'xlsx-sidecar'
-  const bin = path.join(path.dirname(cargoManifest), 'target', 'release', exe)
-  if (!fs.existsSync(bin)) throw new Error(`sidecar binary not found: ${bin}`)
+  // 与 office-files.js 的 officeSidecarFileName() 保持一致：Linux 用 -linux 后缀
+  const exe = process.platform === 'win32' ? 'xlsx-sidecar.exe'
+    : process.platform === 'linux' ? 'xlsx-sidecar-linux'
+    : 'xlsx-sidecar'
+  const built = path.join(path.dirname(cargoManifest), 'target', 'release',
+    process.platform === 'win32' ? 'xlsx-sidecar.exe' : 'xlsx-sidecar')
+  if (!fs.existsSync(built)) throw new Error(`sidecar binary not found: ${built}`)
+  // 改名到平台专属文件名，避免覆盖其它平台的预编译引擎
+  const bin = path.join(path.dirname(built), exe)
+  if (bin !== built) fs.copyFileSync(built, bin)
   return bin
 }
 

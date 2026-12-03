@@ -6,6 +6,7 @@ import { app, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import XLSX from 'xlsx'
 import AdmZip from 'adm-zip'
 import { registerOfficeAiBridge } from './office-ai-bridge.js'
+import { officeSidecarFileName } from './office-files.js'
 import { getDataDir } from '../config.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -130,7 +131,7 @@ function configureRuntimes() {
     rendererFile: editorPaths('docs').rendererFile,
   })
 
-  const sidecarPath = path.join(root, 'sheets', 'sidecar', process.platform === 'win32' ? 'xlsx-sidecar.exe' : 'xlsx-sidecar')
+  const sidecarPath = path.join(root, 'sheets', 'sidecar', officeSidecarFileName())
   sheets.configureSheetsRuntime({
     preloadPath: editorPaths('sheets').preloadPath,
     rendererFile: editorPaths('sheets').rendererFile,
