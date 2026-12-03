@@ -78,7 +78,8 @@ export function patchPreload(preloadPath, injectSource) {
 export function patchAllEditorPreloads() {
   const injectSource = fs.readFileSync(INJECT_FILE, 'utf8')
   const results = []
-  for (const editor of ['docs', 'sheets', 'slides', 'pdf']) {
+  // pdf 编辑器没有 AI 面板设置锚点，跳过（避免产生无意义补丁污染工作区）
+  for (const editor of ['docs', 'sheets', 'slides']) {
     const p = path.join(ROOT, 'resources', 'office', editor, 'preload', 'index.js')
     results.push({ editor, ...patchPreload(p, injectSource) })
   }
