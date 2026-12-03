@@ -4,8 +4,16 @@ import fs from 'fs'
 import path from 'path'
 import { app, ipcMain, webContents } from 'electron'
 import { buildChatCompletionsUrl } from '../openaiUrl.js'
-import { loadConfig } from '../config.js'
-import { normalizeOfficeAiModel, resolveOfficeAiModel, buildOfficeRequestBody } from './office-ai-model.js'
+import { loadConfig, saveConfig } from '../config.js'
+import { CONFIG_CHANGED } from '../events.js'
+import { clearEmbeddingsCache } from '../rag/embeddings.js'
+import {
+  normalizeOfficeAiModel,
+  resolveOfficeAiModel,
+  buildOfficeRequestBody,
+  buildOfficeAiSettings,
+  selectedModelIdFromSettings,
+} from './office-ai-model.js'
 
 /**
  * Office 编辑器 AI 桥接：用 o-hino 的模型层覆写编辑器注册的 ai:* IPC。
@@ -49,15 +57,15 @@ function currentModel() {
   return state.model || configModel()
 }
 
-/** 编辑器 renderer 读取的 AI 设置：锁定为 o-hino 托管形态（provider: genspark + 已登录态） */
+/**
+ * 编辑器 renderer 读取的 AI 设置：把 config.json 中配置的全部模型暴露为
+ * providers，让用户在 AI 设置面板里自行选择；默认选中 config 的当前模型。
+ */
 function ohinoSettings() {
-  return {
-    provider: 'genspark',
-    providers: {
-      genspark: { apiKey: 'ohino-managed', model: 'o-hino' },
-    },
-    gskToolsEnabled: true,
-    maxOutputTokens: 8192,
+  try {
+    return buildOfficeAiSettings(loadConfig())
+  } catch {
+    return buildOfficeAiSettings({})
   }
 }
 
@@ -263,19 +271,73 @@ async function runOhinoStream(request, send) {
 }
 
 /** 注册覆写（需在编辑器 IPC 注册之后调用） */
+/** 切换 Office AI 使用的模型，并持久化到 config.json + 广播给前端 */
+function applyOfficeModel(id) {
+  const config = loadConfig()
+  const models = Array.isArray(config.customModels) ? config.customModels : []
+  const picked = models.find((m) => m?.id === id && m.apiKey && m.modelName && m.baseUrl)
+  if (!picked) return { success: false, error: '模型不存在或配置不完整' }
+  config.selectedModelId = id
+  saveConfig(config)
+  setOfficeAiModel(picked)
+  // 与 save-config 通道保持一致：清 Embedding 缓存并广播给前端，
+  // 让主对话/localStorage 同步到新模型（App.vue 已监听 config-changed）。
+  clearEmbeddingsCache()
+  for (const wc of webContents.getAllWebContents()) {
+    try { wc.send(CONFIG_CHANGED, config) } catch { /* sender gone */ }
+  }
+  console.log('[Office AI] model switched to:', picked.modelName)
+  return { success: true, modelName: picked.modelName }
+}
+
+/** 列出可选模型（供编辑器 AI 面板的模型下拉框读取） */
+function listOfficeModels() {
+  const config = loadConfig()
+  const models = Array.isArray(config.customModels) ? config.customModels : []
+  const items = models
+    .filter((m) => m?.id && m.apiKey && m.modelName && m.baseUrl)
+    .map((m) => ({ id: String(m.id), label: `${m.providerLabel || m.provider || '模型'} · ${m.modelName}` }))
+  return { items, currentId: String(config.selectedModelId || '') }
+}
+
 export function registerOfficeAiBridge() {
   handle('office-set-ai-model', (_e, model) => {
     setOfficeAiModel(model)
     return { success: true }
   })
 
+  handle('ohino:ai-get-models', () => listOfficeModels())
+  handle('ohino:ai-select-model', (_e, id) => {
+    try {
+      return applyOfficeModel(String(id || ''))
+    } catch (e) {
+      console.warn('[Office AI] select model failed:', e.message)
+      return { success: false, error: e.message }
+    }
+  })
+
   handle('ai:get-settings', () => ohinoSettings())
-  handle('ai:set-settings', (_e, settings) => settings ?? ohinoSettings())
+  handle('ai:set-settings', (_e, settings) => {
+    // 用户在 AI 设置面板切换模型时，把选择写回 config.json 并切换桥接模型。
+    // 这样主对话、Agent harness 与 Office AI 三者用同一个模型，且重启后仍保留。
+    try {
+      const id = selectedModelIdFromSettings(settings)
+      if (id) applyOfficeModel(id)
+    } catch (e) {
+      console.warn('[Office AI] apply settings failed:', e.message)
+    }
+    return settings ?? ohinoSettings()
+  })
   handle('ai:gsk-status', () => ({ loggedIn: true, email: 'ohino@local' }))
   handle('ai:gsk-login', () => ({}))
   handle('ai:codex-models', () => {
-    const name = currentModel()?.modelName || 'o-hino'
-    return { models: [name], defaultModel: name }
+    const models = Array.isArray(loadConfig()?.customModels) ? loadConfig().customModels : []
+    const list = models
+      .filter((m) => m?.apiKey && m.modelName && m.baseUrl)
+      .map((m) => String(m.modelName))
+    const fallback = currentModel()?.modelName || 'o-hino'
+    const names = list.length ? list : [fallback]
+    return { models: names, defaultModel: currentModel()?.modelName || fallback }
   })
 
   handle('ai:stream', (event, request) => runOhinoStream(request, event))

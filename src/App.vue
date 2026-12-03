@@ -329,6 +329,15 @@ onMounted(async () => {
       if (data.sidebarModules !== undefined) {
         appStore.setSidebarModules(data.sidebarModules);
       }
+      // Office AI 设置面板切换模型时由主进程广播，同步前端选中态与 localStorage，
+      // 避免主对话仍用旧模型（config.json 已是新值）。
+      if (data.selectedModelId) {
+        const localModels = JSON.parse(localStorage.getItem(MODEL_STORAGE_KEY) || '[]');
+        if (Array.isArray(localModels) && localModels.some(m => m && m.id === data.selectedModelId)) {
+          localStorage.setItem(SELECTED_MODEL_KEY, data.selectedModelId);
+          ohinoStore.setModelId(data.selectedModelId);
+        }
+      }
     });
   } else {
     console.log('Running in browser mode, Electron APIs are disabled.');

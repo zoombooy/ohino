@@ -6,6 +6,9 @@ import {
   resolveOfficeAiModel,
   isThinkingHeavyModel,
   buildOfficeRequestBody,
+  buildOfficeAiSettings,
+  selectedModelIdFromSettings,
+  officeProviderKey,
 } from '../../src-electron/office/office-ai-model.js'
 
 const selected = {
@@ -100,4 +103,28 @@ test('Qwen3 请求自动关闭 thinking 以避免思考链拖慢', () => {
 test('调用方显式指定 maxTokens 时优先采用', () => {
   const ds = normalizeOfficeAiModel({ ...selected, modelName: 'deepseek-flash' })
   assert.equal(buildOfficeRequestBody({ model: ds, messages: [], maxTokens: 512 }).max_tokens, 512)
+})
+
+test('AI 设置面板能读到全部模型作为可选项', () => {
+  const config = { customModels: [selected, fallback], selectedModelId: 'm2' }
+  const settings = buildOfficeAiSettings(config)
+  assert.equal(settings.provider, officeProviderKey('m2'))
+  assert.ok(settings.providers[officeProviderKey('m1')], '应包含第一个模型')
+  assert.ok(settings.providers[officeProviderKey('m2')], '应包含第二个模型')
+  assert.equal(settings.providers[officeProviderKey('m2')].model, 'deepseek-chat')
+  assert.equal(settings.providers[officeProviderKey('m2')].baseUrl, 'https://api.deepseek.com/v1')
+  assert.ok(settings.providers.genspark, '保留托管占位项兼容面板文案')
+})
+
+test('设置面板空配置时不崩溃，返回托管占位', () => {
+  const settings = buildOfficeAiSettings({})
+  assert.equal(settings.provider, 'genspark')
+  assert.deepEqual(Object.keys(settings.providers), ['genspark'])
+})
+
+test('从面板保存的 settings 中解析选中的模型 id', () => {
+  assert.equal(selectedModelIdFromSettings({ provider: officeProviderKey('m1') }), 'm1')
+  assert.equal(selectedModelIdFromSettings({ provider: 'genspark' }), null)
+  assert.equal(selectedModelIdFromSettings({}), null)
+  assert.equal(selectedModelIdFromSettings({ provider: 'ohino:' }), null)
 })

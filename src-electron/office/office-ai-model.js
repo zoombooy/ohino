@@ -60,3 +60,50 @@ export function buildOfficeRequestBody({ model, messages, tools = [], maxTokens 
   }
   return body
 }
+
+/** 设置面板里每个可选模型的 provider key（与 config.json 的 model id 对应） */
+export function officeProviderKey(modelId) {
+  return `ohino:${modelId}`
+}
+
+/**
+ * 构造编辑器 AI 设置面板读到的 aiSettings。
+ * 把 config.json 的全部模型暴露为 providers，让用户能在面板里自行切换；
+ * current provider 指向 config.selectedModelId 对应的模型。
+ * 保留 genspark 条目以兼容面板内“已登录”的托管态文案。
+ */
+export function buildOfficeAiSettings(config) {
+  const models = Array.isArray(config?.customModels) ? config.customModels : []
+  const providers = {
+    genspark: { apiKey: 'ohino-managed', model: 'o-hino' },
+  }
+  for (const m of models) {
+    if (!m?.id || !m.modelName || !m.apiKey) continue
+    providers[officeProviderKey(m.id)] = {
+      apiKey: String(m.apiKey),
+      model: String(m.modelName),
+      ...(m.baseUrl ? { baseUrl: normalizeOpenAIBaseUrl(m.baseUrl) } : {}),
+    }
+  }
+  const current = models.find((m) => m?.id === config.selectedModelId)
+    || models.find((m) => m?.apiKey && m.modelName && m.baseUrl)
+  return {
+    provider: current ? officeProviderKey(current.id) : 'genspark',
+    providers,
+    gskToolsEnabled: true,
+    // 面板会按此值 clamp 每次请求；与桥接层 buildOfficeRequestBody 的预算一致
+    maxOutputTokens: 4096,
+  }
+}
+
+/**
+ * 从设置面板保存的 aiSettings 中解析用户选中的模型 id。
+ * 面板把 provider 写回 settings.provider；ohino:* 前缀即模型 id。
+ * genspark 是托管占位，不代表具体模型，返回 null 表示保持当前选择。
+ */
+export function selectedModelIdFromSettings(settings) {
+  const provider = String(settings?.provider || '')
+  if (!provider.startsWith('ohino:')) return null
+  const id = provider.slice('ohino:'.length)
+  return id || null
+}
