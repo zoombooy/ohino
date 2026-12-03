@@ -1,9 +1,10 @@
-/* ohino patch: AI 对话框内的模型选择器。由 build-office.mjs 追加到各编辑器 preload 末尾。 */
+/* ohino patch: AI 对话框内的模型选择器 + 快捷提问引导。由 build-office.mjs 追加到各编辑器 preload 末尾。 */
 (() => {
   if (typeof window === 'undefined' || window.__ohinoAiModelSelectorInstalled) return
   window.__ohinoAiModelSelectorInstalled = true
 
   const SELECT_ID = 'ohino-ai-model-select'
+  const SUGGEST_ID = 'ohino-ai-suggestions'
 
   // 各编辑器的 API 全局名不同：sheets=desktopApi / docs=desktop / slides=slidesApi
   function aiApi() {
@@ -20,13 +21,11 @@
     return Promise.resolve(api.getAiModels()).then((r) => r).catch(() => null)
   }
 
-  // 样式全部复用编辑器原生 CSS 变量，与主界面同一视觉语言，自动适配明暗主题。
-  // 之前用的 --border/--surface-subtle 等变量在本编辑器并不存在，靠硬编码 fallback
-  // 才显示，导致样式突兀。
-  const STYLE = {
+  /* ---------------- 模型下拉框 ---------------- */
+  const SELECT_STYLE = {
     height: '26px',
     maxWidth: '160px',
-    padding: '0 22px 0 8px',
+    padding: '0 8px',
     border: '1px solid var(--color-border-default)',
     borderRadius: 'var(--radius-6)',
     background: 'var(--color-bg-subtle)',
@@ -42,18 +41,16 @@
     WebkitAppearance: 'none',
   }
 
-  function build(models) {
+  function buildSelect(models) {
     if (!models || !Array.isArray(models.items) || !models.items.length) return null
     const select = document.createElement('select')
     select.id = SELECT_ID
     select.title = '选择 AI 模型'
     select.setAttribute('aria-label', '选择 AI 模型')
-    Object.assign(select.style, STYLE)
-
+    Object.assign(select.style, SELECT_STYLE)
     for (const item of models.items) {
       const opt = document.createElement('option')
       opt.value = String(item.id || '')
-      // 下拉项只显示模型名（去掉 "供应商 · " 前缀，避免选项过长撑宽控件）
       const label = String(item.label || item.id || '')
       opt.textContent = label.includes(' · ') ? label.split(' · ').pop() : label
       if (item.id === models.currentId) opt.selected = true
@@ -65,39 +62,110 @@
         Promise.resolve(api.selectAiModel(select.value)).catch(() => {})
       }
     })
-    // hover 时边框高亮，和原生按钮一致
     select.addEventListener('mouseenter', () => { select.style.borderColor = 'var(--color-border-strong)' })
     select.addEventListener('mouseleave', () => { select.style.borderColor = 'var(--color-border-default)' })
     return select
   }
 
-  function target() {
-    // 首选：输入框底部工具栏（发送按钮左侧），与 ai-input-hint 同一行
-    const footers = document.querySelectorAll('.ai-input-footer')
-    if (footers.length) {
-      const footer = footers[footers.length - 1]
-      return { parent: footer, before: footer.firstChild }
-    }
-    // 兜底：整个输入区顶部（仍属于对话框，绝不放回顶部标题栏）
-    const composer = document.querySelector('.ai-composer')
-    if (composer) return { parent: composer, before: composer.firstChild }
-    return null
+  /* ---------------- 快捷提问引导 ---------------- */
+  // 用编辑器既有的 prompt 语义，避免自造口径。点击后填入输入框并发送。
+  const SUGGESTIONS = [
+    { icon: '📊', label: '分析数据', prompt: '分析这个表格的数据，总结关键发现、趋势和异常' },
+    { icon: '🔍', label: '校验表格', prompt: '检查这个表格的问题：公式错误、引用范围没覆盖全部数据、合计行漏加列；同一列数字和文本混用、日期格式不统一、异常值和重复行；合计与明细对不上。列出发现的问题并给出修复建议' },
+    { icon: '🔢', label: '统计命中数', prompt: '按用户编号分组，统计每个用户的命中计数总和，并列出命中计划数最多的前 5 个用户' },
+  ]
+
+  function fillAndSend(text) {
+    const ta = document.querySelector('.ai-input-box textarea')
+    if (!ta) return
+    // React 受控组件：用原生 setter 绕过 value 追踪，再派发 input 事件
+    const proto = Object.getPrototypeOf(ta)
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+    if (setter) setter.call(ta, text)
+    else ta.value = text
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+    // 等 React state 更新后触发 Enter 发送（编辑器 onKeyDown: Enter && !shiftKey 发送）
+    setTimeout(() => {
+      ta.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter', code: 'Enter', bubbles: true, cancelable: true,
+      }))
+    }, 60)
   }
 
-  let attaching = false
-  function attach() {
-    if (attaching || document.getElementById(SELECT_ID)) return
-    const t = target()
-    if (!t) return
-    attaching = true
-    currentModels().then((models) => {
-      attaching = false
-      if (document.getElementById(SELECT_ID)) return
-      const select = build(models)
-      if (!select) return
-      if (t.before) t.parent.insertBefore(select, t.before)
-      else t.parent.appendChild(select)
+  function buildSuggestions() {
+    const box = document.createElement('div')
+    box.id = SUGGEST_ID
+    Object.assign(box.style, {
+      display: 'grid',
+      gridTemplateColumns: '1fr',
+      gap: '8px',
+      margin: '20px 10px 0',
+      textAlign: 'left',
     })
+    for (const s of SUGGESTIONS) {
+      const card = document.createElement('button')
+      card.type = 'button'
+      Object.assign(card.style, {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        width: '100%',
+        padding: '10px 12px',
+        border: '1px solid var(--color-border-default)',
+        borderRadius: 'var(--radius-8)',
+        background: 'var(--color-bg-subtle)',
+        color: 'var(--color-text-primary)',
+        fontFamily: 'inherit',
+        fontSize: 'var(--text-small)',
+        textAlign: 'left',
+        cursor: 'pointer',
+        transition: 'all var(--transition-fast)',
+      })
+      card.innerHTML = `<span style="font-size:16px;line-height:1">${s.icon}</span><span style="flex:1">${s.label}</span><span style="color:var(--color-text-tertiary);font-size:var(--text-caption)">→</span>`
+      card.addEventListener('mouseenter', () => {
+        card.style.borderColor = 'var(--color-border-strong)'
+        card.style.background = 'var(--color-bg-page)'
+      })
+      card.addEventListener('mouseleave', () => {
+        card.style.borderColor = 'var(--color-border-default)'
+        card.style.background = 'var(--color-bg-subtle)'
+      })
+      card.addEventListener('click', () => fillAndSend(s.prompt))
+      box.appendChild(card)
+    }
+    return box
+  }
+
+  /* ---------------- 挂载 ---------------- */
+  function insertSelect() {
+    if (document.getElementById(SELECT_ID)) return
+    const footers = document.querySelectorAll('.ai-input-footer')
+    if (!footers.length) return
+    const footer = footers[footers.length - 1]
+    currentModels().then((models) => {
+      if (document.getElementById(SELECT_ID)) return
+      const sel = buildSelect(models)
+      if (!sel) return
+      footer.insertBefore(sel, footer.firstChild)
+    })
+  }
+
+  function insertSuggestions() {
+    const empty = document.querySelector('.ai-chat-empty')
+    const existing = document.getElementById(SUGGEST_ID)
+    if (!empty) {
+      // 对话已开始，空状态消失 → 移除引导卡片，避免残留
+      if (existing) existing.remove()
+      return
+    }
+    if (existing) return
+    // 只在空状态（无对话）时显示
+    empty.parentNode.insertBefore(buildSuggestions(), empty.nextSibling)
+  }
+
+  function attach() {
+    insertSelect()
+    insertSuggestions()
   }
 
   const start = () => {
