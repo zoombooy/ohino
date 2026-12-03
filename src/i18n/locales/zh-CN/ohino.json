@@ -132,5 +132,8 @@
   "transcriptUser": "【用户】",
   "transcriptAssistant": "【o-hino】",
   "summaryFallbackTitle": "对话总结",
-  "inputPlaceholder": "输入消息..."
+  "inputPlaceholder": "输入消息...",
+  "syncToOffice": "同步到 Office",
+  "syncToOfficeSuccess": "已同步到 Office 并打开",
+  "syncToOfficeFailed": "同步到 Office 失败"
 }

@@ -19,15 +19,11 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { app } from 'electron'
 import { z } from 'zod'
 import { registerTool, isValidRiskAssessment, riskAssessmentSchema } from '../agent/tools/registry.js'
 import { waitForApproval } from '../agent/humanInTheLoop.js'
 import { openOfficeFile, getOfficeState, isOfficeAvailable } from './office-host.js'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+import { runOfficeCli } from './office-cli.js'
 
 const EXT_TO_TYPE = {
   '.docx': 'docs',
@@ -36,15 +32,6 @@ const EXT_TO_TYPE = {
   '.csv': 'sheets',
   '.pptx': 'slides',
   '.pdf': 'pdf',
-}
-
-const MAX_OUTPUT = 10 * 1024 // 10KB
-
-function officeCliBundle() {
-  const root = app.isPackaged
-    ? path.join(process.resourcesPath, 'office')
-    : path.resolve(__dirname, '..', '..', 'resources', 'office')
-  return path.join(root, 'cli', 'ohino-office.cjs')
 }
 
 /** 当前正在可视化编辑器中打开的文件（绝对路径） */
@@ -63,45 +50,6 @@ function assertNotOpenForWrite(p) {
   if (openFilePaths().includes(resolved)) {
     throw new Error(`文件正在 Office 编辑器中打开，为避免并发写入损坏，请先在 Office 工作区关闭后再执行写操作: ${resolved}`)
   }
-}
-
-function truncate(output) {
-  if (output.length <= MAX_OUTPUT) return output
-  return output.slice(0, MAX_OUTPUT) + `\n... (输出已截断，共 ${output.length} 字符)`
-}
-
-/** 以 Electron run-as-node 模式运行内置 CLI（dev 与打包后一致） */
-function runCli(args, { timeoutMs = 120000 } = {}) {
-  const bundle = officeCliBundle()
-  if (!fs.existsSync(bundle)) return Promise.resolve('错误：Office CLI 未安装（office:build 产物缺失）')
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
-  if (!app.isPackaged) {
-    // dev 下 pdf/html 导出需要 CLI 能以项目为 app 路径拉起 Electron
-    const devBin = path.resolve(__dirname, '..', '..', 'scripts', 'office', 'dev-app-bin.sh')
-    if (fs.existsSync(devBin)) env.GENOFFICE_APP_BIN = devBin
-  }
-  return new Promise((resolve) => {
-    execFile(
-      process.execPath,
-      [bundle, ...args],
-      {
-        timeout: timeoutMs,
-        maxBuffer: 4 * 1024 * 1024,
-        encoding: 'utf8',
-        env,
-      },
-      (err, stdout, stderr) => {
-        if (err && err.killed) {
-          resolve(`错误：CLI 执行超时（${timeoutMs}ms）`)
-          return
-        }
-        // CLI 用退出码与 JSON status 表达失败，stdout 仍含结构化结果
-        const out = stdout || ''
-        const errOut = stderr ? `\nstderr:\n${stderr}` : ''
-        resolve(truncate(out + errOut) || (err ? `命令失败: ${err.message}` : '命令执行完成（无输出）'))
-      }
-    )
-  })
 }
 
 /** 写类操作审批（与 execute_command 相同的 HITL 通道） */
@@ -175,7 +123,7 @@ registerTool({
     } catch (e) {
       return `错误：${e.message}`
     }
-    return runCli(['info', args.filePath, '--json'])
+    return runOfficeCli(['info', args.filePath, '--json'])
   },
   meta: { requireApproval: false },
 })
@@ -210,7 +158,7 @@ registerTool({
     if (args.header) cliArgs.push('--header')
     const rejected = await requireApproval(ctx, 'office_create', args, `新建 ${args.type} 文件: ${args.out}`)
     if (rejected) return rejected
-    return runCli([...cliArgs, '--json'])
+    return runOfficeCli([...cliArgs, '--json'])
   },
   meta: { requireApproval: false },
 })
@@ -248,7 +196,7 @@ registerTool({
     if (args.track) cliArgs.push('--track')
     const rejected = await requireApproval(ctx, 'office_edit_active', args, `编辑文件: ${args.filePath}`)
     if (rejected) return rejected
-    return runCli([...cliArgs, '--json'])
+    return runOfficeCli([...cliArgs, '--json'])
   },
   meta: { requireApproval: false },
 })
@@ -288,7 +236,7 @@ registerTool({
     }
     const rejected = await requireApproval(ctx, 'office_export', args, `导出文件: ${args.filePath} → ${args.out}`)
     if (rejected) return rejected
-    return runCli([...cliArgs, '--json'])
+    return runOfficeCli([...cliArgs, '--json'])
   },
   meta: { requireApproval: false },
 })
@@ -329,7 +277,7 @@ registerTool({
     const prevCwd = process.cwd()
     process.chdir(sandboxDir)
     try {
-      return await runCli(passedArgs.args)
+      return await runOfficeCli(passedArgs.args)
     } finally {
       process.chdir(prevCwd)
     }

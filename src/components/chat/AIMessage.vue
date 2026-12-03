@@ -82,6 +82,15 @@
             </svg>
             <span class="tooltip">保存</span>
           </button>
+          <button class="action-icon-btn" type="button" :title="t('ohino.syncToOffice')" @click="$emit('action', 'office')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" y1="13" x2="16" y2="13"></line>
+              <line x1="8" y1="17" x2="13" y2="17"></line>
+            </svg>
+            <span class="tooltip">{{ t('ohino.syncToOffice') }}</span>
+          </button>
           <button class="action-icon-btn" :class="{ 'copied': copied }" @click="handleCopy">
             <svg v-if="!copied" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -111,6 +120,7 @@
 
 <script setup>
 import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Check, ChevronDown, Copy, ExternalLink } from 'lucide-vue-next';
 import { handleCodeCopyClick, renderMarkdown, stripMarkdown } from '@/utils/markdown';
 import { electronService } from '@/services/electron';
@@ -131,6 +141,7 @@ const props = defineProps({
 
 defineEmits(['action', 'openui-action']);
 
+const { t } = useI18n();
 const copied = ref(false);
 const copiedSourceKey = ref('');
 const thinkingCollapsed = ref(false);

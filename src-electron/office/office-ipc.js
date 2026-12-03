@@ -19,12 +19,16 @@ import {
   isOfficeAvailable,
 } from './office-host.js'
 import { resolveEditorType } from './office-files.js'
+import { syncChatToOffice } from './office-chat.js'
 
 /**
  * Vue 主界面 ↔ Office Host 的 IPC 白名单。
  * 编辑器 renderer 有各自的 preload（上游提供），这里只服务产品级 UI。
  */
 export function registerOfficeIpc() {
+  // 对话内容同步：即使编辑器未就绪也要注册，返回明确错误而不是空响应
+  ipcMain.handle('office-sync-chat', async (_e, payload = {}) => syncChatToOffice(payload))
+
   if (!isOfficeAvailable()) {
     console.warn('[Office] skip office IPC registration (bundles not built)')
     return

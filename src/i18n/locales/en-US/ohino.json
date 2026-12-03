@@ -132,5 +132,8 @@
   "transcriptUser": "[User] ",
   "transcriptAssistant": "[o-hino] ",
   "summaryFallbackTitle": "Conversation summary",
-  "inputPlaceholder": "Type a message..."
+  "inputPlaceholder": "Type a message...",
+  "syncToOffice": "Sync to Office",
+  "syncToOfficeSuccess": "Synced to Office and opened",
+  "syncToOfficeFailed": "Failed to sync to Office"
 }
