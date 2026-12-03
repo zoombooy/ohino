@@ -304,5 +304,13 @@
     "catTimeseries": "Time series",
     "catQueue": "Message queue",
     "catRegistry": "Registry & config"
+  },
+  "trace": {
+    "title": "Data sources",
+    "tables": "Tables used",
+    "terms": "Definitions applied",
+    "examples": "Reference examples",
+    "warnings": "Sanity checks",
+    "sql": "SQL executed"
   }
 }

@@ -40,6 +40,37 @@ export function isThinkingHeavyModel(modelName) {
 }
 
 /**
+ * 是否轻量快速模型（实测 deepseek-flash 约 1.25s 且简单统计算对，
+ * Qwen3.8-27B 5.5~7.1s 且简单统计算错）。用于把推荐生成这类轻任务路由到快模型。
+ * 仅按 modelName 关键字判断，不改用户的模型配置，也不影响主对话。
+ */
+export function isFastOfficeModel(modelName) {
+  const name = String(modelName || '').toLowerCase()
+  if (!name) return false
+  return /flash|turbo|haiku|mini|lite|instant|fast/.test(name)
+}
+
+/**
+ * 按任务层级选择模型。
+ * - tier === 'fast'：优先返回配置里第一个「快模型」，没有则退回当前模型。
+ * - 其余：始终返回当前模型（用户显式选择优先，绝不悄悄替换主对话模型）。
+ *
+ * @param {Object} config config.json（含 customModels / selectedModelId）
+ * @param {Object|null} pushedModel 前端推送的当前模型
+ * @param {'fast'|'normal'|undefined} tier 任务层级
+ * @returns {Object|null} 归一化后的模型
+ */
+export function routeOfficeModel(config, pushedModel, tier) {
+  const current = resolveOfficeAiModel(config, pushedModel)
+  if (tier !== 'fast') return current
+  const models = Array.isArray(config?.customModels) ? config.customModels : []
+  const fast = models
+    .map((m) => normalizeOfficeAiModel(m))
+    .find((m) => m && isFastOfficeModel(m.modelName))
+  return fast || current
+}
+
+/**
  * 构造 chat/completions 请求体的可测部分。
  * Office 是短轮次工具循环，输出预算不宜过大；Qwen3 关闭 thinking 以避免
  * 简单统计也生成长推理拖慢响应。

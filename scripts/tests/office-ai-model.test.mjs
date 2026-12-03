@@ -5,6 +5,8 @@ import {
   normalizeOfficeAiModel,
   resolveOfficeAiModel,
   isThinkingHeavyModel,
+  isFastOfficeModel,
+  routeOfficeModel,
   buildOfficeRequestBody,
   buildOfficeAiSettings,
   selectedModelIdFromSettings,
@@ -127,4 +129,49 @@ test('从面板保存的 settings 中解析选中的模型 id', () => {
   assert.equal(selectedModelIdFromSettings({ provider: 'genspark' }), null)
   assert.equal(selectedModelIdFromSettings({}), null)
   assert.equal(selectedModelIdFromSettings({ provider: 'ohino:' }), null)
+})
+
+test('快模型识别：flash / turbo / mini 等关键字', () => {
+  assert.equal(isFastOfficeModel('deepseek-flash'), true)
+  assert.equal(isFastOfficeModel('Qwen/Qwen3.8-27B'), false)
+  assert.equal(isFastOfficeModel('gpt-4o-mini'), true)
+  assert.equal(isFastOfficeModel('claude-3-5-haiku'), true)
+  assert.equal(isFastOfficeModel(''), false)
+})
+
+test('分级路由：fast 优先快模型，normal 尊重用户所选', () => {
+  const fast = {
+    id: 'm-fast', provider: 'deepseek', apiKey: 'sk-fast',
+    modelName: 'deepseek-flash', baseUrl: 'https://api.deepseek.com/v1',
+  }
+  const heavy = { ...selected }
+  const config = { customModels: [heavy, fast], selectedModelId: 'm1' }
+
+  const normal = routeOfficeModel(config, null, 'normal')
+  assert.equal(normal.modelName, heavy.modelName, '主对话应尊重用户选择')
+
+  const fastPick = routeOfficeModel(config, null, 'fast')
+  assert.equal(fastPick.modelName, fast.modelName, '轻任务应走快模型')
+
+  // 无快模型时退回当前模型，不报错
+  const single = { customModels: [heavy], selectedModelId: 'm1' }
+  assert.equal(routeOfficeModel(single, null, 'fast').modelName, heavy.modelName)
+  // 前端推送优先（用户当场切换模型）
+  assert.equal(routeOfficeModel(config, fast, undefined).modelName, fast.modelName)
+})
+
+test('桥接层 ai:chat 支持 fast tier 且不影响主对话通道', () => {
+  const bridge = fs.readFileSync(
+    new URL('../../src-electron/office/office-ai-bridge.js', import.meta.url), 'utf8'
+  )
+  assert.ok(bridge.includes('routeOfficeModel'), '应引入分级路由')
+  assert.ok(bridge.includes("tier === 'fast'"), 'ai:chat 应识别 fast tier')
+  assert.ok(bridge.includes('modelOverride: model'), '应将路由模型传给请求')
+  const streamHandler = bridge.match(/handle\('ai:stream',[^\n]+/)?.[0] || ''
+  assert.ok(streamHandler.includes('runOhinoStream'), 'ai:stream 应保持原样，不路由')
+
+  const inject = fs.readFileSync(
+    new URL('../../scripts/office/ai-model-selector-inject.js', import.meta.url), 'utf8'
+  )
+  assert.ok(inject.includes("tier: 'fast'"), '推荐生成应请求 fast tier')
 })

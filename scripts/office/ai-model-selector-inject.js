@@ -235,7 +235,7 @@
     const fp = contextFingerprint(ctx)
     if (SUGGEST_CACHE[fp]) return Promise.resolve(SUGGEST_CACHE[fp])
     return Promise.resolve()
-      .then(() => api.aiChat({ system: SUGGEST_SYSTEM, user }))
+      .then(() => api.aiChat({ system: SUGGEST_SYSTEM, user, tier: 'fast' }))
       .then((res) => {
         const text = res && typeof res.content === 'string' ? res.content : (typeof res === 'string' ? res : '')
         if (!text) return null

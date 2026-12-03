@@ -10,6 +10,7 @@ import { clearEmbeddingsCache } from '../rag/embeddings.js'
 import {
   normalizeOfficeAiModel,
   resolveOfficeAiModel,
+  routeOfficeModel,
   buildOfficeRequestBody,
   buildOfficeAiSettings,
   selectedModelIdFromSettings,
@@ -133,8 +134,8 @@ function toOpenAiTools(tools = []) {
 
 const NORMALIZE_STOP = { tool_calls: 'tool_calls', length: 'max_tokens', max_tokens: 'max_tokens', stop: 'stop' }
 
-function ohinoStreamRequest(chatMessages, tools, { signal, onDelta, onReasoning }) {
-  const model = currentModel()
+function ohinoStreamRequest(chatMessages, tools, { signal, onDelta, onReasoning, modelOverride } = {}) {
+  const model = modelOverride || currentModel()
   if (!model) {
     const error = new Error('o-hino 模型未配置，请在本项目设置中添加模型')
     error.code = 'OHINO_MODEL_REQUIRED'
@@ -346,13 +347,19 @@ export function registerOfficeAiBridge() {
   })
 
   handle('ai:chat', async (_e, request) => {
-    const { system, user } = request ?? {}
-    if (!currentModel()) return { ok: false, error: 'o-hino 模型未配置，请在本项目设置中添加模型' }
+    const { system, user, tier } = request ?? {}
+    const base = currentModel()
+    if (!base) return { ok: false, error: 'o-hino 模型未配置，请在本项目设置中添加模型' }
+    // 轻任务（推荐生成等）可请求 fast tier：优先走配置里的快模型；
+    // 用户主对话使用的模型不受影响，ai:stream 始终用 currentModel()。
+    const model = tier === 'fast'
+      ? (routeOfficeModel(loadConfig(), state.model, 'fast') || base)
+      : base
     try {
       const { content } = await ohinoStreamRequest(
         toOpenAiMessages(system, [{ role: 'user', text: String(user ?? '') }]),
         [],
-        {},
+        { modelOverride: model },
       )
       return { ok: true, content }
     } catch (err) {

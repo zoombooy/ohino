@@ -44,6 +44,51 @@
         <div v-else class="output-block markdown-body" v-html="renderedOutput"></div>
       </div>
 
+      <div v-if="queryTrace" class="tool-call-block query-trace-block">
+        <button type="button" class="trace-toggle" @click="toggleTrace">
+          <span class="trace-icon" aria-hidden="true">◈</span>
+          <span>{{ t('dataquery.trace.title') }}</span>
+          <span class="trace-count">{{ queryTrace.tables.length + queryTrace.terms.length + queryTrace.examples.length }}</span>
+          <svg v-if="!traceCollapsed" class="trace-arrow" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+          <svg v-else class="trace-arrow" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 6 15 12 9 18"></polyline>
+          </svg>
+        </button>
+        <div v-show="!traceCollapsed" class="trace-body">
+          <p v-if="queryTrace.question" class="trace-question">{{ queryTrace.question }}</p>
+          <div v-if="queryTrace.tables.length" class="trace-group">
+            <div class="trace-group-label">{{ t('dataquery.trace.tables') }}</div>
+            <div class="trace-chips">
+              <span v-for="(table, i) in queryTrace.tables" :key="'t' + i" class="trace-chip tables">{{ table }}</span>
+            </div>
+          </div>
+          <div v-if="queryTrace.terms.length" class="trace-group">
+            <div class="trace-group-label">{{ t('dataquery.trace.terms') }}</div>
+            <ul class="trace-list">
+              <li v-for="(term, i) in queryTrace.terms" :key="'m' + i">{{ term }}</li>
+            </ul>
+          </div>
+          <div v-if="queryTrace.examples.length" class="trace-group">
+            <div class="trace-group-label">{{ t('dataquery.trace.examples') }}</div>
+            <ul class="trace-list">
+              <li v-for="(ex, i) in queryTrace.examples" :key="'e' + i">{{ ex }}</li>
+            </ul>
+          </div>
+          <div v-if="queryTrace.warnings.length" class="trace-group">
+            <div class="trace-group-label">{{ t('dataquery.trace.warnings') }}</div>
+            <ul class="trace-list warnings">
+              <li v-for="(w, i) in queryTrace.warnings" :key="'w' + i">{{ w }}</li>
+            </ul>
+          </div>
+          <div v-if="queryTrace.sql" class="trace-group">
+            <div class="trace-group-label">{{ t('dataquery.trace.sql') }}</div>
+            <pre class="trace-sql">{{ queryTrace.sql }}</pre>
+          </div>
+        </div>
+      </div>
+
       <span v-if="status === 'running'" class="streaming-cursor"></span>
     </div>
   </div>
@@ -53,6 +98,7 @@
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
+import { extractQueryTrace, hasTraceEvidence, normalizeTrace } from '@/utils/queryTrace'
 
 const props = defineProps({
   toolName: { type: String, required: true },
@@ -226,11 +272,27 @@ function unwrapToolMessage(str) {
   return str
 }
 
+// 智能问数查询工具：从输出里解析「数据来源」证据标记，正文里剥离该标记
+const queryTrace = computed(() => {
+  if (props.toolName !== 'db_query' && props.toolName !== 'db_query_large') return null
+  const out = typeof props.output === 'string' ? unwrapToolMessage(props.output) : props.output
+  if (typeof out !== 'string') return null
+  const { trace } = extractQueryTrace(out)
+  return hasTraceEvidence(trace) ? normalizeTrace(trace) : null
+})
+
+const traceCollapsed = ref(true)
+function toggleTrace() {
+  traceCollapsed.value = !traceCollapsed.value
+}
+
 const formattedOutput = computed(() => {
   const out = props.output
   if (!out) return ''
   // 先尝试剥离 ToolMessage JSON 包装（兼容老的历史记录）
-  const unwrapped = typeof out === 'string' ? unwrapToolMessage(out) : out
+  let unwrapped = typeof out === 'string' ? unwrapToolMessage(out) : out
+  // 再剥离问数证据标记（对普通工具无副作用）
+  if (typeof unwrapped === 'string') unwrapped = extractQueryTrace(unwrapped).text
   const str = typeof unwrapped === 'string' ? unwrapped : JSON.stringify(unwrapped)
   return str.length > 2000 ? str.slice(0, 2000) + '\n...' : str
 })
@@ -536,5 +598,125 @@ const hasOutput = computed(() => {
 @keyframes blink {
   0%, 50% { opacity: 1; }
   51%, 100% { opacity: 0; }
+}
+
+/* ========== 智能问数·数据来源证据链 ========== */
+.query-trace-block {
+  margin-top: 2px;
+}
+
+.trace-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color, #e6e8eb);
+  border-radius: 6px;
+  background: var(--bg-subtle, #f7f8fa);
+  color: var(--text-secondary, #5b6472);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.trace-toggle:hover {
+  border-color: var(--border-strong, #c9ced6);
+  background: var(--bg-hover, #f0f2f5);
+}
+
+.trace-icon {
+  color: var(--accent-color, #1560F7);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.trace-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent-soft, #eaf0ff);
+  color: var(--accent-color, #1560F7);
+  font-size: 11px;
+  text-align: center;
+}
+
+.trace-arrow {
+  margin-left: auto;
+  opacity: 0.7;
+}
+
+.trace-body {
+  padding: 8px 8px 2px;
+}
+
+.trace-question {
+  margin: 0 0 8px;
+  color: var(--text-secondary, #5b6472);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.trace-group {
+  margin-bottom: 8px;
+}
+
+.trace-group-label {
+  margin-bottom: 4px;
+  color: var(--text-tertiary, #8b95a3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.trace-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.trace-chip {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--border-color, #e6e8eb);
+  border-radius: 4px;
+  background: var(--bg-subtle, #f7f8fa);
+  color: var(--text-primary, #1f2329);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.trace-chip.tables {
+  border-color: var(--accent-soft, #d6e2ff);
+  background: var(--accent-soft, #eaf0ff);
+}
+
+.trace-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-primary, #1f2329);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.trace-list.warnings {
+  color: var(--warning-color, #b06a00);
+}
+
+.trace-sql {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: var(--bg-subtle, #f5f6f8);
+  color: var(--text-primary, #1f2329);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 180px;
+  overflow: auto;
 }
 </style>

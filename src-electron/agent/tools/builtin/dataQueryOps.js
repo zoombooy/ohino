@@ -49,6 +49,41 @@ function sourceTrace(ctx) {
     semantic: !!trace.semantic
   }
 }
+
+const TRACE_MARK_PREFIX = '<!--OHINO_TRACE:'
+const TRACE_MARK_SUFFIX = '-->'
+
+/**
+ * 把本轮命中的口径 / 示例 / 表 / 实际 SQL 编码成一段 HTML 注释，附在查询工具输出末尾。
+ * 注释对 LLM 不可见（会被忽略），但前端工具结果块可解析出「数据来源」证据链；
+ * 因为输出会随 tool segment 持久化到消息 metadata，历史对话也能看到溯源。
+ * 无有效证据时返回空串，避免给输出增加噪音。
+ */
+export function formatTraceMark({ ctx, sql, result }) {
+  try {
+    const trace = sourceTrace(ctx)
+    const tables = [...new Set([
+      ...(trace.tables || []),
+      ...((result?.validation?.tables || []).map(t => t.raw).filter(Boolean))
+    ])].slice(0, 12)
+    const evidence = {
+      v: 1,
+      question: String(trace.question || '').slice(0, 300),
+      tables,
+      terms: (trace.terms || []).slice(0, 12),
+      examples: (trace.examples || []).slice(0, 8),
+      sql: String(sql || '').slice(0, 2000),
+      warnings: (result?.warnings || []).slice(0, 8),
+      semantic: !!trace.semantic,
+      rowCount: result?.rows?.length ?? null,
+      truncated: !!result?.truncated
+    }
+    if (!evidence.tables.length && !evidence.terms.length && !evidence.examples.length && !evidence.sql) return ''
+    return `\n${TRACE_MARK_PREFIX}${JSON.stringify(evidence)}${TRACE_MARK_SUFFIX}`
+  } catch {
+    return ''
+  }
+}
 function formatWarnings(warnings) {
   if (!warnings?.length) return '结果合理性检查：未发现空结果 / 全空字段 / 未聚合大明细。仍需自行核对业务口径。'
   return `结果合理性检查（请逐条回应，不要直接下结论）：\n${warnings.map(item => `- ${item}`).join('\n')}`
@@ -361,7 +396,7 @@ registerTool({
       '如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）；口径仍不确定就向用户澄清。',
       '请只依据以上真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。'
     ].filter(Boolean).join('\n')
-    return `${formatResultTable(result).text}\n\n${footer}`
+    return `${formatResultTable(result).text}\n\n${footer}${formatTraceMark({ ctx, sql: args.sql, result })}`
   },
   meta: { requireApproval: false, exposedViaMcp: true, group: 'dataquery' }
 })
@@ -401,7 +436,7 @@ registerTool({
     }
     ctx.logger.info(`[db_query_large] rows=${result.rows.length} truncated=${result.truncated} durationMs=${result.durationMs} saveToFile=${args.saveToFile || '-'}`)
     if (!args.saveToFile) {
-      return `${formatResultTable(result).text}\n\n${formatWarnings(result.warnings)}\n${result.truncated ? '注意：结果已被截断，上面只是前一部分行。\n' : ''}如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）；口径仍不确定就向用户澄清。请只依据以上真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。`
+      return `${formatResultTable(result).text}\n\n${formatWarnings(result.warnings)}\n${result.truncated ? '注意：结果已被截断，上面只是前一部分行。\n' : ''}如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）；口径仍不确定就向用户澄清。请只依据以上真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。${formatTraceMark({ ctx, sql: args.sql, result })}`
     }
     if (!ctx.agentRootDir) throw new Error('当前会话没有可用的沙箱目录，无法保存文件；请去掉 saveToFile 后重试。')
     const file = service.writeResultFile(result, { dir: path.join(ctx.agentRootDir, 'SANDBOX', 'dataquery'), format: args.saveToFile })
@@ -416,7 +451,7 @@ registerTool({
       preview.text,
       '',
       formatWarnings(result.warnings),
-      '如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）。请只依据真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。'
+      `如检查结果提示异常，先修正 SQL 重查（同一问题最多 3 次）。请只依据真实结果作答，并说明用到的表与口径，给出 confidence（高/中/低）和 assumptions。${formatTraceMark({ ctx, sql: args.sql, result })}`
     ].join('\n')
   },
   meta: { requireApproval: true, exposedViaMcp: true, group: 'dataquery' }

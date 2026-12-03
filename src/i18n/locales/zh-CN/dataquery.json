@@ -304,5 +304,13 @@
     "catTimeseries": "时序数据库",
     "catQueue": "消息队列",
     "catRegistry": "注册与配置"
+  },
+  "trace": {
+    "title": "数据来源",
+    "tables": "涉及表",
+    "terms": "采用口径",
+    "examples": "参考示例",
+    "warnings": "合理性检查",
+    "sql": "执行的 SQL"
   }
 }
