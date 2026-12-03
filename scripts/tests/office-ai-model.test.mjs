@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { normalizeOfficeAiModel, resolveOfficeAiModel } from '../../src-electron/office/office-ai-model.js'
+import {
+  normalizeOfficeAiModel,
+  resolveOfficeAiModel,
+  isThinkingHeavyModel,
+  buildOfficeRequestBody,
+} from '../../src-electron/office/office-ai-model.js'
 
 const selected = {
   id: 'm1',
@@ -62,4 +67,37 @@ test('真实 config.json 能解析出可用模型', () => {
   assert.ok(resolved, '当前配置应有可用模型，否则 Office AI 面板会报未配置')
   assert.ok(resolved.apiKey.startsWith('sk-'))
   assert.ok(resolved.baseUrl.startsWith('https://'))
+})
+
+test('Qwen3 系列识别为重思考模型', () => {
+  assert.equal(isThinkingHeavyModel('Qwen/Qwen3.8-27B'), true)
+  assert.equal(isThinkingHeavyModel('qwen3-8b'), true)
+  assert.equal(isThinkingHeavyModel('deepseek-flash'), false)
+  assert.equal(isThinkingHeavyModel(''), false)
+})
+
+test('工具循环输出预算收紧到 2048，普通对话 4096', () => {
+  const model = normalizeOfficeAiModel({ ...selected, modelName: 'deepseek-flash' })
+  const toolBody = buildOfficeRequestBody({ model, messages: [{ role: 'user', content: 'hi' }], tools: [{ name: 'read_range' }] })
+  assert.equal(toolBody.max_tokens, 2048)
+  assert.equal(toolBody.tool_choice, 'auto')
+  assert.equal(toolBody.tools.length, 1)
+
+  const plainBody = buildOfficeRequestBody({ model, messages: [] })
+  assert.equal(plainBody.max_tokens, 4096)
+  assert.equal(plainBody.tools, undefined)
+})
+
+test('Qwen3 请求自动关闭 thinking 以避免思考链拖慢', () => {
+  const qwen = normalizeOfficeAiModel(selected)
+  const body = buildOfficeRequestBody({ model: qwen, messages: [] })
+  assert.equal(body.enable_thinking, false)
+
+  const ds = normalizeOfficeAiModel({ ...selected, modelName: 'deepseek-flash' })
+  assert.equal(buildOfficeRequestBody({ model: ds, messages: [] }).enable_thinking, undefined)
+})
+
+test('调用方显式指定 maxTokens 时优先采用', () => {
+  const ds = normalizeOfficeAiModel({ ...selected, modelName: 'deepseek-flash' })
+  assert.equal(buildOfficeRequestBody({ model: ds, messages: [], maxTokens: 512 }).max_tokens, 512)
 })

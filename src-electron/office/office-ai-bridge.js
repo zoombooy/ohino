@@ -5,7 +5,7 @@ import path from 'path'
 import { app, ipcMain, webContents } from 'electron'
 import { buildChatCompletionsUrl } from '../openaiUrl.js'
 import { loadConfig } from '../config.js'
-import { normalizeOfficeAiModel, resolveOfficeAiModel } from './office-ai-model.js'
+import { normalizeOfficeAiModel, resolveOfficeAiModel, buildOfficeRequestBody } from './office-ai-model.js'
 
 /**
  * Office 编辑器 AI 桥接：用 o-hino 的模型层覆写编辑器注册的 ai:* IPC。
@@ -134,16 +134,7 @@ function ohinoStreamRequest(chatMessages, tools, { signal, onDelta, onReasoning 
   }
   const url = new URL(buildChatCompletionsUrl(model.baseUrl))
   const client = url.protocol === 'https:' ? https : http
-  const body = {
-    model: model.modelName,
-    messages: chatMessages,
-    stream: true,
-    stream_options: { include_usage: true },
-  }
-  if (tools.length) {
-    body.tools = tools
-    body.tool_choice = 'auto'
-  }
+  const body = buildOfficeRequestBody({ model, messages: chatMessages, tools })
   const bodyStr = JSON.stringify(body)
   const options = {
     hostname: url.hostname,

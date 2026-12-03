@@ -33,3 +33,30 @@ export function resolveOfficeAiModel(config, pushedModel) {
   const selected = models.find((item) => item?.id === config.selectedModelId) || models[0]
   return normalizeOfficeAiModel(selected)
 }
+
+/** 是否 Qwen3 系列（默认带 thinking 思考链，Office 短轮次场景应关闭） */
+export function isThinkingHeavyModel(modelName) {
+  return /qwen3|qwen-3/i.test(String(modelName || ''))
+}
+
+/**
+ * 构造 chat/completions 请求体的可测部分。
+ * Office 是短轮次工具循环，输出预算不宜过大；Qwen3 关闭 thinking 以避免
+ * 简单统计也生成长推理拖慢响应。
+ */
+export function buildOfficeRequestBody({ model, messages, tools = [], maxTokens }) {
+  const cap = Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : (tools.length ? 2048 : 4096)
+  const body = {
+    model: model.modelName,
+    messages,
+    stream: true,
+    max_tokens: cap,
+    stream_options: { include_usage: true },
+  }
+  if (isThinkingHeavyModel(model.modelName)) body.enable_thinking = false
+  if (tools.length) {
+    body.tools = tools
+    body.tool_choice = 'auto'
+  }
+  return body
+}

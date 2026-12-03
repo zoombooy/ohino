@@ -24,13 +24,14 @@ import Sidebar from '@/components/layout/Sidebar.vue';
 import TabBar from '@/components/layout/TabBar.vue';
 import DeepSeekHarness from '@/views/harness/DeepSeekHarness.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useAppStore, useTabStore } from '@/store';
+import { useAppStore, useTabStore, useOhinoStore } from '@/store';
 import { electronService } from '@/services/electron';
 import { setI18nLanguage } from '@/i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { allMenuConfigs, isElectronEnvironment } from '@/config/menu';
 import { useTheme } from '@/utils/theme';
 import { resolveOhinoTabPath } from '@/utils/ohinoNavigation';
+import { MODEL_STORAGE_KEY, SELECTED_MODEL_KEY } from '@/views/ohino/constants';
 import { openMarkdownAsNotePage } from '@/utils/markdownImport';
 import { restoreSession, scheduleSessionSave, flushSessionSave } from '@/utils/tabSession';
 import { useKnowledgeStore } from '@/store';
@@ -38,6 +39,7 @@ import { useKnowledgeStore } from '@/store';
 const appStore = useAppStore();
 const tabStore = useTabStore();
 const knowledgeStore = useKnowledgeStore();
+const ohinoStore = useOhinoStore();
 const route = useRoute();
 const router = useRouter();
 const { currentMode, initTheme, setTheme: applyThemeFromConfig } = useTheme();
@@ -206,6 +208,22 @@ onMounted(async () => {
           } catch (_e) {}
         }
         appStore.setTheme(currentMode.value);
+
+        // 选中模型以 config.json 为权威源同步到本地：
+        // 设置页切换模型时会同时写 localStorage 与 config；但主进程侧
+        // （Agent harness / Office AI 桥接）只读 config，若两处不一致会导致
+        // 对话用 A 模型、Office 表格 AI 用 B 模型。启动时以 config 为准纠正。
+        try {
+          const configModelId = config.selectedModelId;
+          const localModels = JSON.parse(localStorage.getItem(MODEL_STORAGE_KEY) || '[]');
+          const modelExists = Array.isArray(localModels)
+            && localModels.some((m) => m && m.id === configModelId);
+          if (modelExists && configModelId !== localStorage.getItem(SELECTED_MODEL_KEY)) {
+            localStorage.setItem(SELECTED_MODEL_KEY, configModelId);
+            ohinoStore.setModelId(configModelId);
+          }
+        } catch (_e) { /* localStorage 不可用时保持现状 */ }
+
         if (config.noteFimCompletion !== undefined) {
           appStore.setNoteFimCompletion(config.noteFimCompletion);
         }
