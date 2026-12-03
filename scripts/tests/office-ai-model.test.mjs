@@ -1,0 +1,65 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { normalizeOfficeAiModel, resolveOfficeAiModel } from '../../src-electron/office/office-ai-model.js'
+
+const selected = {
+  id: 'm1',
+  provider: 'siliconflow',
+  providerLabel: '硅基流动',
+  apiKey: 'sk-test',
+  modelName: 'Qwen/Qwen3-8B',
+  baseUrl: 'https://api.siliconflow.cn/v1',
+}
+const fallback = {
+  id: 'm2',
+  provider: 'deepseek',
+  apiKey: 'sk-test-2',
+  modelName: 'deepseek-chat',
+  baseUrl: 'https://api.deepseek.com/v1/chat/completions',
+}
+
+test('模型缺字段时判为不可用', () => {
+  assert.equal(normalizeOfficeAiModel(null), null)
+  assert.equal(normalizeOfficeAiModel({ apiKey: 'k', modelName: 'm' }), null)
+  assert.equal(normalizeOfficeAiModel({ ...selected, apiKey: '' }), null)
+})
+
+test('baseUrl 归一化去掉 chat/completions 后缀', () => {
+  const normalized = normalizeOfficeAiModel(fallback)
+  assert.equal(normalized.baseUrl, 'https://api.deepseek.com/v1')
+  assert.equal(normalized.modelName, 'deepseek-chat')
+})
+
+test('前端推送优先于配置兜底', () => {
+  const config = { customModels: [selected, fallback], selectedModelId: 'm1' }
+  const pushed = { ...fallback, modelName: 'pushed-model' }
+  const resolved = resolveOfficeAiModel(config, pushed)
+  assert.equal(resolved.modelName, 'pushed-model')
+  assert.equal(resolved.baseUrl, 'https://api.deepseek.com/v1')
+})
+
+test('未推送时按 selectedModelId 从配置兜底（对话同步打开表格的场景）', () => {
+  const config = { customModels: [selected, fallback], selectedModelId: 'm2' }
+  const resolved = resolveOfficeAiModel(config, null)
+  assert.equal(resolved.modelName, 'deepseek-chat')
+  assert.equal(resolved.providerLabel, 'deepseek')
+})
+
+test('selectedModelId 失效时回退到首个可用模型', () => {
+  const config = { customModels: [selected, fallback], selectedModelId: 'not-exist' }
+  assert.equal(resolveOfficeAiModel(config, null).modelName, 'Qwen/Qwen3-8B')
+})
+
+test('配置与推送都不可用时返回 null', () => {
+  assert.equal(resolveOfficeAiModel({}, null), null)
+  assert.equal(resolveOfficeAiModel({ customModels: [{ id: 'x' }], selectedModelId: 'x' }, null), null)
+})
+
+test('真实 config.json 能解析出可用模型', () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL('../../app-data/config.json', import.meta.url), 'utf8'))
+  const resolved = resolveOfficeAiModel(cfg, null)
+  assert.ok(resolved, '当前配置应有可用模型，否则 Office AI 面板会报未配置')
+  assert.ok(resolved.apiKey.startsWith('sk-'))
+  assert.ok(resolved.baseUrl.startsWith('https://'))
+})

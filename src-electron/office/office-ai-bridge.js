@@ -4,6 +4,8 @@ import fs from 'fs'
 import path from 'path'
 import { app, ipcMain, webContents } from 'electron'
 import { buildChatCompletionsUrl } from '../openaiUrl.js'
+import { loadConfig } from '../config.js'
+import { normalizeOfficeAiModel, resolveOfficeAiModel } from './office-ai-model.js'
 
 /**
  * Office 编辑器 AI 桥接：用 o-hino 的模型层覆写编辑器注册的 ai:* IPC。
@@ -25,11 +27,26 @@ const state = {
 
 /** 主窗口侧推送当前模型配置（OfficeWorkspace 挂载/模型切换时调用） */
 export function setOfficeAiModel(model) {
-  if (!model || !model.apiKey || !model.modelName || !model.baseUrl) {
-    state.model = null
-    return
+  state.model = normalizeOfficeAiModel(model)
+}
+
+/**
+ * 从 config.json 兜底读取当前选中的模型。
+ * 场景：从对话“同步到 Office”直接打开编辑器视图时，OfficeWorkspace.vue 未挂载，
+ * 前端不会推送 office-set-ai-model；若只依赖推送，桥接层 state.model 为空，
+ * ai:stream 会以 errorCode:'network' 静默拒绝，编辑器误报“网络有问题”。
+ */
+function configModel() {
+  try {
+    return resolveOfficeAiModel(loadConfig(), null)
+  } catch {
+    return null
   }
-  state.model = model
+}
+
+/** 生效模型：前端推送优先，未推送时从配置兜底 */
+function currentModel() {
+  return state.model || configModel()
 }
 
 /** 编辑器 renderer 读取的 AI 设置：锁定为 o-hino 托管形态（provider: genspark + 已登录态） */
@@ -109,7 +126,12 @@ function toOpenAiTools(tools = []) {
 const NORMALIZE_STOP = { tool_calls: 'tool_calls', length: 'max_tokens', max_tokens: 'max_tokens', stop: 'stop' }
 
 function ohinoStreamRequest(chatMessages, tools, { signal, onDelta, onReasoning }) {
-  const model = state.model
+  const model = currentModel()
+  if (!model) {
+    const error = new Error('o-hino 模型未配置，请在本项目设置中添加模型')
+    error.code = 'OHINO_MODEL_REQUIRED'
+    throw error
+  }
   const url = new URL(buildChatCompletionsUrl(model.baseUrl))
   const client = url.protocol === 'https:' ? https : http
   const body = {
@@ -204,12 +226,12 @@ async function runOhinoStream(request, send) {
       if (!send.sender.isDestroyed()) send.sender.send('ai:stream-chunk', chunk)
     } catch { /* sender gone */ }
   }
-  if (!state.model) {
+  if (!currentModel()) {
     sendSafe({
       requestId,
       type: 'error',
       error: 'o-hino 模型未配置，请在本项目设置中添加模型',
-      errorCode: 'network',
+      errorCode: 'model',
     })
     return
   }
@@ -260,10 +282,10 @@ export function registerOfficeAiBridge() {
   handle('ai:set-settings', (_e, settings) => settings ?? ohinoSettings())
   handle('ai:gsk-status', () => ({ loggedIn: true, email: 'ohino@local' }))
   handle('ai:gsk-login', () => ({}))
-  handle('ai:codex-models', () => ({
-    models: [state.model?.modelName || 'o-hino'],
-    defaultModel: state.model?.modelName || 'o-hino',
-  }))
+  handle('ai:codex-models', () => {
+    const name = currentModel()?.modelName || 'o-hino'
+    return { models: [name], defaultModel: name }
+  })
 
   handle('ai:stream', (event, request) => runOhinoStream(request, event))
   handle('ai:stream-cancel', (_e, requestId) => {
@@ -272,7 +294,7 @@ export function registerOfficeAiBridge() {
 
   handle('ai:chat', async (_e, request) => {
     const { system, user } = request ?? {}
-    if (!state.model) return { ok: false, error: 'o-hino 模型未配置，请在本项目设置中添加模型' }
+    if (!currentModel()) return { ok: false, error: 'o-hino 模型未配置，请在本项目设置中添加模型' }
     try {
       const { content } = await ohinoStreamRequest(
         toOpenAiMessages(system, [{ role: 'user', text: String(user ?? '') }]),
