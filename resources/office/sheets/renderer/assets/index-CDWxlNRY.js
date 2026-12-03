@@ -469119,11 +469119,37 @@ ${t$2("appApplyFailed", { reason })}`,
     };
   })();
   reactExports.useEffect(() => {
-    window.__genofficeControl = (req) => handleSheetsControl(
-      req,
-      univerRef.current?.univerAPI.getActiveWorkbook(),
-      lazyWorkbookRef.current !== null
-    );
+    window.__genofficeControl = (req) => {
+      if (req && req.cmd === "context") {
+        const wb = univerRef.current?.univerAPI.getActiveWorkbook();
+        if (!wb || lazyWorkbookRef.current === null) return { status: "not_ready" };
+        try {
+          const sheet = wb.getActiveSheet();
+          const rows = Math.min(Math.max(Number(req.rows) || 8, 2), 30);
+          const cols = Math.min(Math.max(Number(req.cols) || 12, 2), 30);
+          const range = sheet.getRange(0, 0, rows, cols);
+          const values = range.getValues();
+          return {
+            status: "ok",
+            result: {
+              sheet: sheet.getSheetName(),
+              sheetNames: wb.getSheets().map((s) => s.getSheetName()),
+              values: values.map((row) => row.map((cell) => {
+                const v = cell && typeof cell === "object" && "v" in cell ? cell.v : cell;
+                return v === null || v === undefined ? "" : String(v).slice(0, 120);
+              })),
+            },
+          };
+        } catch (e) {
+          return { status: "error", error: { message: String(e && e.message || e) } };
+        }
+      }
+      return handleSheetsControl(
+        req,
+        univerRef.current?.univerAPI.getActiveWorkbook(),
+        lazyWorkbookRef.current !== null
+      );
+    };
   });
   const aiScopeChip = resolveScopeChip(aiRunScope, aiScope, aiScopeDismissed);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [

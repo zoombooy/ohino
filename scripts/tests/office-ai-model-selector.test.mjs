@@ -144,8 +144,10 @@ test('注入脚本把下拉框放进输入区 footer，并触发切换', async (
   assert.ok(suggest, '空状态应插入引导卡片容器')
   assert.equal(suggest.children.length, 3, '应有 3 个快捷提问')
   assert.ok(suggest.children[0].listeners.click, '卡片应绑定点击事件')
-  assert.ok(suggest.children[0].innerHTML.includes('分析数据'))
-  assert.ok(suggest.children[2].innerHTML.includes('统计命中数'))
+  // 卡片文字用 textContent 拼装（防注入），不依赖 innerHTML
+  const cardText = (card) => card.children.map((c) => c.textContent).join(' ')
+  assert.ok(cardText(suggest.children[0]).includes('分析数据'), '卡片应显示分析数据标签')
+  assert.ok(cardText(suggest.children[2]).includes('统计汇总'), '兜底第三张卡片应为通用统计')
 })
 
 test('点击引导卡片：绕过 React 受控 value 填入文本并触发 Enter 发送', async () => {
@@ -279,7 +281,172 @@ test('桥接层注册模型列表与切换通道', () => {
 test('build-office 在 stage 后重新打补丁', () => {
   const build = read('scripts/build-office.mjs')
   assert.ok(build.includes('patchAllEditorPreloads()'), '构建后应重新注入补丁')
+  assert.ok(build.includes('patchSheetsContext()'), '构建后应重新注入 sheets context 补丁')
   const stageIdx = build.indexOf('stage(sidecarBin)')
   const patchIdx = build.indexOf('patchAllEditorPreloads()')
   assert.ok(stageIdx >= 0 && patchIdx > stageIdx, '补丁应在 stage 之后')
+})
+
+test('sheets context 补丁：主 bundle 含 context 命令且幂等', async () => {
+  const { patchSheetsContext } = await import(
+    pathToFileURL(path.join(root, 'scripts', 'office', 'patch-sheets-context.mjs')).href
+  )
+  const assetsDir = path.join(root, 'resources', 'office', 'sheets', 'renderer', 'assets')
+  const main = fs.readdirSync(assetsDir).find((f) => f.endsWith('.js') && f.startsWith('index-'))
+  assert.ok(main, '应存在 sheets 主 bundle')
+  const src = fs.readFileSync(path.join(assetsDir, main), 'utf8')
+  assert.ok(src.includes('req.cmd === "context"'), '应包含 context 命令')
+  assert.ok(src.includes('getActiveSheet()') && src.includes('getValues()'), '应读表头与样本')
+  // 幂等：重复执行不应再改动任何文件
+  const results = patchSheetsContext()
+  assert.ok(results.every((r) => !r.changed), '重复执行不应再改动') ;
+})
+
+test('动态推荐：采集表格上下文 → 调 ai:chat → 解析 JSON → 替换卡片', async () => {
+  const inject = read('scripts/office/ai-model-selector-inject.js')
+  const all = []
+  const makeEl = (tag) => {
+    const el = {
+      tag, style: {}, children: [], listeners: {}, id: '', title: '', value: '', textContent: '',
+      innerHTML: '', firstChild: null, parentNode: null, isConnected: true,
+      setAttribute(k, v) { this[k] = v },
+      appendChild(c) { this.children.push(c); c.parentNode = this; if (!this.firstChild) this.firstChild = c },
+      addEventListener(ev, fn) { this.listeners[ev] = fn },
+      querySelector() { return null },
+      remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this) },
+      insertBefore(el2, before) {
+        const idx = this.children.indexOf(before)
+        if (idx >= 0) this.children.splice(idx, 0, el2)
+        else this.children.push(el2)
+        this.firstChild = this.children[0]
+      },
+    }
+    all.push(el)
+    return el
+  }
+  const footerEl = makeEl('div')
+  footerEl.appendChild(makeEl('button'))
+  const emptyEl = makeEl('div')
+  const panelBody = makeEl('div')
+  panelBody.appendChild(emptyEl)
+  emptyEl.parentNode = panelBody
+
+  const doc = {
+    readyState: 'complete',
+    querySelector: (sel) => {
+      if (sel === '.ai-chat-empty') return emptyEl
+      if (sel === '.sheet-body, .sheets-app, [class*="sheet"]') return panelBody
+      return null
+    },
+    querySelectorAll: (sel) => (sel === '.ai-input-footer' ? [footerEl] : []),
+    getElementById: (id) => all.find((e) => e.id === id) || null,
+    createElement: (tag) => makeEl(tag),
+    getElementsByTagName: () => [{ appendChild() {} }],
+    addEventListener: () => {},
+  }
+  let chatRequest = null
+  const api = {
+    getAiModels: () => Promise.resolve({ items: [{ id: 'm1', label: 'DeepSeek · deepseek-flash' }], currentId: 'm1' }),
+    selectAiModel: () => Promise.resolve({ success: true }),
+    aiChat: (req) => { chatRequest = req; return Promise.resolve({
+      ok: true,
+      content: '```json\n' + JSON.stringify([
+        { label: '按地区统计销售额', prompt: '按地区分组统计销售额，列出总额最高的前 5 个地区' },
+        { label: '查找异常订单', prompt: '找出订单金额为空或为负数的异常行并标红' },
+        { label: '月度趋势分析', prompt: '按月份统计销售额变化趋势' },
+      ]) + '\n```',
+    }) },
+  }
+  const sandbox = {
+    window: {
+      desktopApi: api,
+      addEventListener: () => {},
+      __genofficeControl: (req) => {
+        assert.equal(req.cmd, 'context', '应请求表格上下文')
+        return { status: 'ok', result: {
+          sheet: '销售数据', sheetNames: ['销售数据', '汇总'],
+          values: [['地区', '销售额', '月份'], ['华东', '1200', '2026-01'], ['华南', '900', '2026-01']],
+        } }
+      },
+    },
+    document: doc,
+    MutationObserver: class { observe() {} },
+    Promise, console, setTimeout,
+    Event: class { constructor(type) { this.type = type } },
+    KeyboardEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init || {}) } },
+  }
+  const vm = await import('node:vm')
+  vm.runInNewContext(inject, sandbox)
+  await new Promise((r) => setTimeout(r, 50))
+
+  const suggest = all.find((e) => e.id === 'ohino-ai-suggestions')
+  assert.ok(suggest, '引导卡片容器应存在')
+  assert.equal(suggest.children.length, 3, '仍应是 3 张卡片')
+  assert.ok(chatRequest, '应调用 ai:chat 生成推荐')
+  assert.ok(chatRequest.system.includes('JSON 数组'), 'system 应要求输出 JSON 数组')
+  assert.ok(chatRequest.user.includes('地区') && chatRequest.user.includes('销售额'), 'user 应含真实表头')
+  const cardText = (card) => card.children.map((c) => c.textContent).join(' ')
+  assert.ok(cardText(suggest.children[0]).includes('按地区统计销售额'), '第一张应替换为模型生成标题')
+  assert.ok(cardText(suggest.children[2]).includes('月度趋势分析'), '第三张应替换为模型生成标题')
+  assert.ok(!suggest.children[0].innerHTML.includes('<script'), '模型文本不应作为 HTML 注入')
+})
+
+test('动态推荐降级：aiChat 失败时保留固定卡片', async () => {
+  const inject = read('scripts/office/ai-model-selector-inject.js')
+  const all = []
+  const makeEl = (tag) => {
+    const el = {
+      tag, style: {}, children: [], listeners: {}, id: '', title: '', value: '', textContent: '',
+      innerHTML: '', firstChild: null, parentNode: null, isConnected: true,
+      setAttribute(k, v) { this[k] = v },
+      appendChild(c) { this.children.push(c); c.parentNode = this; if (!this.firstChild) this.firstChild = c },
+      addEventListener(ev, fn) { this.listeners[ev] = fn },
+      querySelector() { return null },
+      remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this) },
+      insertBefore(el2, before) {
+        const idx = this.children.indexOf(before)
+        if (idx >= 0) this.children.splice(idx, 0, el2)
+        else this.children.push(el2)
+        this.firstChild = this.children[0]
+      },
+    }
+    all.push(el)
+    return el
+  }
+  const footerEl = makeEl('div'); footerEl.appendChild(makeEl('button'))
+  const emptyEl = makeEl('div'); const pb = makeEl('div'); pb.appendChild(emptyEl); emptyEl.parentNode = pb
+  const doc = {
+    readyState: 'complete',
+    querySelector: (sel) => {
+      if (sel === '.ai-chat-empty') return emptyEl
+      if (sel === '.sheet-body, .sheets-app, [class*="sheet"]') return pb
+      return null
+    },
+    querySelectorAll: (sel) => (sel === '.ai-input-footer' ? [footerEl] : []),
+    getElementById: (id) => all.find((e) => e.id === id) || null,
+    createElement: (tag) => makeEl(tag),
+    getElementsByTagName: () => [{ appendChild() {} }],
+    addEventListener: () => {},
+  }
+  const api = {
+    getAiModels: () => Promise.resolve({ items: [{ id: 'm1', label: 'DeepSeek · deepseek-flash' }], currentId: 'm1' }),
+    selectAiModel: () => Promise.resolve({}),
+    aiChat: () => Promise.reject(new Error('network')),
+  }
+  const sandbox = {
+    window: {
+      desktopApi: api, addEventListener: () => {},
+      __genofficeControl: () => ({ status: 'ok', result: { sheet: 'S', values: [['A'], ['1']] } }),
+    },
+    document: doc, MutationObserver: class { observe() {} },
+    Promise, console, setTimeout,
+    Event: class { constructor(t) { this.type = t } }, KeyboardEvent: class { constructor(t, i) { this.type = t; Object.assign(this, i || {}) } },
+  }
+  const vm = await import('node:vm')
+  vm.runInNewContext(inject, sandbox)
+  await new Promise((r) => setTimeout(r, 50))
+  const suggest = all.find((e) => e.id === 'ohino-ai-suggestions')
+  const cardText = (card) => card.children.map((c) => c.textContent).join(' ')
+  assert.ok(cardText(suggest.children[0]).includes('分析数据'), '失败时应保留固定兜底')
+  assert.equal(suggest.children.length, 3)
 })
