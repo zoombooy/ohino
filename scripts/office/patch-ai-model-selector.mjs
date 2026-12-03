@@ -17,9 +17,10 @@ const ROOT = path.resolve(HERE, '..', '..')
 const INJECT_FILE = path.join(HERE, 'ai-model-selector-inject.js')
 const MARKER = '/* ohino-ai-model-selector-patch */'
 const CHANNEL_ANCHOR = '  aiSetSettings: "ai:set-settings",'
-const METHOD_ANCHOR = '  async setAiSettings(settings) {\n    await electron.ipcRenderer.invoke(IPC_CHANNELS.aiSetSettings, settings);\n  },'
-// docs / slides preload 用简写箭头函数暴露 API
-const SHORT_ANCHOR = '  setAiSettings: (settings) => electron.ipcRenderer.invoke("ai:set-settings", settings),'
+// upstream preload 的方法签名有两个变体：sheets 用 async 方法、docs/slides 用箭头函数。
+// 用正则匹配，容忍空行/空白差异（之前用精确字符串导致 sheets 方法锚点不匹配、方法未插入）。
+const ASYNC_METHOD_RE = /(\n\s*async setAiSettings\(settings\)\s*\{[\s\S]*?\n\s*\},)/
+const SHORT_METHOD_RE = /(\n\s*setAiSettings:\s*\(settings\)\s*=>\s*electron\.ipcRenderer\.invoke\("ai:set-settings",\s*settings\),)/
 
 function buildPatch(injectSource) {
   const literal = JSON.stringify(injectSource)
@@ -30,45 +31,48 @@ function buildPatch(injectSource) {
 
 export function patchPreload(preloadPath, injectSource) {
   if (!fs.existsSync(preloadPath)) return { changed: false, reason: 'no preload' }
-  let src = fs.readFileSync(preloadPath, 'utf8')
-  if (src.includes(MARKER)) {
-    // 已打过补丁：若注入源码更新，替换 marker 之后的内容
-    const idx = src.indexOf(MARKER)
-    const next = src.slice(0, idx) + buildPatch(injectSource)
-    if (next !== src) {
-      fs.writeFileSync(preloadPath, next)
-      return { changed: true, reason: 'inject source updated' }
-    }
-    return { changed: false, reason: 'already patched' }
-  }
+  const original = fs.readFileSync(preloadPath, 'utf8')
+  let src = original
+  const reasons = []
 
-  let changed = false
-  if (src.includes(CHANNEL_ANCHOR)) {
+  // 1) 补齐 IPC channel 常量
+  if (src.includes(CHANNEL_ANCHOR) && !src.includes('aiGetModels: "ohino:ai-get-models"')) {
     src = src.replace(
       CHANNEL_ANCHOR,
       `${CHANNEL_ANCHOR}\n  aiGetModels: "ohino:ai-get-models",\n  aiSelectModel: "ohino:ai-select-model",`,
     )
-    changed = true
+    reasons.push('channels added')
   }
-  if (src.includes(METHOD_ANCHOR)) {
-    src = src.replace(
-      METHOD_ANCHOR,
-      `${METHOD_ANCHOR}\n  async getAiModels() {\n    return electron.ipcRenderer.invoke(IPC_CHANNELS.aiGetModels);\n  },\n  async selectAiModel(id) {\n    return electron.ipcRenderer.invoke(IPC_CHANNELS.aiSelectModel, id);\n  },`,
-    )
-    changed = true
-  }
-  if (src.includes(SHORT_ANCHOR)) {
-    src = src.replace(
-      SHORT_ANCHOR,
-      `${SHORT_ANCHOR}\n  getAiModels: () => electron.ipcRenderer.invoke("ohino:ai-get-models"),\n  selectAiModel: (id) => electron.ipcRenderer.invoke("ohino:ai-select-model", id),`,
-    )
-    changed = true
-  }
-  if (!changed) return { changed: false, reason: 'anchors not found' }
 
-  src += '\n' + buildPatch(injectSource)
+  // 2) 补齐暴露对象上的方法定义（关键：之前缺失导致 getAiModels undefined）
+  // 判断前先剥离 marker 之后的注入段——注入脚本里也有 getAiModels 调用文本，会干扰判断。
+  const codeBeforeInject = src.includes(MARKER) ? src.slice(0, src.indexOf(MARKER)) : src
+  const hasMethod = /getAiModels\s*\(/.test(codeBeforeInject) || /getAiModels:/.test(codeBeforeInject)
+  if (!hasMethod) {
+    const asyncAdd = `\n  async getAiModels() {\n    return electron.ipcRenderer.invoke(IPC_CHANNELS.aiGetModels);\n  },\n  async selectAiModel(id) {\n    return electron.ipcRenderer.invoke(IPC_CHANNELS.aiSelectModel, id);\n  },`
+    const shortAdd = `\n  getAiModels: () => electron.ipcRenderer.invoke("ohino:ai-get-models"),\n  selectAiModel: (id) => electron.ipcRenderer.invoke("ohino:ai-select-model", id),`
+    if (ASYNC_METHOD_RE.test(src)) {
+      src = src.replace(ASYNC_METHOD_RE, `$1${asyncAdd}`)
+      reasons.push('async methods added')
+    } else if (SHORT_METHOD_RE.test(src)) {
+      src = src.replace(SHORT_METHOD_RE, `$1${shortAdd}`)
+      reasons.push('short methods added')
+    }
+  }
+
+  // 3) 写入/更新注入段（放在 marker 之后）
+  const patch = buildPatch(injectSource)
+  if (src.includes(MARKER)) {
+    const idx = src.indexOf(MARKER)
+    src = src.slice(0, idx) + patch
+  } else {
+    src += '\n' + patch
+    reasons.push('inject appended')
+  }
+
+  if (src === original) return { changed: false, reason: 'already patched' }
   fs.writeFileSync(preloadPath, src)
-  return { changed: true }
+  return { changed: true, reason: reasons.join(', ') || 'inject source updated' }
 }
 
 export function patchAllEditorPreloads() {

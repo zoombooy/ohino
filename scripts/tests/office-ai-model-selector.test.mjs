@@ -127,6 +127,11 @@ test('三个主力编辑器 preload 都已注入模型选择器', () => {
     assert.ok(src.includes('ohino-ai-model-selector-patch'), `${editor} 缺少补丁标记`)
     assert.ok(src.includes('ohino:ai-get-models'), `${editor} 缺少模型列表通道`)
     assert.ok(src.includes('ohino:ai-select-model'), `${editor} 缺少切换模型通道`)
+    // 关键：方法必须挂到暴露对象上，否则 renderer 里 api.getAiModels 是 undefined。
+    // 必须剥离 marker 之后的注入段再检查——注入脚本里也有同名文本，会误判。
+    const code = src.slice(0, src.indexOf('/* ohino-ai-model-selector-patch */'))
+    assert.ok(/getAiModels\s*\(/.test(code) || /getAiModels:/.test(code), `${editor} 缺少 getAiModels 方法定义`)
+    assert.ok(/selectAiModel\s*\(/.test(code) || /selectAiModel:/.test(code), `${editor} 缺少 selectAiModel 方法定义`)
   }
 })
 

@@ -399,6 +399,12 @@ const desktopApi = {
   async setAiSettings(settings) {
     await electron.ipcRenderer.invoke(IPC_CHANNELS.aiSetSettings, settings);
   },
+  async getAiModels() {
+    return electron.ipcRenderer.invoke(IPC_CHANNELS.aiGetModels);
+  },
+  async selectAiModel(id) {
+    return electron.ipcRenderer.invoke(IPC_CHANNELS.aiSelectModel, id);
+  },
   async aiChat(request) {
     const result = await electron.ipcRenderer.invoke(IPC_CHANNELS.aiChat, request);
     if (!isRecord(result) || typeof result.ok !== "boolean") {
