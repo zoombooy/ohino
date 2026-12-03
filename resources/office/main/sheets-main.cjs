@@ -234250,7 +234250,7 @@ var worksheetMetadataSchema = external_exports.object({
       column: external_exports.number().int().nonnegative()
     }).strict()
   ).max(500).default([])
-}).strict();
+});
 var conditionalRuleSchema = external_exports.object({
   ranges: external_exports.array(cellAreaSchema),
   ruleType: external_exports.string(),

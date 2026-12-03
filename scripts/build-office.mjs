@@ -63,7 +63,9 @@ function buildSidecar() {
   if (!fs.existsSync(cargoManifest)) return null
   const cargo = spawnSync('cargo', ['--version'], { encoding: 'utf8' })
   if (cargo.status !== 0) {
-    console.warn('[office] cargo not found — skipping xlsx-sidecar build (Sheets will lack the native engine)')
+    // 仓库已随包携带两份预编译引擎（macOS 无扩展名 / Windows .exe）。
+    // 无 cargo 时保留现有文件即可，Sheets 仍可正常打开工作簿。
+    console.warn('[office] cargo not found — keeping the checked-in prebuilt xlsx-sidecar')
     return null
   }
   console.log('[office] Building Rust xlsx-sidecar…')
@@ -199,6 +201,30 @@ async function buildMainBundles() {
     })
     console.log(`[office] bundled ${editor === 'office-utils' ? 'office-utils' : `${editor}-main`}.cjs`)
   }
+  patchSheetsSchemaForNewerSidecar()
+}
+
+/**
+ * 上游新版 xlsx-sidecar（v0.14.96+）在 worksheet 元数据里多返回 5 个字段
+ * （protection / storedCellCount / valueCellCount / valueColumnCount / valueRowCount），
+ * 而本 bundle 基于较早上游构建，worksheetMetadataSchema 用了 .strict()，
+ * 会把这些字段判为 unrecognized_keys 并拒绝打开工作簿（表现为表格空白）。
+ * 这里把该 schema 的顶层 strict 放宽为默认的 strip 模式：忽略未知字段，
+ * 其余必需字段仍照常校验；对旧版 sidecar 无影响。
+ */
+function patchSheetsSchemaForNewerSidecar() {
+  const target = path.join(OFFICE_ROOT, 'main', 'sheets-main.cjs')
+  if (!fs.existsSync(target)) return
+  const source = fs.readFileSync(target, 'utf8')
+  const from = '    }).strict()\n  ).max(500).default([])\n}).strict();\nvar conditionalRuleSchema'
+  const to = '    }).strict()\n  ).max(500).default([])\n});\nvar conditionalRuleSchema'
+  if (source.includes(to)) return
+  if (!source.includes(from)) {
+    console.warn('[office] sheets schema patch anchor not found — skip (check upstream layout)')
+    return
+  }
+  fs.writeFileSync(target, source.replace(from, to))
+  console.log('[office] patched sheets-main.cjs to tolerate newer sidecar metadata')
 }
 
 // ---- 3b. Headless CLI (ohino-office) -----------------------------------
