@@ -13,45 +13,58 @@ const { patchPreload, patchAllEditorPreloads } = await import(
 
 test('注入脚本语法正确且包含关键选择器与通道', () => {
   const inject = read('scripts/office/ai-model-selector-inject.js')
-  assert.ok(inject.includes('.ai-panel-header'), '应定位 AI 面板头部')
+  assert.ok(inject.includes('.ai-input-footer'), '应定位输入框底部工具栏')
+  assert.ok(!inject.includes('.ai-panel-header'), '不应再放到顶部标题栏')
   assert.ok(inject.includes('getAiModels'), '应读取模型列表')
   assert.ok(inject.includes('selectAiModel'), '应能切换模型')
   assert.ok(inject.includes('MutationObserver'), '面板重建后应重新注入')
   assert.ok(inject.includes('__ohinoAiModelSelectorInstalled'), '应防重复注入')
+  assert.ok(inject.includes('var(--border'), '应使用 CSS 变量适配主题')
 })
 
-test('注入脚本在 mock DOM 中能构建下拉框并触发切换', async () => {
+test('注入脚本把下拉框放进输入区 footer，并触发切换', async () => {
   const inject = read('scripts/office/ai-model-selector-inject.js')
-  const elements = []
-  const makeEl = (tag) => ({
-    tag,
-    style: {},
-    children: [],
-    listeners: {},
-    id: '',
-    title: '',
-    value: '',
-    textContent: '',
-    nextSibling: null,
-    setAttribute(k, v) { this[k] = v },
-    appendChild(c) { this.children.push(c) },
-    addEventListener(ev, fn) { this.listeners[ev] = fn },
-    querySelector() { return null },
-  })
+  const all = []
+  const makeEl = (tag) => {
+    const el = {
+      tag, style: {}, children: [], listeners: {}, id: '', title: '', value: '', textContent: '',
+      firstChild: null,
+      setAttribute(k, v) { this[k] = v },
+      appendChild(c) { this.children.push(c); if (!this.firstChild) this.firstChild = c },
+      addEventListener(ev, fn) { this.listeners[ev] = fn },
+      querySelector() { return null },
+      insertBefore(el2, before) {
+        const idx = this.children.indexOf(before)
+        if (idx >= 0) this.children.splice(idx, 0, el2)
+        else this.children.push(el2)
+        this.firstChild = this.children[0]
+      },
+    }
+    all.push(el)
+    return el
+  }
+
+  // 模拟真实结构：header（标题栏）+ input-box > textarea + footer（提示 + 发送按钮）
   const titleEl = makeEl('span')
+  titleEl.id = 'header-title'
   const headerEl = makeEl('header')
-  headerEl.querySelector = (sel) => (sel === '.ai-panel-title' ? titleEl : null)
-  const inserted = []
-  headerEl.insertBefore = (el) => { inserted.push(el); elements.push(el) }
-  headerEl.appendChild = (el) => { inserted.push(el); elements.push(el) }
+  headerEl.appendChild(titleEl)
+  const hintEl = makeEl('span')
+  hintEl.id = 'input-hint'
+  const sendEl = makeEl('button')
+  sendEl.id = 'send-btn'
+  const footerEl = makeEl('div')
+  footerEl.appendChild(hintEl)
+  footerEl.appendChild(sendEl)
+  const composerEl = makeEl('div')
+  composerEl.appendChild(footerEl)
+
   const doc = {
     readyState: 'complete',
-    querySelector: (sel) => {
-      if (sel === '.ai-panel-header') return headerEl
-      if (sel === '#ohino-ai-model-select') return elements.find((e) => e.id === 'ohino-ai-model-select') || null
-      return null
-    },
-    createElement: (tag) => { const el = makeEl(tag); elements.push(el); return el },
+    querySelector: (sel) => (sel === '.ai-composer' ? composerEl : null),
+    querySelectorAll: (sel) => (sel === '.ai-input-footer' ? [footerEl] : []),
+    getElementById: (id) => all.find((e) => e.id === id) || null,
+    createElement: (tag) => makeEl(tag),
     addEventListener: () => {},
   }
   let selectCalledWith = null
@@ -74,11 +87,15 @@ test('注入脚本在 mock DOM 中能构建下拉框并触发切换', async () =
   }
   const vm = await import('node:vm')
   vm.runInNewContext(inject, sandbox)
-  // 等微任务：currentModels().then(...) 需要几个 tick
   await new Promise((r) => setTimeout(r, 10))
 
-  const select = inserted.find((e) => e.tag === 'select')
-  assert.ok(select, '应在 AI 面板 header 中插入 select')
+  // 关键断言：插入到 footer（输入区），而非 header（顶部标题栏）
+  assert.ok(footerEl.children.some((c) => c.id === 'ohino-ai-model-selector'), '应插入到输入区 footer')
+  assert.ok(!headerEl.children.some((c) => c.id === 'ohino-ai-model-selector'), '不应出现在顶部标题栏')
+  assert.equal(footerEl.children[0].id, 'ohino-ai-model-selector', '应位于 footer 最前（发送按钮左侧）')
+
+  const wrap = footerEl.children[0]
+  const select = wrap.children[0]
   assert.equal(select.id, 'ohino-ai-model-select')
   assert.equal(select.children.length, 2, '应渲染两个模型选项')
   assert.equal(select.children[0].value, 'm1')
