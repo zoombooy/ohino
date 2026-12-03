@@ -24,8 +24,13 @@ test('普通 Markdown 回答不会被误判', () => {
 
 test('组件库白名单包含渲染器需要的全部组件', () => {
   const names = Object.keys(openUiLibrarySpec.components).sort()
-  assert.deepEqual(names, ['ActionList', 'Callout', 'DataTable', 'Heading', 'Stack', 'StatCard', 'TextContent'])
+  assert.deepEqual(names, [
+    'ActionList', 'BadgeRow', 'Callout', 'Chart', 'DataTable', 'FilterChips',
+    'Heading', 'KeyValueList', 'ProgressBar', 'Stack', 'StatCard', 'StatGrid',
+    'TextContent', 'Timeline'
+  ])
   assert.equal(openUiLibrarySpec.root, 'Stack')
+  assert.match(openUiLibrarySpec.components.FilterChips.signature, /selected\?: string/)
 })
 
 test('系统提示词包含输出协议与组件签名', () => {

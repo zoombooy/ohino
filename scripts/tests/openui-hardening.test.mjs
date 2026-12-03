@@ -186,6 +186,16 @@ test('提示词包含语法约束、报工模板与长文逃生舱', () => {
   // 前缀禁令与字段名大小写必须写进提示词，减少模型再犯
   assert.match(OPENUI_SYSTEM_PROMPT, /绝对禁止在 root 前输出任何文字/)
   assert.match(OPENUI_SYSTEM_PROMPT, /billId.*billid/)
+  // 富组件与浏览器端交互语法必须写进提示词
+  assert.match(OPENUI_SYSTEM_PROMPT, /ProgressBar/)
+  assert.match(OPENUI_SYSTEM_PROMPT, /Chart\(/)
+  assert.match(OPENUI_SYSTEM_PROMPT, /FilterChips/)
+  assert.match(OPENUI_SYSTEM_PROMPT, /@Filter/)
+  assert.match(OPENUI_SYSTEM_PROMPT, /@Sort/)
+  assert.match(OPENUI_SYSTEM_PROMPT, /不支持界面点击写回/)
+  // 安全底线：禁止 Query/Mutation，不能让模型绕过审批直连工具
+  assert.match(OPENUI_SYSTEM_PROMPT, /禁止输出 Query/)
+  assert.ok(!/^## Query —/m.test(OPENUI_SYSTEM_PROMPT), '提示词不应包含官方 Query 章节')
 })
 
 test('保守括号修复能救回 ActionList 少一个右方括号的真实样本', () => {
@@ -233,7 +243,7 @@ test('OpenUI 渲染组件必须声明运行时 props（Renderer 以 { props, ren
   const src = fs.readFileSync(new URL('../../src/ai/openui-library.js', import.meta.url), 'utf8')
   const componentCount = src.split('component: {').length - 1
   const declaredCount = src.split("props: ['props', 'renderNode']").length - 1
-  assert.equal(componentCount, 7, '应有 7 个渲染组件')
+  assert.equal(componentCount, 14, '应有 14 个渲染组件')
   assert.equal(declaredCount, componentCount, '每个组件都要声明运行时 props，否则 setup 拿不到 props、整块渲染为空')
 })
 

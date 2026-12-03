@@ -13,6 +13,9 @@
       :library="ohinoOpenUiLibrary"
       :is-streaming="!!streaming"
       :on-action="handleAction"
+      :initial-state="uiState"
+      :on-state-update="handleStateUpdate"
+      :on-error="handleRenderErrors"
     />
   </div>
 </template>
@@ -38,6 +41,19 @@ onErrorCaptured((error) => {
   console.warn('[OpenUI] render failed, falling back to Markdown:', error);
   return false;
 });
+
+// $state 写回后由 Renderer 重新计算 @Filter/@Sort 派生数据。这里只保留本地快照，
+// 不改动消息持久化结构；历史消息重载后状态回到模型给的默认值，交互仍可用。
+const uiState = ref({});
+function handleStateUpdate(state) {
+  uiState.value = state || {};
+}
+
+// 结构化解析错误只记日志：官方 Renderer 本身是宽容渲染，不因单个字段错误整块降级。
+function handleRenderErrors(errors) {
+  if (!errors?.length) return;
+  console.warn('[OpenUI] parse errors:', errors.map(e => e.code || e.type || e.message).join(', '));
+}
 
 // 流式阶段内容天然不完整，跳过校验；结束后再判一次合法性，
 // 并尝试救回「只差一个括号」这类可安全修复的输出。

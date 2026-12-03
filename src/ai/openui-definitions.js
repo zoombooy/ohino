@@ -60,6 +60,89 @@ const ActionListSchema = z.object({
   options: z.array(ActionOptionSchema).describe('可点击的后续动作，最多 5 个')
 });
 
+// ── 富展示组件 ──────────────────────────────────────────────────────────────
+// 所有组件都接受普通字面量或引用，因此可以在 DSL 里和 @Filter/@Sort/@Sum 组合。
+// 图表用纯 SVG/CSS 绘制（不引入 ECharts 等重型依赖），保证离线桌面端可用。
+
+const ProgressBarSchema = z.object({
+  label: z.string().describe('进度名称，例如「本月派工率」'),
+  value: z.number().describe('当前值（数字，与 max 同单位），例如 85'),
+  max: z.number().optional().describe('最大值，默认 100'),
+  note: z.string().optional().describe('补充说明，可省略'),
+  tone: z.enum(['info', 'success', 'warning']).optional().describe('语气色，默认 info')
+});
+
+const ChartSeriesSchema = z.object({
+  name: z.string().describe('系列名称，例如「已派工」'),
+  values: z.array(z.number()).describe('各分类对应的数值，顺序与 categories 一致')
+});
+
+const ChartSchema = z.object({
+  title: z.string().optional().describe('图表标题，可省略'),
+  type: z.enum(['bar', 'line', 'donut']).describe('图表类型：bar 柱状、line 折线、donut 环形占比'),
+  categories: z.array(z.string()).describe('分类名称数组，例如 ["禅城", "南海", "顺德"]'),
+  series: z.array(ChartSeriesSchema).describe('数据系列，单系列最稳妥，最多 2 个'),
+  unit: z.string().optional().describe('数值单位，例如 "%" 或 "户"，默认不显示')
+});
+
+// 注意：这里必须用独立的 plain object，不能用 StatCard.ref / StatCardSchema，
+// 否则 parser 会要求传入 StatCard 组件调用而不是 { label, value } 字面量。
+const StatGridItemSchema = z.object({
+  label: z.string().describe('指标名称'),
+  value: z.string().describe('指标值'),
+  note: z.string().optional().describe('补充说明，可省略')
+});
+
+const StatGridSchema = z.object({
+  cards: z.array(StatGridItemSchema).describe('指标卡数组，2 到 4 个，每项含 label 与 value')
+});
+
+const TimelineItemSchema = z.object({
+  time: z.string().describe('时间点，例如「2026-12-01」或「第 1 周」'),
+  title: z.string().describe('该时间点的事件标题'),
+  detail: z.string().optional().describe('事件说明，可省略')
+});
+
+const TimelineSchema = z.object({
+  title: z.string().optional().describe('时间线标题，可省略'),
+  items: z.array(TimelineItemSchema).describe('时间线节点，按时间顺序，最多 8 个')
+});
+
+const KeyValueSchema = z.object({
+  label: z.string().describe('字段名称'),
+  value: z.string().describe('字段值'),
+  tone: z.enum(['normal', 'warning', 'success']).optional().describe('值的语气色，默认 normal')
+});
+
+const KeyValueListSchema = z.object({
+  title: z.string().optional().describe('列表标题，可省略'),
+  items: z.array(KeyValueSchema).describe('键值对数组，最多 10 项')
+});
+
+const BadgeSchema = z.object({
+  text: z.string().describe('标签文字'),
+  tone: z.enum(['info', 'success', 'warning', 'danger']).optional().describe('标签语气色，默认 info')
+});
+
+const BadgeRowSchema = z.object({
+  title: z.string().optional().describe('标签行标题，可省略'),
+  badges: z.array(BadgeSchema).describe('标签数组，最多 8 个')
+});
+
+// 当前 vue-lang 0.4.2 的 reactive 写回链路不完整（组件拿不到 state store），
+// 因此 FilterChips 只做静态状态展示，不承诺点击写回 $state；真正的筛选由 @Filter
+// 在渲染时对工具数据做派生计算。selected 用普通 string，避免传入 reactive 标记对象。
+const FilterChipSchema = z.object({
+  label: z.string().describe('筛选项显示文字'),
+  value: z.string().describe('该筛选项对应的值')
+});
+
+const FilterChipsSchema = z.object({
+  title: z.string().optional().describe('状态标签区标题，可省略'),
+  chips: z.array(FilterChipSchema).describe('状态项数组，最多 6 个'),
+  selected: z.string().optional().describe('当前选中的值，与 chips 的 value 对应，用于高亮')
+});
+
 const noRenderer = () => null;
 
 const TextContent = defineComponent({
@@ -104,14 +187,36 @@ const ActionList = defineComponent({
   component: noRenderer
 });
 
+const defineUi = (name, description, schema) => defineComponent({
+  name,
+  description,
+  props: schema,
+  component: noRenderer
+});
+
+const ProgressBar = defineUi('ProgressBar', '展示完成率或占比进度条，适合派工率、完成率、达成率。', ProgressBarSchema);
+const Chart = defineUi('Chart', '展示柱状图、折线图或环形占比图，适合分组对比、趋势、构成分析。', ChartSchema);
+const StatGrid = defineUi('StatGrid', '并排展示 2 到 4 个关键指标卡，适合一屏给出多个汇总数字。', StatGridSchema);
+const Timeline = defineUi('Timeline', '按时间顺序展示事件节点，适合检查计划进度、历史沿革。', TimelineSchema);
+const KeyValueList = defineUi('KeyValueList', '展示字段名与字段值的清单，适合明细属性、核查结论。', KeyValueListSchema);
+const BadgeRow = defineUi('BadgeRow', '展示一组状态标签，适合风险等级、状态分类、关键标记。', BadgeRowSchema);
+const FilterChips = defineUi('FilterChips', '一组带高亮的状态标签，用于展示当前口径、筛选条件或分类标记。', FilterChipsSchema);
+
 const StackSchema = z.object({
   blocks: z.array(z.union([
     TextContent.ref,
     Heading.ref,
     StatCard.ref,
+    StatGrid.ref,
     DataTable.ref,
     Callout.ref,
-    ActionList.ref
+    ActionList.ref,
+    ProgressBar.ref,
+    Chart.ref,
+    Timeline.ref,
+    KeyValueList.ref,
+    BadgeRow.ref,
+    FilterChips.ref
   ])).describe('按展示顺序排列的 UI 区块，最多 8 个')
 });
 
@@ -122,22 +227,36 @@ const Stack = defineComponent({
   component: noRenderer
 });
 
+const allComponents = [
+  Stack, TextContent, Heading, StatCard, StatGrid, DataTable, Callout,
+  ActionList, ProgressBar, Chart, Timeline, KeyValueList, BadgeRow, FilterChips
+];
+
 export const openUiSchemas = {
   Stack: StackSchema,
   TextContent: TextContentSchema,
   Heading: HeadingSchema,
   StatCard: StatCardSchema,
+  StatGrid: StatGridSchema,
   DataTable: DataTableSchema,
   Callout: CalloutSchema,
-  ActionList: ActionListSchema
+  ActionList: ActionListSchema,
+  ProgressBar: ProgressBarSchema,
+  Chart: ChartSchema,
+  Timeline: TimelineSchema,
+  KeyValueList: KeyValueListSchema,
+  BadgeRow: BadgeRowSchema,
+  FilterChips: FilterChipsSchema
 };
 
-const library = createLibrary({
-  root: 'Stack',
-  components: [Stack, TextContent, Heading, StatCard, DataTable, Callout, ActionList]
-});
+const library = createLibrary({ root: 'Stack', components: allComponents });
 
+// parser 用的规格：不含 toolCalls/bindings，避免把模型输出当成可执行程序校验。
 export const openUiLibrarySpec = library.toSpec();
+
+// 生成系统提示词用的规格：打开 bindings 让模型学会 @Filter/@Sort/@Sum/@Each 与 $state，
+// 但**保持 toolCalls 关闭**——Query()/Mutation() 会触发工具执行，桌面端一律不允许模型绕过审批。
+export const openUiPromptSpec = { ...openUiLibrarySpec, bindings: true, toolCalls: false };
 
 const OUTPUT_RULES = [
   '',
@@ -153,6 +272,24 @@ const OUTPUT_RULES = [
   '- 只能使用上面声明过的组件；不要发明组件名，不要引用外部文件、HTML、CSS 或脚本。',
   '- 优先把结果做成表格、指标卡或提示块；纯文本只作为补充说明，不要输出大段连续文字。',
   '- 需要给用户下一步操作时，使用 ActionList；每个 prompt 写成用户可以直接发送的中文指令。',
+  '',
+  '## 富展示组件的选用',
+  '- 有完成率/占比且只有一个数字，用 ProgressBar(label, value, max, note, tone)。',
+  '- 有分组对比、趋势或构成且数据成组，用 Chart(title, type, categories, series, unit)；type 只能是 "bar"、"line"、"donut"；series 每项形如 { name: "已派工", values: [94, 88, 73] }，values 与 categories 一一对应。',
+  '- 同时给出 2 到 4 个汇总数字时，用 StatGrid([{ label: "计划户数", value: "1284" }, ...])，不要拆成多个 StatCard。',
+  '- 有时间先后顺序的事件，用 Timeline(title, [{ time: "2026-12-01", title: "派工", detail: "..." }])。',
+  '- 字段与值的核查结论，用 KeyValueList(title, [{ label: "口径", value: "按 wo_no 去重" }])。',
+  '- 风险等级、状态分类等短标签，用 BadgeRow(title, [{ text: "逾期", tone: "warning" }])。',
+  '- 图表数据必须来自工具返回的真实数字，不要编造；分类不超过 8 个，系列不超过 2 个。',
+  '',
+  '## 浏览器端计算语法（已启用，纯本地派生）',
+  '- 可以使用 @Filter、@Sort、@Sum、@Avg、@Count、@Min、@Max、@Round、@Each 等内置函数；它们全部在浏览器里对数组做即时计算，不访问数据库、不触发工具。',
+  '- 推荐范式：把工具结果存成 `rows = [...]`，再用 `view = @Filter(rows, "type", "==", "专项检查")` 或 `view = @Sort(rows, "rate", "desc")` 派生展示数据；最后把基于 view 的 DataTable/Chart 放进 root。汇总数字用 `@Count(view)`、`@Sum(view.rate)` 计算，不要写死数字。',
+  '- FilterChips 只用于展示当前口径与状态标签，点击不会改变数据；需要多口径对比时，直接输出多张表或多个图表。',
+  '- $变量可以声明，但当前 Vue 渲染器不支持界面点击写回；不要依赖 $变量做交互筛选，只用内置函数做静态派生。',
+  '- 禁止输出 Query(...) 与 Mutation(...)；本客户端不允许模型直接查询或写入外部系统，数据只能来自本轮工具结果。',
+  '- 计算语法必须建立在真实数据上：先从工具结果里取 rows，再用 @Filter/@Sort 派生展示数据，不要把汇总数字写死。',
+  '- 若不确定语法，宁可输出静态表格或图表，也不要输出半截表达式导致整段降级。',
   '',
   '## 语法硬性约束（违反会直接导致渲染降级）',
   '- 组件一律用位置参数，禁止命名参数：写 `Heading("标题", "h2")`，不要写 `Heading(text="标题")`。',
@@ -184,7 +321,7 @@ const OUTPUT_RULES = [
 ].join('\n');
 
 export const OPENUI_SYSTEM_PROMPT = generateSystemPrompt({
-  library: openUiLibrarySpec,
+  library: openUiPromptSpec,
   promptOptions: {
     preamble: '下面是 o-hino 本次回答允许使用的 UI 组件协议。',
     additionalRules: [

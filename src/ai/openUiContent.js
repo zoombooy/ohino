@@ -53,7 +53,7 @@ export function looksLikeOpenUi(content) {
   return ROOT_ASSIGN_RE.test(normalizeOpenUiContent(content));
 }
 
-const COMPONENT_CALL_RE = /\b(?:Stack|TextContent|Heading|StatCard|DataTable|Callout|ActionList)\s*\(/g;
+const COMPONENT_CALL_RE = /\b(?:Stack|TextContent|Heading|StatCard|StatGrid|DataTable|Callout|ActionList|ProgressBar|Chart|Timeline|KeyValueList|BadgeRow|FilterChips)\s*\(/g;
 // 真实模型在长文场景会把内容拆成上百个组件；超过这个数量直接判非法，避免 Renderer 卡死。
 export const MAX_OPENUI_COMPONENT_CALLS = 40;
 const CLOSE_FOR = { '(': ')', '[': ']', '{': '}' };
