@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { patchAllEditorPreloads } from './office/patch-ai-model-selector.mjs'
 import { patchSheetsContext } from './office/patch-sheets-context.mjs'
+import { patchSlidesContext } from './office/patch-slides-context.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -349,8 +350,9 @@ function main() {
   stage(sidecarBin)
   // stage 会用上游产物覆盖 resources/office，需在拷贝后重新打补丁
   patchAllEditorPreloads()
-  // sheets renderer 的 __genofficeControl 增加 context 命令，供 AI 推荐读取表头/样本
+  // sheets/slides renderer 的 __genofficeControl 增加 context 命令，供 AI 推荐读取表格样本/幻灯片文本
   patchSheetsContext()
+  patchSlidesContext()
   stageSkill()
   console.log('[office] Done. Artifacts staged in resources/office')
 }

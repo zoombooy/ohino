@@ -153,27 +153,40 @@
   const ICONS = ['📊', '🔍', '🔢', '📈', '🧮', '🕳️']
 
   /**
-   * 采集当前文档上下文。
-   * sheets：__genofficeControl({cmd:'context'}) 读表头+样本行（由 patch-sheets-context 注入）。
+   * 采集当前文档上下文。用 preload 暴露的全局 API 名判定编辑器（与 aiApi 一致），
+   * 比 DOM class 可靠：sheets=desktopApi / docs=desktop / slides=slidesApi。
+   * sheets/slides：__genofficeControl({cmd:'context'}) 读表头样本 / 前几页文本（由 patch-* 注入）。
    * docs：selection 命令读选中文本；无选区时退化为空上下文。
-   * slides：无 control，返回 null。
    */
+  function editorKind() {
+    for (const [name, kind] of [['slidesApi', 'slides'], ['desktopApi', 'sheets'], ['desktop', 'docs']]) {
+      const api = window[name]
+      if (api && typeof api.getAiModels === 'function') return kind
+    }
+    return document.querySelector('.sheet-body, .sheets-app, [class*="sheet"]') ? 'sheets' : 'docs'
+  }
+
   function collectContextOnce() {
     const control = window.__genofficeControl
     if (typeof control !== 'function') return null
-    const kind = document.querySelector('.sheet-body, .sheets-app, [class*="sheet"]') ? 'sheets' : 'docs'
-    const req = kind === 'sheets'
-      ? { cmd: 'context', rows: 8, cols: 12 }
-      : { cmd: 'selection' }
-    const res = control(req)
-    if (!res || res.status !== 'ok' || !res.result) return null
-    const r = res.result
+    const kind = editorKind()
+    if (kind === 'slides') {
+      const res = control({ cmd: 'context', slides: 3 })
+      if (!res || res.status !== 'ok' || !res.result) return null
+      const r = res.result
+      if (!Array.isArray(r.decks) || !r.decks.length) return null
+      return { kind: 'slides', total: r.total, current: r.current, decks: r.decks }
+    }
     if (kind === 'sheets') {
+      const res = control({ cmd: 'context', rows: 8, cols: 12 })
+      if (!res || res.status !== 'ok' || !res.result) return null
+      const r = res.result
       if (!Array.isArray(r.values) || !r.values.length) return null
       return { kind: 'sheets', sheet: r.sheet, sheets: r.sheetNames, values: r.values }
     }
-    if (!r.text) return null
-    return { kind: 'docs', text: String(r.text).slice(0, 2000) }
+    const res = control({ cmd: 'selection' })
+    if (!res || res.status !== 'ok' || !res.result || !res.result.text) return null
+    return { kind: 'docs', text: String(res.result.text).slice(0, 2000) }
   }
 
   // 注入脚本在 preload 阶段执行，__genofficeControl 由 renderer mount 后才挂到 window；
@@ -189,14 +202,17 @@
 
   function contextFingerprint(ctx) {
     if (!ctx) return ''
-    try { return `${ctx.kind}|${ctx.sheet || ''}|${JSON.stringify(ctx.values || ctx.text).slice(0, 400)}` } catch { return '' }
+    try {
+      const payload = ctx.values || ctx.decks || ctx.text || ''
+      return `${ctx.kind}|${ctx.sheet || ctx.total || ''}|${JSON.stringify(payload).slice(0, 400)}`
+    } catch { return '' }
   }
 
   const SUGGEST_SYSTEM = [
-    '你是表格/文档助手的快捷操作生成器。',
-    '根据用户给出的工作簿表头与样本行，生成恰好 3 条最贴合这份数据的快捷操作建议。',
+    '你是表格/文档/演示文稿助手的快捷操作生成器。',
+    '根据用户给出的表格表头样本、文档片段或演示文稿文本，生成恰好 3 条最贴合这份内容的快捷操作建议；演示文稿的建议应围绕内容梳理、要点提炼、排版与表达优化。',
     '每条是一个 JSON 对象：{"label":"≤10字的简短标题","prompt":"点击后发送给AI的完整指令"}。',
-    'prompt 必须具体引用真实存在的列名/字段，且是用户在这份数据上真正会做的分析、校验或统计；不要输出与数据无关的泛泛建议。',
+    'prompt 必须具体引用真实存在的列名/字段或页面内容，且是用户在这份内容上真正会做的分析、校验、统计或编辑；不要输出与内容无关的泛泛建议。',
     '只输出 JSON 数组，不要任何解释、代码块标记或多余文字。',
   ].join('\n')
 
@@ -207,9 +223,15 @@
     if (!ctx) return Promise.resolve(null)
     const header = Array.isArray(ctx.values) ? (ctx.values[0] || []).join(' | ') : ''
     const sample = Array.isArray(ctx.values) ? ctx.values.slice(1, 6).map((r) => r.join(' | ')).join('\n') : ''
-    const user = ctx.kind === 'sheets'
-      ? `工作表：${ctx.sheet || '未命名'}\n全部工作表：${(ctx.sheets || []).join('、')}\n表头：${header}\n样本行：\n${sample}`
-      : `文档片段：${ctx.text}`
+    let user
+    if (ctx.kind === 'sheets') {
+      user = `工作表：${ctx.sheet || '未命名'}\n全部工作表：${(ctx.sheets || []).join('、')}\n表头：${header}\n样本行：\n${sample}`
+    } else if (ctx.kind === 'slides') {
+      const pages = (ctx.decks || []).map((d) => `第${Number(d.index) + 1}页：${String(d.text || '').slice(0, 600)}`).join('\n')
+      user = `演示文稿共 ${ctx.total || '?'} 页，当前第 ${Number(ctx.current) + 1} 页。前几页文本：\n${pages}`
+    } else {
+      user = `文档片段：${ctx.text}`
+    }
     const fp = contextFingerprint(ctx)
     if (SUGGEST_CACHE[fp]) return Promise.resolve(SUGGEST_CACHE[fp])
     return Promise.resolve()

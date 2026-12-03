@@ -60,6 +60,18 @@ export function patchPreload(preloadPath, injectSource) {
     }
   }
 
+  // 2.5) 补齐 aiChat 方法（slides 上游 preload 缺失，动态推荐需要它走 ai:chat）。
+  // docs/sheets 已有；只在缺失时补，且判断前同样剥离注入段避免误判。
+  const beforeForAiChat = src.includes(MARKER) ? src.slice(0, src.indexOf(MARKER)) : src
+  const hasAiChat = /aiChat\s*\(/.test(beforeForAiChat) || /aiChat:/.test(beforeForAiChat)
+  if (!hasAiChat && SHORT_METHOD_RE.test(beforeForAiChat)) {
+    src = src.replace(
+      SHORT_METHOD_RE,
+      `$1\n  aiChat: (request) => electron.ipcRenderer.invoke("ai:chat", request),`,
+    )
+    reasons.push('aiChat added')
+  }
+
   // 3) 写入/更新注入段（放在 marker 之后）
   const patch = buildPatch(injectSource)
   if (src.includes(MARKER)) {

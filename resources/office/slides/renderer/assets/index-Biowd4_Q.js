@@ -111986,15 +111986,38 @@ function App() {
   const clearInk$1 = reactExports$1.useCallback(() => clearInk(ctxRef.current), []);
   slide ? path?.split("/").pop() || t("appUntitledPresentation") : void 0;
   reactExports$1.useEffect(() => {
-    window.__genofficeControl = (req) => handleSlidesControl(req, {
-      slides,
-      path,
-      current: current3,
-      selectedIds,
-      setCurrent,
-      setSelectedIds,
-      clearEditing: () => setEditing(null)
-    });
+    window.__genofficeControl = (req) => {
+      if (req && req.cmd === "context") {
+        const st = { slides, path, current: current3, selectedIds, setCurrent, setSelectedIds, clearEditing: () => setEditing(null) };
+        if (!st.path || !st.slides || st.slides.length === 0) return { status: "not_ready" };
+        const readNodeText = (n) => {
+        if (!n || n.decoration) return "";
+        let t = "";
+        if (Array.isArray(n.paragraphs)) {
+          for (const p of n.paragraphs) {
+            if (Array.isArray(p && p.runs)) t += p.runs.map((r) => (r && r.text) || "").join("");
+            t += "\n";
+          }
+        }
+        if (n.type === "group" && Array.isArray(n.children)) t += n.children.map(readNodeText).join("\n");
+        return t.trim();
+      };
+        try {
+          const max = Math.min(Math.max(Number(req.slides) || 3, 1), 8);
+          const decks = st.slides.slice(0, max).map((s, i) => ({
+            index: i,
+            text: (s.nodes || []).map(readNodeText).filter(Boolean).join("\n").slice(0, 1200),
+          })).filter((d) => d.text);
+          return { status: "ok", result: { total: st.slides.length, current: st.current, decks } };
+        } catch (e) {
+          return { status: "error", error: { message: String(e && e.message || e) } };
+        }
+      }
+      return handleSlidesControl(
+        req,
+        { slides, path, current: current3, selectedIds, setCurrent, setSelectedIds, clearEditing: () => setEditing(null) }
+      );
+    };
   });
   return /* @__PURE__ */ jsxRuntimeExports$1.jsxs("div", { className: "app", children: [
     /* @__PURE__ */ jsxRuntimeExports$1.jsx(ToastHost, {}),

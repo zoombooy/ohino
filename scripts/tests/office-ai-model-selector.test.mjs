@@ -267,6 +267,8 @@ test('三个主力编辑器 preload 都已注入模型选择器', () => {
     const code = src.slice(0, src.indexOf('/* ohino-ai-model-selector-patch */'))
     assert.ok(/getAiModels\s*\(/.test(code) || /getAiModels:/.test(code), `${editor} 缺少 getAiModels 方法定义`)
     assert.ok(/selectAiModel\s*\(/.test(code) || /selectAiModel:/.test(code), `${editor} 缺少 selectAiModel 方法定义`)
+    // slides 上游 preload 缺 aiChat，动态推荐必须靠它走 ai:chat
+    assert.ok(/aiChat\s*\(/.test(code) || /aiChat:/.test(code), `${editor} 缺少 aiChat 方法定义`)
   }
 })
 
@@ -282,6 +284,7 @@ test('build-office 在 stage 后重新打补丁', () => {
   const build = read('scripts/build-office.mjs')
   assert.ok(build.includes('patchAllEditorPreloads()'), '构建后应重新注入补丁')
   assert.ok(build.includes('patchSheetsContext()'), '构建后应重新注入 sheets context 补丁')
+  assert.ok(build.includes('patchSlidesContext()'), '构建后应重新注入 slides context 补丁')
   const stageIdx = build.indexOf('stage(sidecarBin)')
   const patchIdx = build.indexOf('patchAllEditorPreloads()')
   assert.ok(stageIdx >= 0 && patchIdx > stageIdx, '补丁应在 stage 之后')
@@ -300,6 +303,90 @@ test('sheets context 补丁：主 bundle 含 context 命令且幂等', async () 
   // 幂等：重复执行不应再改动任何文件
   const results = patchSheetsContext()
   assert.ok(results.every((r) => !r.changed), '重复执行不应再改动') ;
+})
+
+test('slides context 补丁：主 bundle 含 context 命令且幂等', async () => {
+  const { patchSlidesContext } = await import(
+    pathToFileURL(path.join(root, 'scripts', 'office', 'patch-slides-context.mjs')).href
+  )
+  const assetsDir = path.join(root, 'resources', 'office', 'slides', 'renderer', 'assets')
+  const main = fs.readdirSync(assetsDir).find((f) => f.endsWith('.js') && f.startsWith('index-'))
+  assert.ok(main, '应存在 slides 主 bundle')
+  const src = fs.readFileSync(path.join(assetsDir, main), 'utf8')
+  assert.ok(src.includes('req.cmd === "context"'), '应包含 context 命令')
+  assert.ok(src.includes('paragraphs') && src.includes('runs'), '应读幻灯片文本节点')
+  const results = patchSlidesContext()
+  assert.ok(results.every((r) => !r.changed), '重复执行不应再改动')
+})
+
+test('slides 动态推荐：采集幻灯片文本并按 slidesApi 判定编辑器', async () => {
+  const inject = read('scripts/office/ai-model-selector-inject.js')
+  const all = []
+  const makeEl = (tag) => ({
+    tag, style: {}, children: [], listeners: {}, id: '', title: '', value: '', textContent: '',
+    innerHTML: '', firstChild: null, parentNode: null, isConnected: true,
+    setAttribute(k, v) { this[k] = v },
+    appendChild(c) { this.children.push(c); c.parentNode = this; if (!this.firstChild) this.firstChild = c },
+    addEventListener(ev, fn) { this.listeners[ev] = fn },
+    querySelector() { return null },
+    remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this) },
+    insertBefore(el2, before) {
+      const idx = this.children.indexOf(before)
+      if (idx >= 0) this.children.splice(idx, 0, el2); else this.children.push(el2)
+      this.firstChild = this.children[0]
+    },
+  })
+  // makeEl 要记录到 all
+  const mk = (tag) => { const e = makeEl(tag); all.push(e); return e }
+  const footerEl = mk('div'); footerEl.appendChild(mk('button'))
+  const emptyEl = mk('div'); const pb = mk('div'); pb.appendChild(emptyEl); emptyEl.parentNode = pb
+  const doc = {
+    readyState: 'complete',
+    querySelector: (sel) => sel === '.ai-chat-empty' ? emptyEl : null,
+    querySelectorAll: (sel) => (sel === '.ai-input-footer' ? [footerEl] : []),
+    getElementById: (id) => all.find((e) => e.id === id) || null,
+    createElement: mk,
+    getElementsByTagName: () => [{ appendChild() {} }],
+    addEventListener: () => {},
+  }
+  let chatRequest = null
+  const api = {
+    getAiModels: () => Promise.resolve({ items: [{ id: 'm1', label: 'deepseek-flash' }], currentId: 'm1' }),
+    selectAiModel: () => Promise.resolve({ success: true }),
+    aiChat: (req) => {
+      chatRequest = req
+      return Promise.resolve({ content: JSON.stringify([
+        { label: '提炼要点', prompt: '提炼第1页的核心要点' },
+        { label: '优化表达', prompt: '优化第1页标题的表达' },
+        { label: '补充数据', prompt: '在第2页补充销售额数据' },
+      ]) })
+    },
+  }
+  const sandbox = {
+    window: {
+      slidesApi: api,
+      addEventListener: () => {},
+      __genofficeControl: (req) => {
+        assert.equal(req.cmd, 'context', 'slides 应请求 context')
+        return { status: 'ok', result: { total: 5, current: 0, decks: [
+          { index: 0, text: '销售额季度回顾' }, { index: 1, text: '各地区销售额对比' },
+        ] } }
+      },
+    },
+    document: doc,
+    MutationObserver: class { observe() {} },
+    Promise, console, setTimeout,
+    Event: class { constructor(type) { this.type = type } },
+    KeyboardEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init || {}) } },
+  }
+  await import('node:vm').then((vm) => vm.runInNewContext(inject, sandbox))
+  await new Promise((r) => setTimeout(r, 50))
+  assert.ok(chatRequest, '应调用 ai:chat')
+  assert.ok(chatRequest.user.includes('销售额季度回顾') && chatRequest.user.includes('演示文稿'), 'user 应含幻灯片文本与文稿标识')
+  const suggest = all.find((e) => e.id === 'ohino-ai-suggestions')
+  assert.ok(suggest && suggest.children.length === 3, '应替换为 3 张模型生成卡片')
+  const cardText = (c) => c.children.map((x) => x.textContent).join(' ')
+  assert.ok(cardText(suggest.children[0]).includes('提炼要点'), '第一张应为模型生成标题')
 })
 
 test('动态推荐：采集表格上下文 → 调 ai:chat → 解析 JSON → 替换卡片', async () => {
