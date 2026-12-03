@@ -20,6 +20,7 @@ import { createRequire } from 'node:module'
 import { patchAllEditorPreloads } from './office/patch-ai-model-selector.mjs'
 import { patchSheetsContext } from './office/patch-sheets-context.mjs'
 import { patchSlidesContext } from './office/patch-slides-context.mjs'
+import { patchSlidesReactRuntime } from './office/patch-slides-react-runtime.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -352,6 +353,10 @@ function main() {
   patchAllEditorPreloads()
   // sheets/slides renderer 的 __genofficeControl 增加 context 命令，供 AI 推荐读取表格样本/幻灯片文本
   patchSheetsContext()
+  patchSlidesContext()
+  // slides 上游 bundle 带了两份 React，hooks  dispatcher 不一致会白屏；统一到 ReactDOM 那一套
+  patchSlidesReactRuntime()
+  // React 运行时替换会改写 context 补丁旁边的代码，重跑一次确保文本读取器是最新版
   patchSlidesContext()
   stageSkill()
   console.log('[office] Done. Artifacts staged in resources/office')

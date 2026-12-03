@@ -23,6 +23,28 @@ const CONTROL_RE = /window\.__genofficeControl\s*=\s*\(req\)\s*=>\s*handleSlides
 const READ_TEXT = `const readNodeText = (n) => {
         if (!n || n.decoration) return "";
         let t = "";
+        const paragraphs = Array.isArray(n.paragraphs) ? n.paragraphs : n.text && n.text.paragraphs;
+        if (Array.isArray(paragraphs)) {
+          for (const p of paragraphs) {
+            if (Array.isArray(p && p.runs)) t += p.runs.map((r) => (r && r.text) || "").join("");
+            t += "\\n";
+          }
+        } else if (n.text && Array.isArray(n.text.lines)) {
+          // renderer 的 renderSlides 节点把文本放在 text.lines[].runs[]，
+          // 不是 paragraphs；只认后者会让动态推荐拿到空上下文。
+          for (const line of n.text.lines) {
+            if (Array.isArray(line && line.runs)) t += line.runs.map((r) => (r && r.text) || "").join("");
+            t += "\\n";
+          }
+        }
+        if (n.type === "group" && Array.isArray(n.children)) t += n.children.map(readNodeText).join("\\n");
+        return t.trim();
+      };`
+
+// 旧版补丁只认 paragraphs，无法读取 renderer 渲染节点里的 text.lines。
+const OLD_READ_TEXT = `const readNodeText = (n) => {
+        if (!n || n.decoration) return "";
+        let t = "";
         if (Array.isArray(n.paragraphs)) {
           for (const p of n.paragraphs) {
             if (Array.isArray(p && p.runs)) t += p.runs.map((r) => (r && r.text) || "").join("");
@@ -55,6 +77,12 @@ const WRAPPED = `window.__genofficeControl = (req) => {
       );
     };`
 
+// 上游产物在 Windows 上是 CRLF，字面量匹配会漏掉旧版补丁。
+const OLD_READ_TEXT_RE = new RegExp(
+  OLD_READ_TEXT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\n/g, '\\r?\\n')
+)
+const READ_NODE_RE = /const readNodeText = \(n\) => \{[\s\S]*?\n\s*\};/
+
 export function patchSlidesContext() {
   if (!fs.existsSync(TARGET)) return { changed: false, reason: 'no renderer assets' }
   const files = fs.readdirSync(TARGET).filter((f) => f.endsWith('.js'))
@@ -63,7 +91,15 @@ export function patchSlidesContext() {
     const p = path.join(TARGET, file)
     const src = fs.readFileSync(p, 'utf8')
     if (src.includes('req.cmd === "context"')) {
-      results.push({ file, changed: false, reason: 'already patched' })
+      if (OLD_READ_TEXT_RE.test(src)) {
+        fs.writeFileSync(p, src.replace(OLD_READ_TEXT_RE, READ_TEXT))
+        results.push({ file, changed: true, reason: 'context text reader upgraded' })
+      } else if (READ_NODE_RE.test(src) && !src.includes('n.text && n.text.paragraphs')) {
+        fs.writeFileSync(p, src.replace(READ_NODE_RE, READ_TEXT))
+        results.push({ file, changed: true, reason: 'context text reader upgraded' })
+      } else {
+        results.push({ file, changed: false, reason: 'already patched' })
+      }
       continue
     }
     if (!CONTROL_RE.test(src)) {

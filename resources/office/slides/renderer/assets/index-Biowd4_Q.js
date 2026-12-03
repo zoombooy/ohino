@@ -36109,7 +36109,7 @@ function requireReact() {
   return react.exports;
 }
 var reactExports = requireReact();
-const r = /* @__PURE__ */ getDefaultExportFromCjs(reactExports);
+const r = React;
 /* @__PURE__ */ (() => {
   var e, t2;
   return typeof window != "undefined" && (((e = window.document) == null ? void 0 : e.createElement) || ((t2 = window.navigator) == null ? void 0 : t2.product) === "ReactNative");
@@ -69109,7 +69109,7 @@ function aiPanelWidthAtPointer(clientX) {
   return current.side === "right" ? window.innerWidth - clientX : clientX;
 }
 function useAiPanelPrefs() {
-  return reactExports.useSyncExternalStore(
+  return reactExports$1.useSyncExternalStore(
     subscribe,
     () => current,
     () => DEFAULT_AI_PANEL_PREFS
@@ -69120,7 +69120,7 @@ function AiPanelSideButton({
   onMove
 }) {
   const { side } = useAiPanelPrefs();
-  const [pending2, setPending] = reactExports.useState(false);
+  const [pending2, setPending] = reactExports$1.useState(false);
   const destination = side === "left" ? "right" : "left";
   const label2 = AI_PANEL_SIDE_LABELS[lang][destination];
   const move = async () => {
@@ -69518,12 +69518,12 @@ function installPopoverDismiss(close, options) {
   };
 }
 function useDismissablePopover(open, close, options) {
-  const closeRef = reactExports.useRef(close);
+  const closeRef = reactExports$1.useRef(close);
   closeRef.current = close;
-  const insideRef = reactExports.useRef(options?.inside);
+  const insideRef = reactExports$1.useRef(options?.inside);
   insideRef.current = options?.inside;
   const guarded = options?.inside != null;
-  reactExports.useEffect(() => {
+  reactExports$1.useEffect(() => {
     if (!open) return;
     return installPopoverDismiss(
       () => closeRef.current(),
@@ -69542,12 +69542,12 @@ function Dropdown({
   ariaRequired,
   ariaInvalid
 }) {
-  const [open, setOpen] = reactExports.useState(false);
-  const [active, setActive] = reactExports.useState(0);
-  const popRef = reactExports.useRef(null);
-  const wrapRef = reactExports.useRef(null);
+  const [open, setOpen] = reactExports$1.useState(false);
+  const [active, setActive] = reactExports$1.useState(0);
+  const popRef = reactExports$1.useRef(null);
+  const wrapRef = reactExports$1.useRef(null);
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] });
-  reactExports.useEffect(() => {
+  reactExports$1.useEffect(() => {
     if (!open) return;
     popRef.current?.querySelectorAll(".gs-dd-item")[active]?.scrollIntoView?.({ block: "nearest" });
   }, [open, active]);
@@ -69691,22 +69691,22 @@ function installRibbonPeekDismiss(root, close) {
   };
 }
 function useRibbonCollapse(storageKey) {
-  const [collapsed, setCollapsed] = reactExports.useState(() => readRibbonCollapsed(storageKey));
-  const [peek, setPeek] = reactExports.useState(false);
-  const rootRef = reactExports.useRef(null);
-  const collapsedRef = reactExports.useRef(collapsed);
+  const [collapsed, setCollapsed] = reactExports$1.useState(() => readRibbonCollapsed(storageKey));
+  const [peek, setPeek] = reactExports$1.useState(false);
+  const rootRef = reactExports$1.useRef(null);
+  const collapsedRef = reactExports$1.useRef(collapsed);
   collapsedRef.current = collapsed;
-  const toggle = reactExports.useCallback(() => {
+  const toggle = reactExports$1.useCallback(() => {
     const next = !collapsedRef.current;
     writeRibbonCollapsed(storageKey, next);
     setCollapsed(next);
     setPeek(false);
   }, [storageKey]);
-  const onTabPress = reactExports.useCallback((wasActive) => {
+  const onTabPress = reactExports$1.useCallback((wasActive) => {
     if (!collapsedRef.current) return;
     setPeek((p2) => !(p2 && wasActive));
   }, []);
-  const onTabsDoubleClick = reactExports.useCallback(
+  const onTabsDoubleClick = reactExports$1.useCallback(
     (e) => {
       const btn = e.target?.closest("button");
       if (!btn || btn.classList.contains("qa-btn") || btn.classList.contains("ribbon-tab-file"))
@@ -69715,14 +69715,14 @@ function useRibbonCollapse(storageKey) {
     },
     [toggle]
   );
-  reactExports.useEffect(() => {
+  reactExports$1.useEffect(() => {
     if (!collapsed || !peek) return;
     return installRibbonPeekDismiss(
       () => rootRef.current,
       () => setPeek(false)
     );
   }, [collapsed, peek]);
-  reactExports.useEffect(() => {
+  reactExports$1.useEffect(() => {
     const onKey = (e) => {
       if (!isRibbonToggleShortcut(e)) return;
       e.preventDefault();
@@ -69959,7 +69959,7 @@ function Markdown({ text, nav }) {
         /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: b2.rows.map((row, r2) => /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: row.map((c, j) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { style: cellStyle(j), children: renderInline(c, nav) }, j)) }, r2)) })
       ] }) }, i2);
     }
-    return /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: b2.lines.map((ln, j) => /* @__PURE__ */ jsxRuntimeExports.jsxs(reactExports.Fragment, { children: [
+    return /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: b2.lines.map((ln, j) => /* @__PURE__ */ jsxRuntimeExports.jsxs(reactExports$1.Fragment, { children: [
       j > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("br", {}),
       renderInline(ln, nav)
     ] }, j)) }, i2);
@@ -70278,11 +70278,11 @@ function isAutoSaveDefault(value) {
   return !!value && typeof value === "object" && typeof value.on === "boolean" && typeof value.updatedAt === "number";
 }
 function useAutoSavePref(storageKey, api) {
-  const [global2, setGlobal] = reactExports.useState(NO_AUTO_SAVE_DEFAULT);
-  const [autoSave, setAutoSaveState] = reactExports.useState(
+  const [global2, setGlobal] = reactExports$1.useState(NO_AUTO_SAVE_DEFAULT);
+  const [autoSave, setAutoSaveState] = reactExports$1.useState(
     () => resolveAutoSave(NO_AUTO_SAVE_DEFAULT, localStorage.getItem(storageKey))
   );
-  reactExports.useEffect(() => {
+  reactExports$1.useEffect(() => {
     let alive = true;
     const apply = (value) => {
       if (!alive) return;
@@ -70301,7 +70301,7 @@ function useAutoSavePref(storageKey, api) {
       off?.();
     };
   }, [api, storageKey]);
-  const setAutoSave = reactExports.useCallback(
+  const setAutoSave = reactExports$1.useCallback(
     (on) => {
       localStorage.setItem(storageKey, encodeAutoSaveOverride(on, global2));
       setAutoSaveState(on);
@@ -111993,9 +111993,17 @@ function App() {
         const readNodeText = (n) => {
         if (!n || n.decoration) return "";
         let t = "";
-        if (Array.isArray(n.paragraphs)) {
-          for (const p of n.paragraphs) {
+        const paragraphs = Array.isArray(n.paragraphs) ? n.paragraphs : n.text && n.text.paragraphs;
+        if (Array.isArray(paragraphs)) {
+          for (const p of paragraphs) {
             if (Array.isArray(p && p.runs)) t += p.runs.map((r) => (r && r.text) || "").join("");
+            t += "\n";
+          }
+        } else if (n.text && Array.isArray(n.text.lines)) {
+          // renderer 的 renderSlides 节点把文本放在 text.lines[].runs[]，
+          // 不是 paragraphs；只认后者会让动态推荐拿到空上下文。
+          for (const line of n.text.lines) {
+            if (Array.isArray(line && line.runs)) t += line.runs.map((r) => (r && r.text) || "").join("");
             t += "\n";
           }
         }

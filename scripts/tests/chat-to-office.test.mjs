@@ -25,6 +25,29 @@ test('从 OpenUI 回答中抽取 DataTable', () => {
   assert.ok(payload.markdown.includes('| 地区 | 计划数 |'))
 })
 
+test('OpenUI 表格里的字符串数字同步到 xlsx 后仍是数值型', () => {
+  const answer = `root = Stack([
+  DataTable("派工汇总", [
+    { key: "org", title: "供电单位编码" },
+    { key: "total", title: "计划户数" },
+    { key: "rate", title: "派工率" }
+  ], [
+    { org: "030603", total: "124", rate: "0.81%" },
+    { org: "0306", total: "72", rate: "13.89%" }
+  ])
+])`
+  const payload = extractChatOfficePayload(answer)
+  assert.equal(payload.tables[0].rows[0].total, 124, '纯数字字符串应恢复为 number')
+  assert.equal(payload.tables[0].rows[0].org, '030603', '前导零编码必须保持文本')
+
+  const wb = XLSX.read(buildChatWorkbook(payload.tables), { type: 'buffer' })
+  const sheet = wb.Sheets[wb.SheetNames[0]]
+  assert.equal(sheet.B2.t, 'n', '计划户数单元格应为数值型')
+  assert.equal(sheet.B2.v, 124)
+  assert.equal(sheet.A2.t, 's', '单位编码应为文本')
+  assert.equal(sheet.C2.t, 's', '带 % 的比率应保持文本')
+})
+
 test('从 Markdown 回答中抽取表格', () => {
   const answer = `## 派工对比
 | 单位 | 已派工 | 未派工 |

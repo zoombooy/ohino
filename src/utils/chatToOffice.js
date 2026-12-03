@@ -24,7 +24,11 @@ function collectDataTables(node, out = []) {
       out.push({
         title: node.props.title || `表格${out.length + 1}`,
         columns: columns.map(col => ({ key: String(col?.key ?? ''), title: String(col?.title ?? col?.key ?? '') })),
-        rows
+        // 模型生成的 OpenUI 单元格也可能是字符串数字；与 Markdown 路径保持一致，
+        // 避免同步到 xlsx 后出现「以文本形式存储的数字」而无法求和排序。
+        rows: rows.map(row => Object.fromEntries(
+          columns.map(col => [String(col?.key ?? ''), coerceCell(row?.[col?.key])])
+        ))
       })
     }
   }
