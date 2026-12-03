@@ -4,7 +4,6 @@
   window.__ohinoAiModelSelectorInstalled = true
 
   const SELECT_ID = 'ohino-ai-model-select'
-  const WRAP_ID = 'ohino-ai-model-selector'
 
   // 各编辑器的 API 全局名不同：sheets=desktopApi / docs=desktop / slides=slidesApi
   function aiApi() {
@@ -21,51 +20,42 @@
     return Promise.resolve(api.getAiModels()).then((r) => r).catch(() => null)
   }
 
+  // 样式全部复用编辑器原生 CSS 变量，与主界面同一视觉语言，自动适配明暗主题。
+  // 之前用的 --border/--surface-subtle 等变量在本编辑器并不存在，靠硬编码 fallback
+  // 才显示，导致样式突兀。
+  const STYLE = {
+    height: '26px',
+    maxWidth: '160px',
+    padding: '0 22px 0 8px',
+    border: '1px solid var(--color-border-default)',
+    borderRadius: 'var(--radius-6)',
+    background: 'var(--color-bg-subtle)',
+    color: 'var(--color-text-secondary)',
+    fontFamily: 'inherit',
+    fontSize: 'var(--text-caption)',
+    lineHeight: '1',
+    cursor: 'pointer',
+    outline: 'none',
+    flexShrink: '0',
+    transition: 'border-color var(--transition-fast)',
+    appearance: 'none',
+    WebkitAppearance: 'none',
+  }
+
   function build(models) {
     if (!models || !Array.isArray(models.items) || !models.items.length) return null
-
-    // 外层 wrapper 承载布局；用 CSS 变量适配明暗主题（编辑器自带 --border/--text-secondary 等）
-    const wrap = document.createElement('div')
-    wrap.id = WRAP_ID
-    wrap.title = '选择 AI 模型'
-    Object.assign(wrap.style, {
-      display: 'inline-flex',
-      alignItems: 'center',
-      minWidth: '0',
-      maxWidth: '150px',
-      height: '24px',
-      padding: '0 6px',
-      marginRight: '4px',
-      borderRadius: '6px',
-      border: '1px solid var(--border, rgba(127,127,127,0.3))',
-      background: 'var(--surface-subtle, transparent)',
-      color: 'var(--text-secondary, inherit)',
-      fontSize: '11px',
-      lineHeight: '1',
-      cursor: 'pointer',
-      whiteSpace: 'nowrap',
-      overflow: 'hidden',
-    })
-
     const select = document.createElement('select')
     select.id = SELECT_ID
+    select.title = '选择 AI 模型'
     select.setAttribute('aria-label', '选择 AI 模型')
-    Object.assign(select.style, {
-      width: '100%',
-      height: '100%',
-      border: 'none',
-      outline: 'none',
-      background: 'transparent',
-      color: 'inherit',
-      fontSize: 'inherit',
-      fontFamily: 'inherit',
-      cursor: 'pointer',
-      padding: '0',
-    })
+    Object.assign(select.style, STYLE)
+
     for (const item of models.items) {
       const opt = document.createElement('option')
       opt.value = String(item.id || '')
-      opt.textContent = String(item.label || item.id || '')
+      // 下拉项只显示模型名（去掉 "供应商 · " 前缀，避免选项过长撑宽控件）
+      const label = String(item.label || item.id || '')
+      opt.textContent = label.includes(' · ') ? label.split(' · ').pop() : label
       if (item.id === models.currentId) opt.selected = true
       select.appendChild(opt)
     }
@@ -75,18 +65,20 @@
         Promise.resolve(api.selectAiModel(select.value)).catch(() => {})
       }
     })
-    wrap.appendChild(select)
-    return wrap
+    // hover 时边框高亮，和原生按钮一致
+    select.addEventListener('mouseenter', () => { select.style.borderColor = 'var(--color-border-strong)' })
+    select.addEventListener('mouseleave', () => { select.style.borderColor = 'var(--color-border-default)' })
+    return select
   }
 
   function target() {
-    // 首选：输入框底部工具栏（发送按钮左侧），最符合对话输入习惯
+    // 首选：输入框底部工具栏（发送按钮左侧），与 ai-input-hint 同一行
     const footers = document.querySelectorAll('.ai-input-footer')
     if (footers.length) {
       const footer = footers[footers.length - 1]
       return { parent: footer, before: footer.firstChild }
     }
-    // 兜底：整个输入区顶部（仍属于对话框，不再放回标题栏）
+    // 兜底：整个输入区顶部（仍属于对话框，绝不放回顶部标题栏）
     const composer = document.querySelector('.ai-composer')
     if (composer) return { parent: composer, before: composer.firstChild }
     return null
@@ -94,17 +86,17 @@
 
   let attaching = false
   function attach() {
-    if (attaching || document.getElementById(WRAP_ID)) return
+    if (attaching || document.getElementById(SELECT_ID)) return
     const t = target()
     if (!t) return
     attaching = true
     currentModels().then((models) => {
       attaching = false
-      if (document.getElementById(WRAP_ID)) return
-      const wrap = build(models)
-      if (!wrap) return
-      if (t.before) t.parent.insertBefore(wrap, t.before)
-      else t.parent.appendChild(wrap)
+      if (document.getElementById(SELECT_ID)) return
+      const select = build(models)
+      if (!select) return
+      if (t.before) t.parent.insertBefore(select, t.before)
+      else t.parent.appendChild(select)
     })
   }
 

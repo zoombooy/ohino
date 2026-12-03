@@ -19,7 +19,9 @@ test('注入脚本语法正确且包含关键选择器与通道', () => {
   assert.ok(inject.includes('selectAiModel'), '应能切换模型')
   assert.ok(inject.includes('MutationObserver'), '面板重建后应重新注入')
   assert.ok(inject.includes('__ohinoAiModelSelectorInstalled'), '应防重复注入')
-  assert.ok(inject.includes('var(--border'), '应使用 CSS 变量适配主题')
+  assert.ok(inject.includes('var(--color-border-default)'), '应使用编辑器原生 CSS 变量')
+  assert.ok(inject.includes('var(--text-caption)'), '字号应跟随原生 caption')
+  assert.ok(!inject.includes('var(--border,'), '不应使用不存在的 --border 变量')
 })
 
 test('注入脚本把下拉框放进输入区 footer，并触发切换', async () => {
@@ -90,18 +92,17 @@ test('注入脚本把下拉框放进输入区 footer，并触发切换', async (
   await new Promise((r) => setTimeout(r, 10))
 
   // 关键断言：插入到 footer（输入区），而非 header（顶部标题栏）
-  assert.ok(footerEl.children.some((c) => c.id === 'ohino-ai-model-selector'), '应插入到输入区 footer')
-  assert.ok(!headerEl.children.some((c) => c.id === 'ohino-ai-model-selector'), '不应出现在顶部标题栏')
-  assert.equal(footerEl.children[0].id, 'ohino-ai-model-selector', '应位于 footer 最前（发送按钮左侧）')
+  assert.ok(footerEl.children.some((c) => c.id === 'ohino-ai-model-select'), '应插入到输入区 footer')
+  assert.ok(!headerEl.children.some((c) => c.id === 'ohino-ai-model-select'), '不应出现在顶部标题栏')
+  assert.equal(footerEl.children[0].id, 'ohino-ai-model-select', '应位于 footer 最前（发送按钮左侧）')
 
-  const wrap = footerEl.children[0]
-  const select = wrap.children[0]
-  assert.equal(select.id, 'ohino-ai-model-select')
+  const select = footerEl.children[0]
   assert.equal(select.children.length, 2, '应渲染两个模型选项')
   assert.equal(select.children[0].value, 'm1')
-  assert.equal(select.children[0].textContent, 'DeepSeek · deepseek-flash')
+  assert.equal(select.children[0].textContent, 'deepseek-flash', '选项只显示模型名，去掉供应商前缀')
   assert.equal(select.children[0].selected, true, '当前模型 m1 应选中')
   assert.ok(!select.children[1].selected, '当前模型是 m1，第二项不应选中')
+  assert.equal(select.style.background, 'var(--color-bg-subtle)', '应使用原生背景变量')
 
   select.value = 'm2'
   select.listeners.change()
