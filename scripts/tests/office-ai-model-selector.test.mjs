@@ -22,6 +22,11 @@ test('注入脚本语法正确且包含关键选择器与通道', () => {
   assert.ok(inject.includes('var(--color-border-default)'), '应使用编辑器原生 CSS 变量')
   assert.ok(inject.includes('var(--text-caption)'), '字号应跟随原生 caption')
   assert.ok(!inject.includes('var(--border,'), '不应使用不存在的 --border 变量')
+  assert.ok(inject.includes('ohino-ai-composer-style'), '应注入输入框美化 CSS')
+  assert.ok(inject.includes(':focus-within'), '输入框聚焦应有高亮反馈')
+  assert.ok(inject.includes('ohino-chip-dot'), '模型 chip 应有状态圆点')
+  assert.ok(inject.includes('ohino-chip-caret'), '模型 chip 应有下拉箭头')
+  assert.ok(inject.includes('ohino-ai-model-chip'), '模型下拉应包裹在 chip 中')
   assert.ok(inject.includes('.ai-chat-empty'), '应在空状态区插入引导')
   assert.ok(inject.includes('ohino-ai-suggestions'), '应有引导卡片容器')
   assert.ok(inject.includes('fillAndSend'), '点击引导应填入并发送')
@@ -110,17 +115,25 @@ test('注入脚本把下拉框放进输入区 footer，并触发切换', async (
   await new Promise((r) => setTimeout(r, 10))
 
   // 关键断言：插入到 footer（输入区），而非 header（顶部标题栏）
-  assert.ok(footerEl.children.some((c) => c.id === 'ohino-ai-model-select'), '应插入到输入区 footer')
-  assert.ok(!headerEl.children.some((c) => c.id === 'ohino-ai-model-select'), '不应出现在顶部标题栏')
-  assert.equal(footerEl.children[0].id, 'ohino-ai-model-select', '应位于 footer 最前（发送按钮左侧）')
+  assert.ok(footerEl.children.some((c) => c.id === 'ohino-ai-model-chip'), '应插入到输入区 footer')
+  assert.ok(!headerEl.children.some((c) => c.id === 'ohino-ai-model-chip'), '不应出现在顶部标题栏')
+  assert.equal(footerEl.children[0].id, 'ohino-ai-model-chip', '应位于 footer 最前（发送按钮左侧）')
 
-  const select = footerEl.children[0]
+  const chip = footerEl.children[0]
+  assert.ok(chip.children.some((c) => c.className === 'ohino-chip-dot'), 'chip 应含状态圆点')
+  assert.ok(chip.children.some((c) => c.className === 'ohino-chip-caret'), 'chip 应含下拉箭头')
+  const select = chip.children.find((c) => c.id === 'ohino-ai-model-select')
+  assert.ok(select, 'chip 内应有原生 select 保留切换能力')
   assert.equal(select.children.length, 2, '应渲染两个模型选项')
   assert.equal(select.children[0].value, 'm1')
   assert.equal(select.children[0].textContent, 'deepseek-flash', '选项只显示模型名，去掉供应商前缀')
   assert.equal(select.children[0].selected, true, '当前模型 m1 应选中')
   assert.ok(!select.children[1].selected, '当前模型是 m1，第二项不应选中')
-  assert.equal(select.style.background, 'var(--color-bg-subtle)', '应使用原生背景变量')
+
+  // 美化 CSS 应注入到 head（幂等）
+  const css = all.find((e) => e.id === 'ohino-ai-composer-style')
+  assert.ok(css, '应注入输入框美化样式')
+  assert.ok(css.textContent.includes(':focus-within'), '应有聚焦高亮')
 
   select.value = 'm2'
   select.listeners.change()

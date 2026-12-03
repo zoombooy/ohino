@@ -4,6 +4,8 @@
   window.__ohinoAiModelSelectorInstalled = true
 
   const SELECT_ID = 'ohino-ai-model-select'
+  const CHIP_ID = 'ohino-ai-model-chip'
+  const CSS_ID = 'ohino-ai-composer-style'
   const SUGGEST_ID = 'ohino-ai-suggestions'
 
   // 各编辑器的 API 全局名不同：sheets=desktopApi / docs=desktop / slides=slidesApi
@@ -21,33 +23,102 @@
     return Promise.resolve(api.getAiModels()).then((r) => r).catch(() => null)
   }
 
-  /* ---------------- 模型下拉框 ---------------- */
-  const SELECT_STYLE = {
-    height: '26px',
-    maxWidth: '160px',
-    padding: '0 8px',
-    border: '1px solid var(--color-border-default)',
-    borderRadius: 'var(--radius-6)',
-    background: 'var(--color-bg-subtle)',
-    color: 'var(--color-text-secondary)',
-    fontFamily: 'inherit',
-    fontSize: 'var(--text-caption)',
-    lineHeight: '1',
-    cursor: 'pointer',
-    outline: 'none',
-    flexShrink: '0',
-    transition: 'border-color var(--transition-fast)',
-    appearance: 'none',
-    WebkitAppearance: 'none',
+  /* ---------------- 输入框整体美化（幂等注入一段作用域 CSS） ---------------- */
+  // 只作用于 AI 面板输入区，不碰编辑器其它部分；颜色/圆角/过渡全部复用原生变量。
+  const COMPOSER_CSS = `
+#${CHIP_ID} {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  max-width: 190px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 999px;
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--text-caption);
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+#${CHIP_ID}:hover {
+  background: var(--color-bg-page);
+  border-color: var(--color-border-strong);
+}
+#${CHIP_ID}:focus-within {
+  border-color: var(--accent, var(--color-border-strong));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--color-border-strong)) 18%, transparent);
+}
+#${CHIP_ID} .ohino-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent, var(--color-text-tertiary));
+  flex-shrink: 0;
+}
+#${SELECT_ID} {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  max-width: 140px;
+  padding: 0;
+  text-overflow: ellipsis;
+}
+#${CHIP_ID} .ohino-chip-caret {
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.7;
+  transform: translateY(-1px);
+}
+.ai-input-box:focus-within {
+  border-color: var(--accent, var(--color-border-strong)) !important;
+  box-shadow: 0 6px 30px rgb(0 0 0 / 10%), 0 0 0 1px var(--accent, var(--color-border-strong)) !important;
+}
+.ai-input-box textarea::placeholder {
+  color: var(--color-text-tertiary);
+  font-weight: 400;
+}
+.ai-input-box textarea {
+  margin: 9px 0 2px !important;
+  min-height: 40px !important;
+}
+.ai-input-footer {
+  gap: 8px;
+  padding-top: 2px !important;
+}
+`.replace(/\n\s*/g, ' ')
+
+  function injectComposerCss() {
+    if (document.getElementById(CSS_ID)) return
+    const style = document.createElement('style')
+    style.id = CSS_ID
+    style.textContent = COMPOSER_CSS
+    const head = document.head || (document.getElementsByTagName && document.getElementsByTagName('head')[0])
+    if (head) head.appendChild(style)
   }
 
+  /* ---------------- 模型下拉框（精致 chip） ---------------- */
   function buildSelect(models) {
     if (!models || !Array.isArray(models.items) || !models.items.length) return null
+    const chip = document.createElement('span')
+    chip.id = CHIP_ID
+    const dot = document.createElement('span')
+    dot.className = 'ohino-chip-dot'
     const select = document.createElement('select')
     select.id = SELECT_ID
     select.title = '选择 AI 模型'
     select.setAttribute('aria-label', '选择 AI 模型')
-    Object.assign(select.style, SELECT_STYLE)
     for (const item of models.items) {
       const opt = document.createElement('option')
       opt.value = String(item.id || '')
@@ -62,9 +133,13 @@
         Promise.resolve(api.selectAiModel(select.value)).catch(() => {})
       }
     })
-    select.addEventListener('mouseenter', () => { select.style.borderColor = 'var(--color-border-strong)' })
-    select.addEventListener('mouseleave', () => { select.style.borderColor = 'var(--color-border-default)' })
-    return select
+    const caret = document.createElement('span')
+    caret.className = 'ohino-chip-caret'
+    caret.textContent = '▾'
+    chip.appendChild(dot)
+    chip.appendChild(select)
+    chip.appendChild(caret)
+    return chip
   }
 
   /* ---------------- 快捷提问引导 ---------------- */
@@ -138,15 +213,15 @@
 
   /* ---------------- 挂载 ---------------- */
   function insertSelect() {
-    if (document.getElementById(SELECT_ID)) return
+    if (document.getElementById(CHIP_ID)) return
     const footers = document.querySelectorAll('.ai-input-footer')
     if (!footers.length) return
     const footer = footers[footers.length - 1]
     currentModels().then((models) => {
-      if (document.getElementById(SELECT_ID)) return
-      const sel = buildSelect(models)
-      if (!sel) return
-      footer.insertBefore(sel, footer.firstChild)
+      if (document.getElementById(CHIP_ID)) return
+      const chip = buildSelect(models)
+      if (!chip) return
+      footer.insertBefore(chip, footer.firstChild)
     })
   }
 
@@ -164,6 +239,7 @@
   }
 
   function attach() {
+    injectComposerCss()
     insertSelect()
     insertSuggestions()
   }
