@@ -20,6 +20,77 @@ test('注入脚本语法正确且包含关键选择器与通道', () => {
   assert.ok(inject.includes('__ohinoAiModelSelectorInstalled'), '应防重复注入')
 })
 
+test('注入脚本在 mock DOM 中能构建下拉框并触发切换', async () => {
+  const inject = read('scripts/office/ai-model-selector-inject.js')
+  const elements = []
+  const makeEl = (tag) => ({
+    tag,
+    style: {},
+    children: [],
+    listeners: {},
+    id: '',
+    title: '',
+    value: '',
+    textContent: '',
+    nextSibling: null,
+    setAttribute(k, v) { this[k] = v },
+    appendChild(c) { this.children.push(c) },
+    addEventListener(ev, fn) { this.listeners[ev] = fn },
+    querySelector() { return null },
+  })
+  const titleEl = makeEl('span')
+  const headerEl = makeEl('header')
+  headerEl.querySelector = (sel) => (sel === '.ai-panel-title' ? titleEl : null)
+  const inserted = []
+  headerEl.insertBefore = (el) => { inserted.push(el); elements.push(el) }
+  headerEl.appendChild = (el) => { inserted.push(el); elements.push(el) }
+  const doc = {
+    readyState: 'complete',
+    querySelector: (sel) => {
+      if (sel === '.ai-panel-header') return headerEl
+      if (sel === '#ohino-ai-model-select') return elements.find((e) => e.id === 'ohino-ai-model-select') || null
+      return null
+    },
+    createElement: (tag) => { const el = makeEl(tag); elements.push(el); return el },
+    addEventListener: () => {},
+  }
+  let selectCalledWith = null
+  const api = {
+    getAiModels: () => Promise.resolve({
+      items: [
+        { id: 'm1', label: 'DeepSeek · deepseek-flash' },
+        { id: 'm2', label: '硅基流动 · Qwen3.8-27B' },
+      ],
+      currentId: 'm1',
+    }),
+    selectAiModel: (id) => { selectCalledWith = id; return Promise.resolve({ success: true }) },
+  }
+  const sandbox = {
+    window: { desktopApi: api, addEventListener: () => {} },
+    document: doc,
+    MutationObserver: class { observe() {} },
+    Promise,
+    console,
+  }
+  const vm = await import('node:vm')
+  vm.runInNewContext(inject, sandbox)
+  // 等微任务：currentModels().then(...) 需要几个 tick
+  await new Promise((r) => setTimeout(r, 10))
+
+  const select = inserted.find((e) => e.tag === 'select')
+  assert.ok(select, '应在 AI 面板 header 中插入 select')
+  assert.equal(select.id, 'ohino-ai-model-select')
+  assert.equal(select.children.length, 2, '应渲染两个模型选项')
+  assert.equal(select.children[0].value, 'm1')
+  assert.equal(select.children[0].textContent, 'DeepSeek · deepseek-flash')
+  assert.equal(select.children[0].selected, true, '当前模型 m1 应选中')
+  assert.ok(!select.children[1].selected, '当前模型是 m1，第二项不应选中')
+
+  select.value = 'm2'
+  select.listeners.change()
+  assert.equal(selectCalledWith, 'm2', '切换应调用 selectAiModel')
+})
+
 test('patch 幂等：重复执行不叠加', () => {
   const tmp = path.join(root, 'app-data', '_preload_patch_test.js')
   // 最小 mock：模拟上游原始 preload 的 anchor 形态
