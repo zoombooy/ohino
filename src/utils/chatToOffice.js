@@ -69,6 +69,18 @@ function openUiNodeToMarkdown(node) {
   return parts.filter(Boolean).join('\n\n')
 }
 
+/** 保守地把纯数字单元格恢复成 number；带单位/前导零/日期的仍按文本处理。
+ *  问数结果以 Markdown 表格进入对话，抽取时若全是字符串，同步到 Office 后
+ *  数字列无法求和排序；OpenUI AST 抽取本身带类型，不受此影响。 */
+function coerceCell(value) {
+  const s = String(value ?? '').trim()
+  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(s)) {
+    const n = Number(s)
+    if (Number.isFinite(n)) return n
+  }
+  return value
+}
+
 /** 解析 Markdown 里的标准表格 */
 export function parseMarkdownTables(text) {
   const lines = String(text || '').split(/\r?\n/)
@@ -88,7 +100,7 @@ export function parseMarkdownTables(text) {
       if (!line.startsWith('|') || !line.endsWith('|')) break
       const cells = line.slice(1, -1).split('|').map(x => x.trim())
       const row = {}
-      columns.forEach((title, idx) => { row[title] = cells[idx] ?? '' })
+      columns.forEach((title, idx) => { row[title] = coerceCell(cells[idx] ?? '') })
       rows.push(row)
       i += 1
     }

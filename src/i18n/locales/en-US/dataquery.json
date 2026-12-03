@@ -10,6 +10,7 @@
   "tabMetadata": "Metadata",
   "tabTerms": "Metrics & terms",
   "tabExamples": "Examples",
+  "tabTemplates": "Templates",
   "tabConsole": "Query console",
   "tabAudit": "Audit",
   "empty": "No database connected yet",
@@ -168,6 +169,14 @@
     "sourceAdopted": "Adopted from a query",
     "sql": "SQL",
     "confirmDelete": "Delete this example?"
+  },
+  "templates": {
+    "title": "Complex business query templates",
+    "desc": "Frequent complex inspection questions. Click Ask to send one straight into the chat; each result can be checked against its metric checklist.",
+    "ask": "Ask",
+    "copy": "Copy question",
+    "copied": "Copied",
+    "copyFailed": "Copy failed. Please select the question text manually."
   },
   "console": {
     "title": "Query console",

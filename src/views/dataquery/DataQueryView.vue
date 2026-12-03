@@ -105,6 +105,7 @@
     <MetadataPanel v-else-if="tab === 'metadata'" :datasources="datasources" @change="refreshStats" />
     <TermsPanel v-else-if="tab === 'terms'" :datasources="datasources" @change="refreshStats" />
     <ExamplesPanel v-else-if="tab === 'examples'" :datasources="datasources" @change="refreshStats" />
+    <BusinessTemplates v-else-if="tab === 'templates'" />
     <QueryConsole v-else-if="tab === 'console'" :datasources="enabledDatasources" />
     <AuditPanel v-else-if="tab === 'audit'" :datasources="datasources" />
 
@@ -125,6 +126,7 @@ import { electronService } from '@/services/electron'
 import MetadataPanel from './components/MetadataPanel.vue'
 import TermsPanel from './components/TermsPanel.vue'
 import ExamplesPanel from './components/ExamplesPanel.vue'
+import BusinessTemplates from './components/BusinessTemplates.vue'
 import QueryConsole from './components/QueryConsole.vue'
 import AuditPanel from './components/AuditPanel.vue'
 import DatasourceWizard from './components/DatasourceWizard.vue'
@@ -136,6 +138,7 @@ const TABS = [
   { key: 'metadata', label: 'dataquery.tabMetadata' },
   { key: 'terms', label: 'dataquery.tabTerms' },
   { key: 'examples', label: 'dataquery.tabExamples' },
+  { key: 'templates', label: 'dataquery.tabTemplates' },
   { key: 'console', label: 'dataquery.tabConsole' },
   { key: 'audit', label: 'dataquery.tabAudit' }
 ]

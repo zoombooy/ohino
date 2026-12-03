@@ -10,6 +10,7 @@
   "tabMetadata": "元数据",
   "tabTerms": "口径与术语",
   "tabExamples": "示例库",
+  "tabTemplates": "业务模板",
   "tabConsole": "查询控制台",
   "tabAudit": "审计",
   "empty": "还没有接入任何数据库",
@@ -168,6 +169,14 @@
     "sourceAdopted": "采纳自查询",
     "sql": "SQL",
     "confirmDelete": "确定删除这条示例？"
+  },
+  "templates": {
+    "title": "复杂业务问数模板",
+    "desc": "检查业务的高频复杂问题，点击「去提问」直接带入对话执行；口径检查点可在问数结果里逐项核对。",
+    "ask": "去提问",
+    "copy": "复制问题",
+    "copied": "已复制",
+    "copyFailed": "复制失败，请手动选中问题文本"
   },
   "console": {
     "title": "查询控制台",
