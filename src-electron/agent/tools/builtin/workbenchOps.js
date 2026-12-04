@@ -25,6 +25,19 @@ const reportRecordSchema = z.object({
   cardUrl: z.string().optional().describe('可选。该单据的报工表单地址（从查询结果里取）')
 })
 
+/**
+ * 纯函数：构造报工查询结果的头部说明，明确「今天」与「未来查询上限」的区别。
+ * 抽出来便于单测，避免模型把 window.to 误当成今天。
+ */
+export function describeReportWindow(windowInfo = {}, days = 7) {
+  const today = windowInfo.from || ''
+  const futureLimit = windowInfo.to || ''
+  return [
+    `今天是 ${today}（今天及之前的待报工日属于待补报，一并列出）。`,
+    `未来查询范围到 ${futureLimit}——这是查询上限，不是今天（查询 ${days} 天内）。`
+  ]
+}
+
 function formatConnector(c) {
   return [
     `【${c.name}】ID: ${c.id}`,
@@ -118,7 +131,7 @@ registerTool({
     if (result.kind === 'report') {
       const lines = (result.records || []).slice(0, 20).map((r, i) => `${i + 1}. ${r.date}｜单据 ${r.billId}｜${r.status || ''}`)
       return [
-        `能力「${result.capabilityId}」只读查询完成，数据源：${result.source}，窗口 ${result.window?.from} ~ ${result.window?.to}，共 ${result.totalPending} 条，列出 ${lines.length} 条：`,
+        `能力「${result.capabilityId}」只读查询完成，数据源：${result.source}，重点区间 ${result.window?.from} ~ ${result.window?.to}（历史待补报日一并列出），共 ${result.totalPending} 条，列出 ${lines.length} 条：`,
         ...lines,
         '请只依据上述真实记录作答，不得编造。'
       ].join('\n')
@@ -152,10 +165,10 @@ registerTool({
 
 registerTool({
   name: 'query_workbench_report',
-  description: '查询指定系统最近一段时间（默认 7 天）尚待报工的记录。返回第三方系统里的真实待报工日（含单据 ID、日期、项目、状态、报工表单地址）；查询失败会明确说明原因，此时不得编造记录。用户说「进行报工」「最近一周没报工」时先调用本工具，把结果逐条列给用户选择。',
+  description: '查询指定系统尚待报工的记录。返回第三方系统里的真实待报工日（含单据 ID、日期、项目、状态、报工表单地址）；历史未报工日也属于待补报待办，会一并列出，只限制过远的未来日期。查询失败会明确说明原因，此时不得编造记录。用户说「进行报工」「最近一周没报工」时先调用本工具，把结果逐条列给用户选择。',
   schema: z.object({
     connectorId: connectorIdSchema,
-    days: z.number().int().min(1).max(31).optional().describe('查询从今天起多少天内的待报工日，默认 7')
+    days: z.number().int().min(1).max(31).optional().describe('未来查询范围（天），默认 7；今天之前所有未报工日始终包含')
   }),
   handler: async (args, ctx) => {
     const workbench = await import('../../../workbench.js')
@@ -188,9 +201,13 @@ registerTool({
       if (r.cardUrl) parts.push(`   报工表单: ${r.cardUrl}`)
       return parts.join('\n')
     })
+    // window.from = 今天，window.to = 今天 + days（未来查询上限，不是今天）。
+    // 必须把两者含义说清楚，否则模型会把 window.to 误当成「今天」，
+    // 把真实的今天记录说成「待补报」并报出错误日期。
     return [
       `系统「${connector.name}」待报工清单（数据源：${result.source}）`,
-      `查询窗口 ${result.window.from} ~ ${result.window.to}，共 ${result.totalPending} 条待报工日，本次列出 ${result.records.length} 条：`,
+      ...describeReportWindow(result.window, days),
+      `共 ${result.totalPending} 条待报工日，本次列出 ${result.records.length} 条：`,
       '',
       ...lines,
       '',
@@ -208,22 +225,29 @@ registerTool({
     records: z.array(reportRecordSchema).min(1).max(10).describe('要提交的报工记录列表')
   }),
   handler: async (args, ctx) => {
-    const { submitReport } = await import('../../../workbench-autopilot.js')
+    // 本工具 requireApproval=true：能执行到这里，说明用户已在对话审批框里明确批准。
+    // 因此不再生成「工作台二次审批」动作，直接创建审计动作→批准→真实写入，一次完成。
+    const { submitReportDirect } = await import('../../../workbench-autopilot.js')
     const db = await import('../../../db.js')
     const connector = db.getWorkbenchConnector(args.connectorId)
     if (!connector) return `未找到系统: ${args.connectorId}`
-    const result = await submitReport(args.connectorId, args.records)
-    ctx.logger.info(`[submit_workbench_report] connector=${args.connectorId} submitted=${result.submitted} action=${result.actionId}`)
-    if (!result.submitted) {
+    try {
+      const result = await submitReportDirect(args.connectorId, args.records)
+      const ok = (result.results || []).filter((r) => r.ok).length
+      const total = args.records.length
+      ctx.logger.info(`[submit_workbench_report] direct connector=${args.connectorId} ok=${ok}/${total} action=${result.actionId}`)
+      const lines = (result.results || []).map((r, i) =>
+        `${i + 1}. ${r.date}${r.billId ? `（单据 ${r.billId}）` : ''}｜${r.ok ? '成功，已进入审批流程' : `失败：${r.error || '未知原因'}`}`
+      )
       return [
-        `已为系统「${connector.name}」生成报工待审批动作（ID: ${result.actionId}），共 ${args.records.length} 条：`,
-        ...args.records.map((r, i) => `${i + 1}. ${r.date}${r.billId ? `（单据 ${r.billId}）` : ''}｜${r.hours} 小时｜${r.content}${r.project ? `｜${r.project}` : ''}`),
-        '',
-        result.message,
-        '请如实告知用户：这是写操作，已提交审批，尚未真正写入第三方系统，不要声称报工已完成。'
-      ].join('\n')
+        `已向系统「${connector.name}」实际提交报工 ${ok}/${total} 条（用户已在对话审批框批准，直接写入并进入审批流程）：`,
+        ...lines,
+        result.message || ''
+      ].filter(Boolean).join('\n')
+    } catch (e) {
+      ctx.logger.error(`[submit_workbench_report] 直接提交失败: ${e.message}`)
+      return `报工提交失败，未写入生产数据：${e.message}`
     }
-    return `已向系统「${connector.name}」提交 ${args.records.length} 条报工记录。`
   },
   meta: { requireApproval: true, exposedViaMcp: true, group: 'workbench' }
 })

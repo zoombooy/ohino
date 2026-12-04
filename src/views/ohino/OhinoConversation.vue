@@ -466,17 +466,53 @@ function handleSuggestionSelect(text) {
 async function handleOpenUiAction(event) {
   const params = event?.params || {};
   const intent = params.intent || event?.intent || 'followup';
-  // 报工动作按钮直达审批：只生成本地待审批动作，不写入 OA 生产数据。
+  // 报工动作按钮：对话内确认后直接写入 OA 并进入审批流程。
+  // 确认门保留——必须先弹出逐条清单让用户核对，明确点确定才真正提交，绝不自作主张写入。
   if (intent === 'submit_report' && params.connectorId) {
-    try {
-      const res = await electronService.invoke('workbench_submit_report_from_ui', {
-        connectorId: params.connectorId,
-        records: Array.isArray(params.records) ? params.records : []
-      });
-      showToast(res?.success ? t('ohino.reportActionCreated') : (res?.error || t('ohino.reportActionFailed')));
-    } catch (err) {
-      console.error('[OpenUI] submit report action failed:', err);
+    const records = Array.isArray(params.records) ? params.records : [];
+    if (!records.length) {
       showToast(t('ohino.reportActionFailed'));
+      return;
+    }
+    const lines = records.map((r, i) =>
+      `${i + 1}. ${r.date}｜${r.hours || 8} ${t('ohino.reportConfirmHours')}｜${r.content || '日常开发'}`
+    );
+    const confirmed = window.confirm(
+      `${t('ohino.reportConfirmTitle')}\n\n${t('ohino.reportConfirmBody')}\n${lines.join('\n')}`
+    );
+    if (!confirmed) {
+      showToast(t('ohino.reportDirectFailed'));
+      return;
+    }
+    try {
+      const res = await electronService.invoke('workbench_submit_report_direct', {
+        connectorId: params.connectorId,
+        records
+      });
+      if (!res?.success) {
+        showToast(res?.error || t('ohino.reportDirectFailed'));
+        return;
+      }
+      const ok = (res.results || []).filter((r) => r.ok).length;
+      const total = records.length;
+      if (res.executed && ok === total) {
+        showToast(t('ohino.reportDirectSuccess', { ok, total }));
+      } else if (ok > 0) {
+        showToast(t('ohino.reportDirectPartial', { ok, total, fail: total - ok }));
+      } else {
+        showToast(t('ohino.reportDirectFailed'));
+      }
+      // 把真实提交结果回灌对话，让用户看到每条的写入状态与单据 ID。
+      const detail = (res.results || []).map((r) =>
+        `- ${r.date}｜${r.billId || ''}｜${r.ok ? '成功' : `失败：${r.error || '未知原因'}`}`
+      ).join('\n');
+      if (detail) {
+        const followup = `报工已实际执行：${ok}/${total} 条成功（写入公司一体化平台，进入审批流程）。\n${detail}`;
+        handleSuggestionSelect(followup);
+      }
+    } catch (err) {
+      console.error('[OpenUI] direct report submit failed:', err);
+      showToast(t('ohino.reportDirectFailed'));
     }
     return;
   }

@@ -112,6 +112,16 @@ test('报工查询：单元格清洗与待报工窗口选择', async () => {
 
   // 非法 days 归一化为 1，不会产生空窗口
   assert.equal(selectPendingWindow(rows, 0, now).window.days, 1)
+
+  // 回归：今天之前的未报工日属于待补报待办，不能被窗口起点过滤掉
+  const todayRows = [
+    { billId: 'past', date: '2026-12-03' },
+    { billId: 'today', date: '2026-12-04' },
+    { billId: 'far', date: '2026-12-20' }
+  ]
+  const todayResult = selectPendingWindow(todayRows, 7, new Date('2026-12-04T02:00:00Z'))
+  assert.deepEqual(todayResult.records.map((r) => r.billId), ['past', 'today'])
+  assert.equal(todayResult.window.from, '2026-12-04')
 })
 
 test('doSubmit 参数结构按泛微建模卡片静态逆向结果固化', () => {

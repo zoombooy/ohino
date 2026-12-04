@@ -27,6 +27,8 @@
       </div>
     </div>
 
+    <InboxPanel />
+
     <section class="agent-section">
       <div class="section-head">
         <h2 class="panel-title">{{ t('workbench.myAgents') }}</h2>
@@ -302,6 +304,7 @@ import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog'
 import { useOhinoStore } from '@/store'
+import InboxPanel from '@/components/workbench/InboxPanel.vue'
 
 const ohinoStore = useOhinoStore()
 

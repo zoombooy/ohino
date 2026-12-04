@@ -57,6 +57,7 @@ import {
   runAutomationTaskNow
 } from './automation.js'
 import { registerObsidianCommands } from './obsidian/ipc.js'
+import { registerInboxCommands } from './inbox/ipc.js'
 
 const cancelTokens = new CancellationTokens()
 
@@ -795,6 +796,34 @@ export function registerCommands(mainWindow) {
     catch (e) { return { success: false, error: e.message } }
   })
 
+  // 只读：查询历史已报工记录，用于参考最近报工表单取字段模板
+  ipcMain.handle('workbench_query_report_history', async (_event, args) => {
+    try { return { success: true, result: await workbenchAutopilot.queryHistoricalReports(args?.connectorId, args?.limit || 10) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  // 只读诊断：探测真实报工卡片的字段元数据（不触碰 doSubmit 等写接口）
+  ipcMain.handle('workbench_probe_report_card', async (_event, args) => {
+    try { return { success: true, result: await workbenchAutopilot.probeReportCard(args?.connectorId, args?.options || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  // 只读诊断：checkCardDataChange 提交前校验（不写入生产数据）
+  ipcMain.handle('workbench_verify_report', async (_event, args) => {
+    try { return { success: true, result: await workbenchAutopilot.verifyReportPayload(args?.connectorId, args?.options || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  // 只读预演：按历史表单映射出完整 payload，但不调用 doSubmit、不写生产数据
+  ipcMain.handle('workbench_dryrun_report', async (_event, args) => {
+    try {
+      const record = sanitizeReportUiAction({ connectorId: args?.connectorId, records: [args?.record || {}] })
+      if (!record.ok) return { success: false, error: record.error }
+      const result = await workbenchAutopilot.executeReportSubmit(args?.connectorId, record.records[0], { dryRun: true })
+      return { success: true, result }
+    } catch (e) { return { success: false, error: e.message } }
+  })
+
   ipcMain.handle('workbench_list_actions', (_event, args) => {
     try { return { success: true, actions: workbench.listActions(args || {}) } }
     catch (e) { return { success: false, error: e.message } }
@@ -817,6 +846,19 @@ export function registerCommands(mainWindow) {
         submitted: false,
         message: result.message
       }
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  })
+
+  // 对话内「确认报工」：用户在对话弹窗里逐条确认后调用，创建动作→批准→真实写入一步到位。
+  // 仅在用户明确点击确认后由前端触发；参数同样走白名单清洗，字段仍由服务端映射与校验。
+  ipcMain.handle('workbench_submit_report_direct', async (_event, args) => {
+    try {
+      const parsed = sanitizeReportUiAction(args || {})
+      if (!parsed.ok) return { success: false, error: parsed.error }
+      const result = await workbenchAutopilot.submitReportDirect(parsed.connectorId, parsed.records)
+      return { success: true, ...result }
     } catch (e) {
       return { success: false, error: e.message }
     }
@@ -2085,6 +2127,7 @@ export function registerCommands(mainWindow) {
   registerAgentCommands(mainWindow)
   registerHarnessCommands(mainWindow)
   registerObsidianCommands(mainWindow)
+  registerInboxCommands()
 
   console.log('[Commands] ✅ All IPC handlers registered successfully')
 }

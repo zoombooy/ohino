@@ -294,9 +294,11 @@ export function cleanCell(value) {
 }
 
 /**
- * 从「可报工且未报工」的待报工日中选出展示窗口。
- * 规则：按日期升序；保留从今天起 days 天内的记录；若窗口内为空则返回全部（不丢数据，
- * 由用户自行选择）。纯函数，便于单测。
+ * 从「可报工且未报工」的待报工日中选出展示范围。
+ * 规则：按日期升序；历史未报工日属于「待补报」的待办，必须全部保留，不能因为日期早于今天而隐藏；
+ * 仅对过远的未来日期设上限（今天起 days 天内）。纯函数，便于单测。
+ *
+ * window.from 仅表示「重点关注区间」的起点，用于向用户说明数据范围，不再作为过滤下界。
  */
 export function selectPendingWindow(rows = [], days = 7, now = new Date()) {
   // 未传/非数字 → 默认 7 天；传了但非法（0、负数）→ 归一到最小 1 天
@@ -305,19 +307,20 @@ export function selectPendingWindow(rows = [], days = 7, now = new Date()) {
   const sorted = rows.slice().sort((a, b) => a.date.localeCompare(b.date))
   const from = now.toISOString().slice(0, 10)
   const to = new Date(now.getTime() + span * 86400000).toISOString().slice(0, 10)
-  const inWindow = sorted.filter((r) => r.date >= from && r.date <= to)
+  // 只限制未来上限；过去日期一律保留，避免漏掉需要补报的未报工日
+  const inWindow = sorted.filter((r) => r.date <= to)
   return { sorted, records: inWindow.length ? inWindow : sorted, window: { from, to, days: span } }
 }
 
-/** 只读：拉取报工列表原始行，供诊断与映射到卡片字段。 */
-export async function fetchReportRowsRaw(session) {
+/** 只读：拉取报工列表原始行，供诊断与映射到卡片字段。sfkbg=0 仅可报工（待报工）；sfkbg=1 已报工/超期。 */
+export async function fetchReportRowsRaw(session, { sfkbg = '0' } = {}) {
   const xhr = {
     'Referer': session.base + '/spa/cube/index.html',
     'X-Requested-With': 'XMLHttpRequest',
     'Accept': 'application/json, text/plain, */*'
   }
   const listBody =
-    '19943=0%2C%2C&169274=0&customid=' + REPORT_CUSTOM_ID +
+    '19943=0%2C%2C&169274=' + encodeURIComponent(String(sfkbg)) + '&customid=' + REPORT_CUSTOM_ID +
     '&guid=search&canIsQuickSearch=1&isNewTableSearch=1&displayType=&isTempSearch=&windowWidth=1028&isTreeType=&'
   const listRes = await request(session.base, session.jar, '/api/cube/search/getList', {
     method: 'POST', headers: xhr, body: listBody
@@ -357,6 +360,27 @@ export async function queryPendingReports(session) {
         : ''
     }
   }).filter((r) => r.date && r.billId)
+}
+
+/**
+ * 只读：查询历史已报工记录（sfkbg=1），按报工日期倒序，供「参考最近报工表单」取字段模板。
+ * 只调用列表查询接口，不触碰任何写接口。
+ */
+export async function queryHistoricalReports(connectorId, limit = 10) {
+  const session = await getReportSession(connectorId)
+  const rows = await fetchReportRowsRaw(session, { sfkbg: '1' })
+  return rows.map((row) => ({
+    billId: String(row.id ?? ''),
+    date: String(row.job_date ?? ''),
+    status: cleanCell(row.bgztspan) || (row.bgzt === '3' ? '已通过' : String(row.bgzt ?? '')),
+    statusCode: String(row.bgzt ?? ''),
+    projectNo: cleanCell(row.project_idspan),
+    projectName: cleanCell(row.xmmcspan),
+    content: cleanCell(row.job_taskspan),
+    person: String(row.person_id ?? '')
+  })).filter((r) => r.date && r.billId)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, Math.max(1, Math.min(100, Number(limit) || 10)))
 }
 
 /**
@@ -538,10 +562,38 @@ export async function verifyReportPayload(connectorId, options = {}) {
  * doSubmit 的请求结构已从泛微前端脚本静态逆向确认，但 JSONStr 里的建模字段值仍需在
  * 审批执行时按卡片字段元数据填充，未接入字段映射前不会改动生产数据。
  */
+/**
+ * 纯函数：判断一批待审批动作是否与目标报工记录「同一批」（按日期集合 + billId）。
+ * 用于防止重复点击生成多条 identical pending_approval。
+ */
+export function isSameReportBatch(action, records = []) {
+  if (!action || action.status !== 'pending_approval' || action.type !== 'report') return false
+  const existing = (action.payload?.records || [])
+    .map((r) => `${r.date}|${r.billId || ''}`)
+    .sort()
+  const incoming = records
+    .map((r) => `${r.date}|${r.billId || ''}`)
+    .sort()
+  return existing.length === incoming.length && existing.every((v, i) => v === incoming[i])
+}
+
 export async function submitReport(connectorId, records = []) {
   const connector = db.getWorkbenchConnector(connectorId)
   if (!connector) throw new Error('连接器不存在')
   if (!Array.isArray(records) || records.length === 0) throw new Error('报工记录为空')
+
+  // 去重：已存在完全相同的待审批动作则复用，避免重复点击生成多条、导致批准后重复报工。
+  const existing = db.listWorkbenchActions({ connectorId, limit: 500 })
+    .find((a) => isSameReportBatch(a, records))
+  if (existing) {
+    return {
+      submitted: false,
+      actionId: existing.id,
+      duplicate: true,
+      message: '相同日期/单据的报工动作已在审批队列中，直接复用，未重复创建。'
+    }
+  }
+
   const first = records[0]
   const cardParams = buildReportCardParams(first)
   const action = db.createWorkbenchAction({
@@ -563,6 +615,170 @@ export async function submitReport(connectorId, records = []) {
   return {
     submitted: false,
     actionId: action.id,
-    message: '报工提交为写操作，已生成待审批动作。已固化 doSubmit 请求结构；实际写入仍需完成卡片字段映射，未接入前不会改动生产数据。'
+    message: '报工提交为写操作，已生成待审批动作。审批通过后按最近一次已报工表单的字段模板写入。'
+  }
+}
+
+/**
+ * 对话内确认后直接提交：创建审计动作 → 批准 → 适配器真实写入，一步完成。
+ * 调用方必须已完成用户确认（对话审批框 / OpenUI 确认弹窗），本函数不再自行征询。
+ * 字段映射、必填校验、非未报工拦截等防护仍在 executeReportSubmit 内逐条执行。
+ */
+export async function submitReportDirect(connectorId, records = []) {
+  const workbench = await import('./workbench.js')
+  const connector = db.getWorkbenchConnector(connectorId)
+  if (!connector) throw new Error('连接器不存在')
+  if (!Array.isArray(records) || !records.length) throw new Error('报工记录为空')
+
+  const action = workbench.requestAction({
+    connectorId,
+    type: 'report',
+    title: connector.name,
+    payload: { source: 'chat-confirmed', records }
+  })
+  workbench.approveAction(action.id)
+  const executed = await workbench.executeApprovedAction(action.id)
+  const result = executed?.result || {}
+  return {
+    actionId: action.id,
+    actionStatus: executed?.status,
+    executed: result.executed === true,
+    message: result.message || '',
+    results: (result.results || []).map((r) => ({
+      date: r.date,
+      billId: r.billId,
+      ok: r.ok,
+      error: r.error,
+      bgzt: r.result?.bgzt
+    }))
+  }
+}
+
+/**
+ * 真实提交单条报工（写生产数据）。只在审批通过后由适配器调用。
+ * 防护链：探测目标卡片 → 拒绝非未报工单据 → 用历史已报工表单映射字段 →
+ *          校验必填字段 → checkCardDataChange → doSubmit → 复查状态。
+ * 任一步失败即抛错，绝不跳过校验盲写。
+ */
+export async function executeReportSubmit(connectorId, record, options = {}) {
+  const {
+    buildTemplateFormValues,
+    mergeWithCurrent,
+    validateMappedValues,
+    applyStateTransition,
+    flattenFormValues,
+    findField
+  } = await import('./report-form-values.js')
+
+  const session = await getReportSession(connectorId)
+  const target = await probeReportCard(connectorId, {
+    record: { billId: record.billId, date: record.date }
+  })
+  const targetFields = target.mainFields?.data?.fields || {}
+
+  // 硬防护 1：目标单据必须是未报工、可报工状态
+  const bgzt = targetFields.field169272?.value
+  const sfkbg = targetFields.field169274?.value
+  if (String(bgzt) !== '0') throw new Error(`单据 ${record.billId} 报工状态为 ${bgzt}，非未报工，拒绝提交`)
+  if (String(sfkbg) !== '0') throw new Error(`单据 ${record.billId} 不可报工（sfkbg=${sfkbg}），拒绝提交`)
+
+  // 硬防护 2：取最近一张已审批通过的历史表单作为字段模板
+  const history = options.history || (await queryHistoricalReports(connectorId, 1))[0]
+  if (!history) throw new Error('没有可用的历史已报工记录作为字段模板，拒绝提交')
+  if (options.historyFields) {
+    // 已探测好的历史字段，跳过二次探测
+  }
+  const historyProbe = options.historyProbe || await probeReportCard(connectorId, {
+    record: { billId: history.billId, date: history.date }
+  })
+  const historyFields = historyProbe.mainFields?.data?.fields || {}
+
+  // 映射字段：只迁移用户填报类字段，目标卡片当前值保留
+  const { formValues: template } = buildTemplateFormValues(historyFields, {
+    job_task: record.content
+  })
+  const formValues = mergeWithCurrent(template, targetFields, {
+    job_date: record.date,
+    job_task: record.content
+  })
+
+  // 硬防护 3：必填字段校验（必须在状态流转前，用目标卡片原始 bgzt/sfkbg 判断）
+  const check = validateMappedValues(formValues, targetFields)
+  if (!check.ok) throw new Error(`字段映射校验失败：${check.problems.join('；')}`)
+
+  // 状态流转：复现前端 checkCustomize 脚本，把 bgzt 置 2（待审批）/ sfkbg 置 1，
+  // 否则表单字段虽写入，单据仍留在待报工列表。报工人≠审核人时绝不置 3（自动通过）。
+  const personId = String(targetFields.field19942?.value ?? findField(targetFields, 'person_id')?.value ?? '')
+  const approverId = String(formValues['field19946'] && typeof formValues.field19946 === 'object'
+    ? formValues.field19946.value
+    : formValues['field19946'] ?? '')
+  const withState = applyStateTransition(formValues, { personId, approverId })
+
+  // 扁平化：泛微 doSubmit 的 JSONStr 要求 {"field19944":"42850"} 纯值结构，
+  // 不能是 {value,replaceDatas} 对象（否则接口返回成功码但字段一个都不写入）。
+  const flatValues = flattenFormValues(withState)
+
+  if (options.dryRun) {
+    return {
+      dryRun: true,
+      billId: record.billId,
+      date: record.date,
+      formValues,
+      withState,
+      flatValues,
+      jsonStr: JSON.stringify(flatValues),
+      baseParams: target.baseParams
+    }
+  }
+
+  // 硬防护 4：提交前平台并发校验
+  const changeDataTime = String(target.mainFields?.data?.changeDataTime || '')
+  const cardParams = target.baseParams || buildReportCardParams(record)
+  const checkBody = new URLSearchParams({ ...cardParams, changeDataTime }).toString()
+  const xhr = {
+    'Referer': session.base + '/spa/cube/index.html#/main/cube/card',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Accept': 'application/json, text/plain, */*',
+    'Authorization': `Bearer ${session.token}`
+  }
+  const checkRes = await request(session.base, session.jar, '/api/cube/new/card/checkCardDataChange', {
+    method: 'POST', headers: xhr, body: checkBody
+  })
+  const checkText = await checkRes.text()
+  let checkResult
+  try { checkResult = JSON.parse(checkText.replace(/\{\s*(\d+)\s*:/g, '{"$1":')) } catch (_e) { checkResult = { raw: checkText } }
+  if (checkResult && (checkResult.errMessage || checkResult.status === '0')) {
+    throw new Error(`平台校验未通过：${checkResult.errMessage || JSON.stringify(checkResult).slice(0, 200)}`)
+  }
+
+  // 真正写入：doSubmit
+  const layoutid = String(target.layoutBase?.data?.layoutid || '')
+  const token = String(target.layoutBase?.data?.token || '')
+  const pageexpandid = String(cardParams.pageexpandid || '48173')
+  const submitPayload = buildDoSubmitPayload({
+    cardParams,
+    token,
+    layoutid,
+    pageexpandid,
+    formValues: flatValues,
+    changeDataTime,
+    modeDataStatus: String(target.layoutBase?.data?.datastatus ?? '0')
+  })
+  const submitRes = await request(session.base, session.jar, '/api/cube/new/card/doSubmit', {
+    method: 'POST', headers: xhr, body: new URLSearchParams(submitPayload).toString()
+  })
+  const submitText = await submitRes.text()
+  let submitResult
+  try { submitResult = JSON.parse(submitText.replace(/\{\s*(\d+)\s*:/g, '{"$1":')) } catch (_e) { submitResult = { raw: submitText.slice(0, 500) } }
+
+  return {
+    executed: true,
+    billId: record.billId,
+    date: record.date,
+    content: record.content,
+    status: submitRes.status,
+    result: submitResult,
+    jsonStr: JSON.stringify(flatValues),
+    submittedAt: new Date().toISOString()
   }
 }

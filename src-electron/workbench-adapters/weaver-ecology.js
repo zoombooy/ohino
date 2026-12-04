@@ -35,17 +35,30 @@ export const weaverEcologyAdapter = {
   },
 
   /**
-   * 报工写入：当前仅固化请求模板，未接字段映射。
-   * 审批通过后调用本方法，仍需返回 stub 结果，明确告诉用户尚未真正写入。
+   * 报工写入：审批通过后，按最近一次已报工表单的字段模板逐条提交。
+   * 每条 independently 执行，失败隔离，结果如实回报；任何校验失败都不会写入。
    */
   async executeAction(connector, action) {
     const records = action.payload?.records || []
+    if (!records.length) {
+      return { executed: false, stub: false, actionId: action.id, message: '动作中没有可提交的报工记录', results: [] }
+    }
+    const results = []
+    for (const record of records) {
+      try {
+        const r = await autopilot.executeReportSubmit(connector.id, record)
+        results.push({ date: record.date, billId: record.billId, ok: true, result: r })
+      } catch (e) {
+        results.push({ date: record.date, billId: record.billId, ok: false, error: e.message })
+      }
+    }
+    const okCount = results.filter((r) => r.ok).length
     return {
-      stub: true,
-      executed: false,
+      executed: okCount > 0,
+      stub: false,
       actionId: action.id,
-      message: '泛微报工写入的 doSubmit 请求结构已固化，但建模卡片字段映射尚未接入；已批准但未改动生产数据。',
-      records: records.length
+      message: `已提交 ${okCount}/${records.length} 条报工` + (okCount < records.length ? `，${records.length - okCount} 条失败（见结果）` : ''),
+      results
     }
   }
 }

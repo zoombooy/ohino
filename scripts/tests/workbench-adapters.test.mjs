@@ -75,15 +75,16 @@ test('审批后派发：stub 写入保持已批准状态、未命中适配器不
   const pending = workbench.requestAction({ connectorId: connector.id, type: 'claim' })
   await assert.rejects(() => workbench.executeApprovedAction(pending.id), /不允许执行/)
 
-  // 命中泛微适配器：executeAction 返回 stub，不真正写生产数据
+  // 命中泛微适配器：空记录时不写入，如实回报失败，不标记完成
   const oa = workbench.saveConnector({ name: '泛微OA', loginUrl: 'http://oa.example.com/wui/index.html' })
   const oaAction = workbench.requestAction({ connectorId: oa.id, type: 'report', payload: { records: [] } })
   workbench.approveAction(oaAction.id)
   const oaExecuted = await workbench.executeApprovedAction(oaAction.id)
   assert.equal(oaExecuted.status, 'approved')
-  assert.equal(oaExecuted.result.stub, true)
+  assert.equal(oaExecuted.result.stub, false)
   assert.equal(oaExecuted.result.adapterId, 'weaver-ecology')
   assert.equal(oaExecuted.result.executed, false)
+  assert.ok(oaExecuted.result.message.includes('没有可提交'))
 
   // 适配器列表可读
   const adapters = workbench.listSystemAdapters()

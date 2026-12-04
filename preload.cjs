@@ -78,9 +78,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'workbench_list_tasks',
       'workbench_sync_tasks',
       'workbench_query_reports',
+      'workbench_query_report_history',
+      'workbench_probe_report_card',
+      'workbench_verify_report',
+      'workbench_dryrun_report',
       'workbench_list_actions',
       'workbench_request_action',
       'workbench_submit_report_from_ui',
+      'workbench_submit_report_direct',
       'workbench_invoke_capability',
       'workbench_list_capabilities',
       'workbench_save_credential',
@@ -263,7 +268,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'obsidian-delete-source',
       'obsidian-test-connection',
       'obsidian-sync-now',
-      'obsidian-render-markdown'
+      'obsidian-render-markdown',
+      'inbox_get',
+      'inbox_ingest',
+      'inbox_load_sample',
+      'inbox_profile',
+      'inbox_feedback',
+      'inbox_clear'
     ]
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, ...args)
