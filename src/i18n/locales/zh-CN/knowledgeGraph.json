@@ -1,0 +1,96 @@
+{
+  "title": "知识洞察",
+  "embeddedTitle": "知识洞察",
+  "backToFiles": "返回文件",
+  "subtitle": "以文档为主体的本地知识探索 · 支持 PDF / Word / 表格 / 演示 / 文本 · 不访问外部系统",
+  "stats": {
+    "docs": "文档",
+    "concepts": "业务概念",
+    "chunks": "分块",
+    "facts": "事实",
+    "conflicts": "冲突"
+  },
+  "action": {
+    "refresh": "刷新",
+    "rebuild": "重建图谱",
+    "building": "重建中…"
+  },
+  "search": {
+    "placeholder": "搜索文档标题、摘要或概念…"
+  },
+  "graph": {
+    "title": "知识图谱",
+    "empty": "导入文档并建立索引后，这里会呈现文档与抽取概念的关联图谱。",
+    "hint": "点击概念筛选文档，点击文档查看细节",
+    "concepts": "概念",
+    "documents": "文档"
+  },
+  "filter": {
+    "all": "全部",
+    "pdf": "PDF",
+    "word": "Word",
+    "sheet": "表格",
+    "slide": "演示",
+    "text": "文本",
+    "other": "其他"
+  },
+  "card": {
+    "chunks": "{count} 个分块",
+    "tags": "抽取概念",
+    "noTags": "未抽取到概念",
+    "empty": "知识库中还没有文档",
+    "emptyHint": "在「知识库」中导入文档并建立索引后，这里会显示文档卡片。",
+    "loading": "正在加载知识库…"
+  },
+  "detail": {
+    "title": "文档详情",
+    "empty": "点击任意文档卡片，查看原文证据、抽取概念与关联文档",
+    "evidence": "原文证据",
+    "tags": "抽取的概念",
+    "related": "关联文档",
+    "noRelated": "暂无共享概念的关联文档",
+    "noTags": "暂无抽取概念，可重建图谱后重试",
+    "source": "来源路径",
+    "modified": "修改时间",
+    "chunks": "分块数"
+  },
+  "governance": {
+    "title": "知识治理",
+    "hint": "双时态事实 · 冲突检测 · 复核队列 · 决策账本（所有写入仅落本机）",
+    "status": "治理概览",
+    "openConflicts": "待复核",
+    "reviews": "复核记录",
+    "decisions": "决策账本",
+    "detect": "扫描冲突",
+    "detecting": "扫描中…",
+    "detected": "扫描完成：发现 {count} 个候选，新增 {created} 个",
+    "conflicts": "冲突候选",
+    "noConflicts": "暂无冲突候选，可点击「扫描冲突」重新检测",
+    "noDecisions": "暂无决策记录",
+    "noFacts": "暂无有效事实",
+    "acceptA": "采用前者",
+    "acceptB": "采用后者",
+    "dismiss": "忽略",
+    "factForm": "写入事实版本",
+    "subjectId": "主体节点 ID",
+    "predicate": "谓词",
+    "object": "事实值",
+    "validFrom": "生效时间",
+    "rationale": "说明",
+    "recordFact": "记录事实",
+    "merge": "实体合并",
+    "sourceIds": "源节点 ID（逗号分隔）",
+    "targetId": "目标节点 ID",
+    "mergeButton": "执行合并",
+    "ledger": "最近决策",
+    "facts": "当前有效事实",
+    "confirmReview": "确认复核此冲突？该操作只会修改本地知识库。",
+    "confirmMerge": "确认合并这些实体？只会修改本地图谱索引。",
+    "noPermission": "Agent 工具对此仅只读；写入必须由用户在界面确认。"
+  },
+  "tab": {
+    "graph": "文档浏览",
+    "governance": "治理"
+  },
+  "error": "加载失败：{message}"
+}

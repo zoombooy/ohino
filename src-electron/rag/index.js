@@ -550,6 +550,24 @@ export async function searchKnowledgeBase(query, kbName, kbCategoryId, topK = 10
     dedupedResults.push(result)
   }
 
+  // 9. 图谱增强：用查询词与命中片段找种子，补一跳/两跳路径与证据。
+  // 图谱是可选派生层，构建失败或没有命中都不影响原有向量检索结果。
+  let graphContext = ''
+  if (dedupedResults.length) {
+    try {
+      const { graphContextForText } = await import('../knowledge-graph/service.js')
+      const contextText = [
+        query,
+        ...dedupedResults.slice(0, 3).map(result => String(result.content || '').slice(0, 300))
+      ].join('\n')
+      graphContext = graphContextForText(contextText, { hops: 2, limit: 16, maxItems: 6 })
+      if (graphContext) console.log(`[RAG] 图谱增强命中，附加 ${graphContext.split('\n').length} 行路径`)
+    } catch (e) {
+      console.warn(`[RAG] 图谱增强跳过:`, e.message)
+    }
+  }
+
   console.log(`[RAG] ====== 检索结束，最终返回 ${dedupedResults.length} 条结果（去重前 ${finalResults.length} 条）======`)
-  return dedupedResults
+  // graphContext 只挂在首条结果上，避免每条结果重复同一段上下文
+  return dedupedResults.map((result, index) => ({ ...result, graphContext: index === 0 ? graphContext : '' }))
 }

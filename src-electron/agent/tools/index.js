@@ -13,6 +13,12 @@
 // 知识库检索工具
 import './builtin/knowledgeBase.js'
 
+// 本地知识图谱只读查询工具
+import './builtin/knowledgeGraphOps.js'
+
+// 本地知识治理只读工具（写操作只在界面显式确认后经 IPC 执行）
+import './builtin/knowledgeGovernanceOps.js'
+
 // 笔记操作工具（search/get/create/update）
 import './builtin/noteOps.js'
 

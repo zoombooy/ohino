@@ -1,6 +1,7 @@
 <template>
   <div class="knowledge-base">
     <KbSidebar
+      v-if="viewMode === 'files'"
       :collapsed="sidebarCollapsed"
       :is-resizing="isResizing"
       :sidebar-width="sidebarWidth"
@@ -21,12 +22,13 @@
     />
 
     <div
-      v-if="!sidebarCollapsed"
+      v-if="viewMode === 'files' && !sidebarCollapsed"
       class="sidebar-resize-handle"
       @mousedown="onResizeStart"
     ></div>
 
     <button
+      v-if="viewMode === 'files'"
       class="sidebar-toggle-btn"
       @click="toggleSidebar"
       :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
@@ -36,6 +38,7 @@
     </button>
 
     <KbMainContent
+      v-if="viewMode === 'files'"
       :selected-k-b="selectedKB"
       :sidebar-collapsed="sidebarCollapsed"
       :current-title="currentTitle"
@@ -54,6 +57,14 @@
       @open-file="openFile"
       @open-search-result="handleOpenSearchResult"
       @open-obsidian-sync="showObsidianDialog = true"
+      @open-insight="switchView('insight')"
+    />
+
+    <!-- 知识洞察：与文件管理共用「知识库」入口，不再单独占一个菜单/Tab -->
+    <KnowledgeGraphView
+      v-else
+      embedded
+      @back-to-files="switchView('files')"
     />
 
     <!-- 知识库右键菜单 -->
@@ -232,10 +243,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
 import KbSidebar from './components/KbSidebar.vue';
+import KnowledgeGraphView from './KnowledgeGraphView.vue';
 import KbMainContent from './components/KbMainContent.vue';
 import KbContextMenu from './components/KbContextMenu.vue';
 import NewFolderDialog from './components/NewFolderDialog.vue';
@@ -251,6 +264,19 @@ import { useContextMenu } from './composables/useContextMenu';
 const showDeleteConfirm = ref(false);
 const showObsidianDialog = ref(false);
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
+
+// 单一「知识库」入口：文件管理 / 知识洞察 两种视图就地切换，不再新增菜单或 Tab
+const viewMode = ref(route.query.view === 'insight' ? 'insight' : 'files');
+function switchView(mode) {
+  viewMode.value = mode;
+  router.replace({ path: '/knowledge', query: mode === 'insight' ? { view: 'insight' } : {} });
+}
+watch(() => route.query.view, value => {
+  viewMode.value = value === 'insight' ? 'insight' : 'files';
+});
+
 const deleteConfirmMessage = ref('');
 const pendingDeleteItem = ref(null);
 const pendingDeleteCategoryId = ref('');

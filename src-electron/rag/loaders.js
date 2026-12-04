@@ -174,7 +174,9 @@ async function loadDocxFile(filePath) {
 
 // 加载 XLS/XLSX 文件（使用 xlsx 库提取文本）
 async function loadExcelFile(filePath) {
-  const XLSX = await import('xlsx')
+  const xlsxModule = await import('xlsx')
+  // xlsx 是 CommonJS 包，ESM 动态导入时 API 挂在 default 上
+  const XLSX = xlsxModule.default?.readFile ? xlsxModule.default : xlsxModule
   const workbook = XLSX.readFile(filePath)
   const stat = fs.statSync(filePath)
   const docs = []
@@ -201,7 +203,25 @@ async function loadExcelFile(filePath) {
 // 加载 PPTX 文件（使用 officeparser 提取文本）
 async function loadPptxFile(filePath) {
   const officeparser = await import('officeparser')
-  const text = await officeparser.parseOfficeAsync(filePath)
+  // officeparser 暴露的是 parseOffice（返回 Promise），不存在 parseOfficeAsync
+  const parsed = await (officeparser.parseOffice || officeparser.default?.parseOffice)(filePath)
+  // 不同版本返回字符串、{ text } 或结构化 { content: [{ children: [{ text }] }] }
+  let text = ''
+  if (typeof parsed === 'string') {
+    text = parsed
+  } else if (typeof parsed?.text === 'string') {
+    text = parsed.text
+  } else {
+    const parts = []
+    const collect = node => {
+      if (!node || typeof node !== 'object') return
+      if (typeof node.text === 'string' && node.text.trim()) parts.push(node.text)
+      if (Array.isArray(node.children)) node.children.forEach(collect)
+      if (Array.isArray(node.content)) node.content.forEach(collect)
+    }
+    collect(parsed)
+    text = parts.join('\n')
+  }
   const stat = fs.statSync(filePath)
   return [new Document({
     pageContent: text,

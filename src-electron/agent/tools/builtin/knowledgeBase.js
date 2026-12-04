@@ -59,8 +59,10 @@ async function handler(args, ctx) {
       return `【知识片段 ${idx + 1}】${confidence}${source}\n${r.content}`
     }).join('\n\n')
 
-    ctx.logger.info(`[retrieve_knowledge] 检索返回 ${results.length} 条结果`)
-    return formatted
+    // 图谱扩展路径只附加一次，避免重复占上下文
+    const graphContext = results.find(r => r.graphContext)?.graphContext || ''
+    ctx.logger.info(`[retrieve_knowledge] 检索返回 ${results.length} 条结果${graphContext ? '，含图谱路径' : ''}`)
+    return graphContext ? `${formatted}\n\n${graphContext}` : formatted
   } catch (e) {
     ctx.logger.error(`[retrieve_knowledge] 检索失败: ${e.message}`)
     return `知识库检索失败: ${e.message}`
@@ -72,7 +74,7 @@ registerTool({
   name: 'retrieve_knowledge',
   description:
     '从用户的个人/本地知识库中检索相关文档、笔记或文件内容。' +
-    '当问题涉及知识库中可能有的特定信息时调用。' +
+    '当问题涉及知识库中可能有的特定信息时调用；结果可能附带“知识图谱扩展”路径，优先沿该路径解释概念、表字段与证据的关系。' +
     '注意：Agent 工作区目录不参与RAG检索。',
   schema,
   handler,

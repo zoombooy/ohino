@@ -1,0 +1,96 @@
+{
+  "title": "Knowledge insights",
+  "embeddedTitle": "Knowledge insights",
+  "backToFiles": "Back to files",
+  "subtitle": "Document-first local knowledge exploration · PDF / Word / Sheets / Slides / Text · No external access",
+  "stats": {
+    "docs": "Documents",
+    "concepts": "Concepts",
+    "chunks": "Chunks",
+    "facts": "Facts",
+    "conflicts": "Conflicts"
+  },
+  "action": {
+    "refresh": "Refresh",
+    "rebuild": "Rebuild graph",
+    "building": "Building…"
+  },
+  "search": {
+    "placeholder": "Search document titles, summaries or concepts…"
+  },
+  "graph": {
+    "title": "Knowledge graph",
+    "empty": "Import documents and build the index to see how documents connect to extracted concepts.",
+    "hint": "Click a concept to filter documents, click a document to inspect it",
+    "concepts": "Concepts",
+    "documents": "Documents"
+  },
+  "filter": {
+    "all": "All",
+    "pdf": "PDF",
+    "word": "Word",
+    "sheet": "Sheets",
+    "slide": "Slides",
+    "text": "Text",
+    "other": "Other"
+  },
+  "card": {
+    "chunks": "{count} chunks",
+    "tags": "Extracted concepts",
+    "noTags": "No concepts extracted",
+    "empty": "No documents in the knowledge base yet",
+    "emptyHint": "Import documents in the Knowledge view and build the index to see cards here.",
+    "loading": "Loading knowledge base…"
+  },
+  "detail": {
+    "title": "Document details",
+    "empty": "Select a document card to view source evidence, extracted concepts and related documents",
+    "evidence": "Source evidence",
+    "tags": "Extracted concepts",
+    "related": "Related documents",
+    "noRelated": "No related documents sharing concepts",
+    "noTags": "No extracted concepts; try rebuilding the graph",
+    "source": "Source path",
+    "modified": "Modified",
+    "chunks": "Chunks"
+  },
+  "governance": {
+    "title": "Knowledge governance",
+    "hint": "Bitemporal facts · conflict detection · review queue · decision ledger (local writes only)",
+    "status": "Governance overview",
+    "openConflicts": "Open",
+    "reviews": "Reviews",
+    "decisions": "Decisions",
+    "detect": "Scan conflicts",
+    "detecting": "Scanning…",
+    "detected": "Scan complete: {count} candidates, {created} new",
+    "conflicts": "Conflict candidates",
+    "noConflicts": "No conflict candidates; run a scan to detect",
+    "noDecisions": "No decisions yet",
+    "noFacts": "No active facts",
+    "acceptA": "Accept first",
+    "acceptB": "Accept second",
+    "dismiss": "Dismiss",
+    "factForm": "Record fact version",
+    "subjectId": "Subject node ID",
+    "predicate": "Predicate",
+    "object": "Fact value",
+    "validFrom": "Valid from",
+    "rationale": "Rationale",
+    "recordFact": "Record fact",
+    "merge": "Merge entities",
+    "sourceIds": "Source node IDs (comma separated)",
+    "targetId": "Target node ID",
+    "mergeButton": "Merge",
+    "ledger": "Recent decisions",
+    "facts": "Active facts",
+    "confirmReview": "Confirm reviewing this conflict? Only the local knowledge base will change.",
+    "confirmMerge": "Confirm merging these entities? Only the local graph index will change.",
+    "noPermission": "Agent tools are read-only here; writes require explicit user confirmation in the UI."
+  },
+  "tab": {
+    "graph": "Documents",
+    "governance": "Governance"
+  },
+  "error": "Failed to load: {message}"
+}

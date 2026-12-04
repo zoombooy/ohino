@@ -37,6 +37,8 @@ import { diagnose as flywheelDiagnose, runOptimization, promoteRun, rollbackRun 
 import * as workbench from './workbench.js'
 import * as workbenchAutopilot from './workbench-autopilot.js'
 import * as dataquery from './dataquery/service.js'
+import * as knowledgeGraph from './knowledge-graph/service.js'
+import * as knowledgeGovernance from './knowledge-graph/governance-service.js'
 import * as jdbcJars from './dataquery/jdbcJars.js'
 import { sanitizeReportUiAction } from './report-ui-actions.js'
 import { sanitizeCapabilityUiAction } from './workbench-capability-ui.js'
@@ -2118,6 +2120,76 @@ export function registerCommands(mainWindow) {
       console.error('[Automation] 手动执行任务失败:', error)
     })
     return { ok: true }
+  })
+
+  // ========== 本地知识图谱（派生索引，只读查询 + 显式重建） ==========
+  ipcMain.handle('knowledge_graph_status', () => {
+    try { return { success: true, ...knowledgeGraph.getKnowledgeGraphStatus() } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('knowledge_graph_query', (_event, args) => {
+    try { return { success: true, result: knowledgeGraph.queryKnowledgeGraph(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('knowledge_graph_visual', (_event, args) => {
+    try { return { success: true, result: knowledgeGraph.getKnowledgeGraphVisual(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('knowledge_graph_aliases', (_event, args) => {
+    try { return { success: true, result: knowledgeGraph.getKnowledgeGraphAliases(args?.nodeId || '') } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('knowledge_graph_rebuild', async (_event, args) => {
+    try {
+      const result = knowledgeGraph.rebuildKnowledgeGraph({ maxDocs: args?.maxDocs || 300 })
+      return { success: true, ...result }
+    } catch (e) { return { success: false, error: e.message } }
+  })
+
+  // ========== 文档知识库（只读浏览） ==========
+  ipcMain.handle('knowledge_docs_list', (_event, args) => {
+    try { return { success: true, result: knowledgeGraph.getDocumentLibrary(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('knowledge_docs_detail', (_event, args) => {
+    try { return { success: true, result: knowledgeGraph.getDocumentDetail(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  // ========== 知识治理（本地写入需界面显式确认，Agent 工具只读） ==========
+  ipcMain.handle('kg_governance_status', () => {
+    try { return { success: true, result: knowledgeGovernance.getGovernanceStatus() } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('kg_governance_query', (_event, args) => {
+    try { return { success: true, result: knowledgeGovernance.queryGovernance(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('kg_governance_detect', (_event, args) => {
+    try { return { success: true, result: knowledgeGovernance.detectGovernanceConflicts(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('kg_governance_record_fact', (_event, args) => {
+    try { return { success: true, result: knowledgeGovernance.recordFactVersion(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('kg_governance_review', (_event, args) => {
+    try { return { success: true, result: knowledgeGovernance.reviewConflict(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('kg_governance_merge', (_event, args) => {
+    try { return { success: true, result: knowledgeGovernance.mergeEntities(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
   })
 
   // ========== Agent 智能体相关命令 ==========

@@ -104,6 +104,9 @@ export async function restoreSession(router) {
     // 兼容旧命名（friday-N / /friday）的会话记录，统一规整为 ohino
     const tab = normalizeLegacyTab({ ...saved });
 
+    // 旧版独立「知识洞察」标签已合并进「知识库」，恢复会话时直接丢弃
+    if (tab.id === '/knowledge-graph' || tab.path === '/knowledge-graph') continue;
+
     // ohino 对话标签：直接恢复
     if (OHINO_TAB_RE.test(tab.id)) {
       restored.push(tab);

@@ -80,6 +80,16 @@ npm run electron:build:mac
 
 流水线：loaders（多格式解析）→ chunkers（父子分块）→ embeddings → vectorstore（Zvec）。多知识库向量统一存储，按 `kb_type` 区分，勿破坏该约定。
 
+### 本地知识图谱（src-electron/knowledge-graph/）
+
+图谱是由本地数据派生的只读索引，不替代向量检索：`model.js` 为纯函数（数据契约/构建/遍历），`service.js` 负责从智能问数元数据与 RAG `parent_docs` 重建并查询。SQLite 表为 `kg_nodes / kg_edges / kg_facts / kg_evidence / kg_aliases / kg_build_state`，写后必须 `saveDb()`；`replaceKgGraph('derived:local', graph)` 按来源整体替换以保证幂等。
+
+- 后端三层：业务术语（`dataquery_terms`）→ 物理表字段（`dataquery_tables/columns`）→ 证据（`parent_docs` / 已验证 SQL 示例）。关系为 `maps_to / contains / fk / supports / mentions`。
+- 硬约束：敏感列不建节点；agent 目录不参与构建；图谱证据不保存原始 SQL；不写外部系统，不改变审批门。
+- 检索入口：`searchKnowledgeBase` 在结果首条附加 `graphContext`，`retrieve_knowledge` 工具负责回灌 Agent 上下文；另有只读 `query_knowledge_graph` 工具与 `knowledge_graph_status / query / rebuild` IPC。
+- 可视化：单一「知识库」入口下，「知识洞察」视图左右并列文档卡片与图谱。图谱由 `document-cards.js` 的 `buildDocumentGraph()` 仅从文档抽取概念生成（文档—概念 / `mentions`），绝不混入问数元数据；用 `layout.js` 的 `radialLayout()` 绘制 SVG，不再引入 3D / WebGL / three.js。旧 `/knowledge-graph` 路径只重定向到 `/knowledge?view=insight`，不再单独占菜单或 Tab。
+- 治理：`governance.js`（纯函数）与 `governance-service.js`（本地 CRUD）实现双时态事实（validFrom/validTo/observedAt/supersededBy）、冲突检测、复核队列和决策账本，表为 `kg_conflicts / kg_reviews / kg_decisions`。Agent 侧 `query_kg_governance` 只读；复核、事实写入、实体合并只能由用户在界面确认后经 `kg_governance_*` IPC 执行，绝不回写外部系统。
+
 ### 智能问数子系统（src-electron/dataquery/）
 
 把业务数据库以“只读、受限、可审计”的方式接入对话。链路：`drivers/`（各数据库驱动）→ `sqlGuard.js`（SQL 护栏）→ `service.js`（流水线）→ `agent/tools/builtin/dataQueryOps.js`（8 个 `db_*` 工具）。管理页面在 `src/views/dataquery/`。

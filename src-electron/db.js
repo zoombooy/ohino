@@ -663,6 +663,155 @@ async function initDatabase() {
     // 列已存在，忽略
   }
   db.run('CREATE INDEX IF NOT EXISTS idx_dataquery_query_logs_ds ON dataquery_query_logs(datasourceId, createdAt)')
+
+  // ========== 本地知识图谱（knowledge graph） ==========
+  // 图谱是本地派生索引：节点/边/证据均可由问数元数据与 RAG 父块重建，不写入任何外部系统。
+  // kind: term / table / column / document / example / entity
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_nodes (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      label TEXT NOT NULL,
+      normalizedLabel TEXT NOT NULL,
+      source TEXT NOT NULL,
+      sourceId TEXT NOT NULL,
+      sourcePath TEXT,
+      datasourceId TEXT,
+      attrs TEXT NOT NULL DEFAULT '{}',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      UNIQUE(source, sourceId)
+    );
+  `)
+  // relation: maps_to / contains / fk / supports / synonym_of / mentions
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_edges (
+      id TEXT PRIMARY KEY,
+      fromId TEXT NOT NULL,
+      toId TEXT NOT NULL,
+      relation TEXT NOT NULL,
+      weight REAL NOT NULL DEFAULT 1,
+      source TEXT NOT NULL,
+      sourceId TEXT NOT NULL,
+      attrs TEXT NOT NULL DEFAULT '{}',
+      createdAt TEXT NOT NULL,
+      UNIQUE(fromId, relation, toId)
+    );
+  `)
+  // 双时态事实为后续治理预留（validFrom/validTo 为世界时间，observedAt 为系统认知时间），P0/P1 只建表不写入
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_facts (
+      id TEXT PRIMARY KEY,
+      subjectId TEXT NOT NULL,
+      predicate TEXT NOT NULL,
+      object TEXT NOT NULL,
+      objectId TEXT,
+      validFrom TEXT,
+      validTo TEXT,
+      observedAt TEXT,
+      supersededBy TEXT,
+      confidence REAL NOT NULL DEFAULT 1,
+      source TEXT NOT NULL,
+      sourceId TEXT NOT NULL,
+      attrs TEXT NOT NULL DEFAULT '{}',
+      createdAt TEXT NOT NULL
+    );
+  `)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_evidence (
+      id TEXT PRIMARY KEY,
+      targetType TEXT NOT NULL,
+      targetId TEXT NOT NULL,
+      evidenceType TEXT NOT NULL,
+      source TEXT NOT NULL,
+      sourceId TEXT NOT NULL,
+      sourcePath TEXT,
+      snippet TEXT,
+      metadata TEXT NOT NULL DEFAULT '{}',
+      createdAt TEXT NOT NULL
+    );
+  `)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_aliases (
+      id TEXT PRIMARY KEY,
+      nodeId TEXT NOT NULL,
+      alias TEXT NOT NULL,
+      normalizedAlias TEXT NOT NULL,
+      source TEXT NOT NULL,
+      sourceId TEXT NOT NULL,
+      createdAt TEXT NOT NULL
+    );
+  `)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_build_state (
+      source TEXT PRIMARY KEY,
+      lastBuiltAt TEXT,
+      nodeCount INTEGER NOT NULL DEFAULT 0,
+      edgeCount INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'never',
+      error TEXT
+    );
+  `)
+
+  // ========== 知识治理（本地，写操作需显式确认） ==========
+  // kg_facts 已是双时态：validFrom/validTo 表达"何时为真"，observedAt 表达"何时得知"，
+  // supersededBy 指向替代事实。冲突/复核/决策账本只存本地，不回写任何外部系统。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_conflicts (
+      id TEXT PRIMARY KEY,
+      subjectId TEXT NOT NULL,
+      predicate TEXT NOT NULL,
+      candidateA TEXT,
+      candidateB TEXT,
+      conflictType TEXT NOT NULL DEFAULT 'fact',
+      severity TEXT NOT NULL DEFAULT 'medium',
+      summary TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      detection TEXT NOT NULL DEFAULT '{}',
+      metadata TEXT NOT NULL DEFAULT '{}',
+      resolution TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      resolvedAt TEXT
+    );
+  `)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_reviews (
+      id TEXT PRIMARY KEY,
+      conflictId TEXT NOT NULL,
+      decision TEXT NOT NULL,
+      reviewer TEXT NOT NULL DEFAULT 'local-user',
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+  `)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS kg_decisions (
+      id TEXT PRIMARY KEY,
+      targetType TEXT NOT NULL,
+      targetId TEXT NOT NULL,
+      action TEXT NOT NULL,
+      rationale TEXT,
+      actor TEXT NOT NULL DEFAULT 'local-user',
+      metadata TEXT NOT NULL DEFAULT '{}',
+      createdAt TEXT NOT NULL
+    );
+  `)
+
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_nodes_kind ON kg_nodes(kind)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_nodes_source ON kg_nodes(source, sourceId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_nodes_label ON kg_nodes(normalizedLabel)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_edges_from ON kg_edges(fromId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_edges_to ON kg_edges(toId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_edges_source ON kg_edges(source, sourceId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_evidence_target ON kg_evidence(targetType, targetId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_aliases_alias ON kg_aliases(normalizedAlias)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_aliases_node ON kg_aliases(nodeId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_facts_subject ON kg_facts(subjectId, predicate)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_conflicts_status ON kg_conflicts(status, createdAt)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_reviews_conflict ON kg_reviews(conflictId)')
+  db.run('CREATE INDEX IF NOT EXISTS idx_kg_decisions_target ON kg_decisions(targetType, targetId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_messages_sessionId ON messages(sessionId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_notes_knowledgeBaseId ON notes(knowledgeBaseId)')
   db.run('CREATE INDEX IF NOT EXISTS idx_notes_notebookId ON notes(notebookId)')
@@ -2013,6 +2162,16 @@ export function deleteParentDocsBySourcePath(sourcePath) {
   saveDb()
 }
 
+/** 图谱构建用：分页读取父块，不加载全文以外的向量数据 */
+export function listParentDocs({ sourcePath, limit = 500, offset = 0 } = {}) {
+  const clauses = []
+  const params = []
+  if (sourcePath) { clauses.push('source_path = ?'); params.push(String(sourcePath)) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 1000)), Math.max(0, offset))
+  return queryAll(`SELECT * FROM parent_docs ${where} ORDER BY source_path ASC LIMIT ? OFFSET ?`, params)
+}
+
 // 删除某个知识库类型下所有父块（通过 source_path 前缀匹配）
 export function deleteParentDocsByKbType(kbType, kbRootPath) {
   db.run(
@@ -2581,4 +2740,506 @@ export function listDataqueryAdoptableQueries({ datasourceId, limit = 50 } = {})
     if (result.length >= limit) break
   }
   return result
+}
+
+// ---------- 本地知识图谱 ----------
+
+function mapKgNode(row) {
+  if (!row) return row
+  return { ...row, attrs: parseJsonObjectField(row.attrs), enabled: !!row.enabled }
+}
+
+function mapKgEdge(row) {
+  if (!row) return row
+  return { ...row, attrs: parseJsonObjectField(row.attrs), weight: Number(row.weight) || 0 }
+}
+
+function mapKgEvidence(row) {
+  if (!row) return row
+  return { ...row, metadata: parseJsonObjectField(row.metadata) }
+}
+
+function mapKgFact(row) {
+  if (!row) return row
+  return { ...row, attrs: parseJsonObjectField(row.attrs), confidence: Number(row.confidence) || 0 }
+}
+
+function existingKgCreatedAt(table, id, source, sourceId) {
+  const row = queryOne(`SELECT createdAt FROM ${table} WHERE id = ? OR (source = ? AND sourceId = ?)`, [id, source, sourceId])
+  return row ? row.createdAt : nowISO()
+}
+
+/** 写入/更新图谱节点；createdAt 在重建时保持稳定 */
+export function upsertKgNode(node = {}) {
+  if (!node.id || !node.kind || !node.label || !node.source || node.sourceId === undefined || node.sourceId === null) {
+    throw new Error('kg node 缺少 id/kind/label/source/sourceId')
+  }
+  const now = nowISO()
+  const createdAt = existingKgCreatedAt('kg_nodes', node.id, node.source, String(node.sourceId))
+  db.run(
+    `INSERT OR REPLACE INTO kg_nodes
+      (id, kind, label, normalizedLabel, source, sourceId, sourcePath, datasourceId, attrs, enabled, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      String(node.id), String(node.kind), String(node.label),
+      String(node.normalizedLabel || String(node.label).toLowerCase()),
+      String(node.source), String(node.sourceId), node.sourcePath || null, node.datasourceId || null,
+      JSON.stringify(node.attrs || {}), node.enabled === false ? 0 : 1, createdAt, now
+    ]
+  )
+  saveDb()
+  return mapKgNode(queryOne('SELECT * FROM kg_nodes WHERE id = ?', [String(node.id)]))
+}
+
+export function getKgNode(id) {
+  return mapKgNode(queryOne('SELECT * FROM kg_nodes WHERE id = ?', [String(id || '')]))
+}
+
+export function listKgNodes({ kind, source, datasourceId, search, limit = 100, offset = 0 } = {}) {
+  const clauses = []
+  const params = []
+  if (kind) { clauses.push('kind = ?'); params.push(String(kind)) }
+  if (source) { clauses.push('source = ?'); params.push(String(source)) }
+  if (datasourceId) { clauses.push('datasourceId = ?'); params.push(String(datasourceId)) }
+  if (search) { clauses.push('(label LIKE ? OR normalizedLabel LIKE ?)'); params.push(`%${search}%`, `%${search}%`) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 500)), Math.max(0, offset))
+  return queryAll(`SELECT * FROM kg_nodes ${where} ORDER BY kind ASC, label ASC LIMIT ? OFFSET ?`, params).map(mapKgNode)
+}
+
+/** 按别名/名称解析节点：同时匹配 kg_aliases 与节点自身的归一化名称 */
+export function findKgNodesByAlias(alias) {
+  const key = String(alias || '').trim().toLowerCase()
+  if (!key) return []
+  const rows = queryAll(
+    `SELECT n.* FROM kg_nodes n
+      LEFT JOIN kg_aliases a ON a.nodeId = n.id
+      WHERE n.normalizedLabel = ? OR a.normalizedAlias = ?
+      ORDER BY (n.normalizedLabel = ?) DESC, n.kind ASC`,
+    [key, key, key]
+  )
+  const seen = new Set()
+  return rows.filter(row => {
+    if (seen.has(row.id)) return false
+    seen.add(row.id)
+    return true
+  }).map(mapKgNode)
+}
+
+/**
+ * 在归一化文本中查找被提及的图谱节点（别名 / 名称包含匹配）。
+ * 直接从 SQL 侧筛选，避免大图谱被前端分页上限截断。
+ */
+export function findKgNodesByText(normalizedText, limit = 12) {
+  const text = String(normalizedText || '').trim()
+  if (!text) return []
+  const rows = queryAll(
+    `SELECT DISTINCT n.* FROM kg_nodes n
+      LEFT JOIN kg_aliases a ON a.nodeId = n.id
+      WHERE (n.normalizedLabel <> '' AND instr(?, n.normalizedLabel) > 0)
+         OR (a.normalizedAlias <> '' AND instr(?, a.normalizedAlias) > 0)
+      ORDER BY n.kind ASC, n.label ASC
+      LIMIT ?`,
+    [text, text, Math.max(1, Math.min(limit, 100))]
+  )
+  return rows.map(mapKgNode)
+}
+
+export function upsertKgEdge(edge = {}) {
+  if (!edge.fromId || !edge.toId || !edge.relation || !edge.source || edge.sourceId === undefined || edge.sourceId === null) {
+    throw new Error('kg edge 缺少 fromId/toId/relation/source/sourceId')
+  }
+  const createdAt = existingKgCreatedAt('kg_edges', edge.id || '', edge.source, String(edge.sourceId))
+  const id = String(edge.id || `${edge.fromId}|${edge.relation}|${edge.toId}`)
+  db.run(
+    `INSERT OR REPLACE INTO kg_edges
+      (id, fromId, toId, relation, weight, source, sourceId, attrs, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, String(edge.fromId), String(edge.toId), String(edge.relation),
+      Number.isFinite(edge.weight) ? edge.weight : 1,
+      String(edge.source), String(edge.sourceId), JSON.stringify(edge.attrs || {}), createdAt
+    ]
+  )
+  saveDb()
+  return mapKgEdge(queryOne('SELECT * FROM kg_edges WHERE id = ?', [id]))
+}
+
+export function listKgEdges({ fromId, toId, relation, source, sourceId, limit = 200 } = {}) {
+  const clauses = []
+  const params = []
+  if (fromId) { clauses.push('fromId = ?'); params.push(String(fromId)) }
+  if (toId) { clauses.push('toId = ?'); params.push(String(toId)) }
+  if (relation) { clauses.push('relation = ?'); params.push(String(relation)) }
+  if (source) { clauses.push('source = ?'); params.push(String(source)) }
+  if (sourceId) { clauses.push('sourceId = ?'); params.push(String(sourceId)) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 1000)))
+  return queryAll(`SELECT * FROM kg_edges ${where} ORDER BY relation ASC, fromId ASC LIMIT ?`, params).map(mapKgEdge)
+}
+
+/** 只读：按关系类型批量取边，供可视化一次性构建概念—表—字段结构 */
+export function listKgEdgesByRelation(relation, limit = 10000) {
+  const rows = queryAll(
+    'SELECT * FROM kg_edges WHERE relation = ? ORDER BY fromId ASC, toId ASC LIMIT ?',
+    [String(relation || ''), Math.max(1, Math.min(limit, 20000))]
+  )
+  return rows.map(mapKgEdge)
+}
+
+/** 只读：按节点 ID 集合取它们之间/相邻的全部边，供图谱可视化一次加载局部子图 */
+export function listKgEdgesForNodes(nodeIds = [], limit = 600) {
+  const ids = [...new Set((Array.isArray(nodeIds) ? nodeIds : []).map(id => String(id)).filter(Boolean))]
+  if (!ids.length) return []
+  const cap = Math.max(1, Math.min(limit, 2000))
+  // SQLite 变量上限通常在 999 附近，分批查询后在 JS 合并去重
+  const found = new Map()
+  for (let i = 0; i < ids.length; i += 400) {
+    const batch = ids.slice(i, i + 400)
+    const placeholders = batch.map(() => '?').join(',')
+    const rows = queryAll(
+      `SELECT * FROM kg_edges WHERE fromId IN (${placeholders}) OR toId IN (${placeholders})
+        ORDER BY relation ASC, fromId ASC LIMIT ?`,
+      [...batch, ...batch, cap]
+    )
+    for (const row of rows) found.set(row.id, mapKgEdge(row))
+    if (found.size >= cap) break
+  }
+  return [...found.values()].slice(0, cap)
+}
+
+export function upsertKgEvidence(evidence = {}) {
+  if (!evidence.targetType || !evidence.targetId || !evidence.source || evidence.sourceId === undefined || evidence.sourceId === null) {
+    throw new Error('kg evidence 缺少 targetType/targetId/source/sourceId')
+  }
+  const id = String(evidence.id || `${evidence.targetType}|${evidence.targetId}|${evidence.source}|${evidence.sourceId}`)
+  const createdAt = existingKgCreatedAt('kg_evidence', id, evidence.source, String(evidence.sourceId))
+  db.run(
+    `INSERT OR REPLACE INTO kg_evidence
+      (id, targetType, targetId, evidenceType, source, sourceId, sourcePath, snippet, metadata, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, String(evidence.targetType), String(evidence.targetId), String(evidence.evidenceType || 'reference'),
+      String(evidence.source), String(evidence.sourceId), evidence.sourcePath || null,
+      evidence.snippet || null, JSON.stringify(evidence.metadata || {}), createdAt
+    ]
+  )
+  saveDb()
+  return mapKgEvidence(queryOne('SELECT * FROM kg_evidence WHERE id = ?', [id]))
+}
+
+export function listKgEvidence({ targetType, targetId, source, sourceId, limit = 100 } = {}) {
+  const clauses = []
+  const params = []
+  if (targetType) { clauses.push('targetType = ?'); params.push(String(targetType)) }
+  if (targetId) { clauses.push('targetId = ?'); params.push(String(targetId)) }
+  if (source) { clauses.push('source = ?'); params.push(String(source)) }
+  if (sourceId) { clauses.push('sourceId = ?'); params.push(String(sourceId)) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 500)))
+  return queryAll(`SELECT * FROM kg_evidence ${where} ORDER BY createdAt DESC LIMIT ?`, params).map(mapKgEvidence)
+}
+
+export function upsertKgAlias(alias = {}) {
+  if (!alias.nodeId || !alias.alias || !alias.source || alias.sourceId === undefined || alias.sourceId === null) {
+    throw new Error('kg alias 缺少 nodeId/alias/source/sourceId')
+  }
+  const id = String(alias.id || `${alias.nodeId}|${String(alias.alias).toLowerCase()}|${alias.source}`)
+  db.run(
+    `INSERT OR REPLACE INTO kg_aliases (id, nodeId, alias, normalizedAlias, source, sourceId, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, String(alias.nodeId), String(alias.alias), String(alias.alias).trim().toLowerCase(),
+      String(alias.source), String(alias.sourceId), nowISO()
+    ]
+  )
+  saveDb()
+  return queryOne('SELECT * FROM kg_aliases WHERE id = ?', [id])
+}
+
+export function listKgAliases({ nodeId, alias, limit = 200 } = {}) {
+  const clauses = []
+  const params = []
+  if (nodeId) { clauses.push('nodeId = ?'); params.push(String(nodeId)) }
+  if (alias) { clauses.push('normalizedAlias = ?'); params.push(String(alias).trim().toLowerCase()) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 500)))
+  return queryAll(`SELECT * FROM kg_aliases ${where} ORDER BY alias ASC LIMIT ?`, params)
+}
+
+export function listKgFacts({ subjectId, predicate, source, objectId, activeOnly, validAt, observedBefore, limit = 200 } = {}) {
+  const clauses = []
+  const params = []
+  if (subjectId) { clauses.push('subjectId = ?'); params.push(String(subjectId)) }
+  if (predicate) { clauses.push('predicate = ?'); params.push(String(predicate)) }
+  if (source) { clauses.push('source = ?'); params.push(String(source)) }
+  if (objectId) { clauses.push('objectId = ?'); params.push(String(objectId)) }
+  if (activeOnly) { clauses.push('validTo IS NULL AND supersededBy IS NULL') }
+  if (validAt) { clauses.push('(validFrom IS NULL OR validFrom <= ?) AND (validTo IS NULL OR validTo > ?)'); params.push(String(validAt), String(validAt)) }
+  if (observedBefore) { clauses.push('(observedAt IS NULL OR observedAt <= ?)'); params.push(String(observedBefore)) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 500)))
+  return queryAll(`SELECT * FROM kg_facts ${where} ORDER BY createdAt DESC LIMIT ?`, params).map(mapKgFact)
+}
+
+/** 写入一条治理事实；双时态字段由调用方显式给出（世界时间 / 认知时间） */
+export function upsertKgFact(fact = {}) {
+  if (!fact.id || !fact.subjectId || !fact.predicate || !fact.object || !fact.source) {
+    throw new Error('kg fact 缺少 id/subjectId/predicate/object/source')
+  }
+  const id = String(fact.id)
+  const createdAt = existingKgCreatedAt('kg_facts', id, fact.source, String(fact.sourceId ?? ''))
+  db.run(
+    `INSERT OR REPLACE INTO kg_facts
+      (id, subjectId, predicate, object, objectId, validFrom, validTo, observedAt, supersededBy,
+       confidence, source, sourceId, attrs, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, String(fact.subjectId), String(fact.predicate), String(fact.object), fact.objectId || null,
+      fact.validFrom || null, fact.validTo || null, fact.observedAt || null, fact.supersededBy || null,
+      Number.isFinite(fact.confidence) ? fact.confidence : 1,
+      String(fact.source), String(fact.sourceId ?? ''), JSON.stringify(fact.attrs || {}), createdAt
+    ]
+  )
+  saveDb()
+  return mapKgFact(queryOne('SELECT * FROM kg_facts WHERE id = ?', [id]))
+}
+
+/** 把某条事实标记为被替代：validTo 为世界时间终点，supersededBy 指向新事实 */
+export function supersedeKgFact(id, { validTo, supersededBy } = {}) {
+  const row = queryOne('SELECT * FROM kg_facts WHERE id = ?', [String(id || '')])
+  if (!row) return null
+  db.run('UPDATE kg_facts SET validTo = ?, supersededBy = ? WHERE id = ?', [
+    validTo || nowISO(), supersededBy || null, String(id)
+  ])
+  saveDb()
+  return mapKgFact(queryOne('SELECT * FROM kg_facts WHERE id = ?', [String(id)]))
+}
+
+function mapKgConflict(row) {
+  if (!row) return row
+  return { ...row, detection: parseJsonObjectField(row.detection), metadata: parseJsonObjectField(row.metadata) }
+}
+
+export function upsertKgConflict(conflict = {}) {
+  if (!conflict.id || !conflict.subjectId || !conflict.predicate) {
+    throw new Error('kg conflict 缺少 id/subjectId/predicate')
+  }
+  const id = String(conflict.id)
+  const existing = queryOne('SELECT createdAt FROM kg_conflicts WHERE id = ?', [id])
+  const now = nowISO()
+  db.run(
+    `INSERT OR REPLACE INTO kg_conflicts
+      (id, subjectId, predicate, candidateA, candidateB, conflictType, severity, summary,
+       status, detection, metadata, resolution, createdAt, updatedAt, resolvedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, String(conflict.subjectId), String(conflict.predicate),
+      conflict.candidateA || null, conflict.candidateB || null,
+      String(conflict.conflictType || 'fact'), String(conflict.severity || 'medium'),
+      conflict.summary || null, String(conflict.status || 'open'),
+      JSON.stringify(conflict.detection || {}), JSON.stringify(conflict.metadata || {}),
+      conflict.resolution || null, existing?.createdAt || now, now, conflict.resolvedAt || null
+    ]
+  )
+  saveDb()
+  return mapKgConflict(queryOne('SELECT * FROM kg_conflicts WHERE id = ?', [id]))
+}
+
+export function listKgConflicts({ status, subjectId, predicate, limit = 200 } = {}) {
+  const clauses = []
+  const params = []
+  if (status) { clauses.push('status = ?'); params.push(String(status)) }
+  if (subjectId) { clauses.push('subjectId = ?'); params.push(String(subjectId)) }
+  if (predicate) { clauses.push('predicate = ?'); params.push(String(predicate)) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 500)))
+  return queryAll(`SELECT * FROM kg_conflicts ${where} ORDER BY createdAt DESC LIMIT ?`, params).map(mapKgConflict)
+}
+
+export function getKgConflict(id) {
+  return mapKgConflict(queryOne('SELECT * FROM kg_conflicts WHERE id = ?', [String(id || '')]))
+}
+
+export function upsertKgReview(review = {}) {
+  if (!review.id || !review.conflictId || !review.decision) {
+    throw new Error('kg review 缺少 id/conflictId/decision')
+  }
+  const id = String(review.id)
+  db.run(
+    `INSERT OR REPLACE INTO kg_reviews (id, conflictId, decision, reviewer, note, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?)`,
+    [id, String(review.conflictId), String(review.decision), String(review.reviewer || 'local-user'), review.note || null, nowISO()]
+  )
+  saveDb()
+  return queryOne('SELECT * FROM kg_reviews WHERE id = ?', [id])
+}
+
+export function listKgReviews({ conflictId, limit = 200 } = {}) {
+  const params = []
+  const where = conflictId ? 'WHERE conflictId = ?' : ''
+  if (conflictId) params.push(String(conflictId))
+  params.push(Math.max(1, Math.min(limit, 500)))
+  return queryAll(`SELECT * FROM kg_reviews ${where} ORDER BY createdAt DESC LIMIT ?`, params)
+}
+
+export function upsertKgDecision(decision = {}) {
+  if (!decision.id || !decision.targetType || !decision.targetId || !decision.action) {
+    throw new Error('kg decision 缺少 id/targetType/targetId/action')
+  }
+  const id = String(decision.id)
+  db.run(
+    `INSERT OR REPLACE INTO kg_decisions
+      (id, targetType, targetId, action, rationale, actor, metadata, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, String(decision.targetType), String(decision.targetId), String(decision.action),
+      decision.rationale || null, String(decision.actor || 'local-user'),
+      JSON.stringify(decision.metadata || {}), nowISO()
+    ]
+  )
+  saveDb()
+  return queryOne('SELECT * FROM kg_decisions WHERE id = ?', [id])
+}
+
+export function listKgDecisions({ targetType, targetId, action, limit = 200 } = {}) {
+  const clauses = []
+  const params = []
+  if (targetType) { clauses.push('targetType = ?'); params.push(String(targetType)) }
+  if (targetId) { clauses.push('targetId = ?'); params.push(String(targetId)) }
+  if (action) { clauses.push('action = ?'); params.push(String(action)) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  params.push(Math.max(1, Math.min(limit, 500)))
+  return queryAll(`SELECT * FROM kg_decisions ${where} ORDER BY createdAt DESC LIMIT ?`, params)
+    .map(row => ({ ...row, metadata: parseJsonObjectField(row.metadata) }))
+}
+
+/**
+ * 按来源整体重建图谱切片。所有来源相同的数据一次事务替换，保证重建幂等。
+ * 节点 ID 由调用方按 source+sourceId 稳定生成，避免别名漂移。
+ */
+export function replaceKgGraph(graphSource, graph = {}) {
+  const source = String(graphSource || '')
+  if (!source) throw new Error('replaceKgGraph 缺少 graphSource')
+  const nodes = Array.isArray(graph.nodes) ? graph.nodes : []
+  const edges = Array.isArray(graph.edges) ? graph.edges : []
+  const evidence = Array.isArray(graph.evidence) ? graph.evidence : []
+  const aliases = Array.isArray(graph.aliases) ? graph.aliases : []
+  const facts = Array.isArray(graph.facts) ? graph.facts : []
+  const now = nowISO()
+
+  db.exec('BEGIN TRANSACTION')
+  try {
+    for (const table of ['kg_aliases', 'kg_evidence', 'kg_edges', 'kg_facts', 'kg_nodes']) {
+      db.run(`DELETE FROM ${table} WHERE source = ?`, [source])
+    }
+    for (const node of nodes) {
+      db.run(
+        `INSERT OR REPLACE INTO kg_nodes
+          (id, kind, label, normalizedLabel, source, sourceId, sourcePath, datasourceId, attrs, enabled, createdAt, updatedAt)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(node.id), String(node.kind), String(node.label),
+          String(node.normalizedLabel || String(node.label).toLowerCase()),
+          source, String(node.sourceId), node.sourcePath || null, node.datasourceId || null,
+          JSON.stringify(node.attrs || {}), node.enabled === false ? 0 : 1, now, now
+        ]
+      )
+    }
+    for (const edge of edges) {
+      db.run(
+        `INSERT OR REPLACE INTO kg_edges (id, fromId, toId, relation, weight, source, sourceId, attrs, createdAt)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(edge.id || `${edge.fromId}|${edge.relation}|${edge.toId}`),
+          String(edge.fromId), String(edge.toId), String(edge.relation),
+          Number.isFinite(edge.weight) ? edge.weight : 1,
+          source, String(edge.sourceId ?? ''), JSON.stringify(edge.attrs || {}), now
+        ]
+      )
+    }
+    for (const item of evidence) {
+      db.run(
+        `INSERT OR REPLACE INTO kg_evidence
+          (id, targetType, targetId, evidenceType, source, sourceId, sourcePath, snippet, metadata, createdAt)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(item.id || `${item.targetType}|${item.targetId}|${item.source || ''}|${item.sourceId || ''}`),
+          String(item.targetType), String(item.targetId), String(item.evidenceType || 'reference'),
+          source, String(item.sourceId ?? ''), item.sourcePath || null, item.snippet || null,
+          JSON.stringify(item.metadata || {}), now
+        ]
+      )
+    }
+    for (const item of aliases) {
+      db.run(
+        `INSERT OR REPLACE INTO kg_aliases (id, nodeId, alias, normalizedAlias, source, sourceId, createdAt)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(item.id || `${item.nodeId}|${String(item.alias).toLowerCase()}|${source}`),
+          String(item.nodeId), String(item.alias), String(item.alias).trim().toLowerCase(),
+          source, String(item.sourceId ?? ''), now
+        ]
+      )
+    }
+    for (const item of facts) {
+      db.run(
+        `INSERT OR REPLACE INTO kg_facts
+          (id, subjectId, predicate, object, objectId, validFrom, validTo, observedAt, supersededBy, confidence, source, sourceId, attrs, createdAt)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(item.id || `${item.subjectId}|${item.predicate}|${item.object}|${source}`),
+          String(item.subjectId), String(item.predicate), String(item.object), item.objectId || null,
+          item.validFrom || null, item.validTo || null, item.observedAt || null, item.supersededBy || null,
+          Number.isFinite(item.confidence) ? item.confidence : 1,
+          source, String(item.sourceId ?? ''), JSON.stringify(item.attrs || {}), now
+        ]
+      )
+    }
+    db.run(
+      `INSERT OR REPLACE INTO kg_build_state (source, lastBuiltAt, nodeCount, edgeCount, status, error)
+        VALUES (?, ?, ?, ?, 'ok', NULL)`,
+      [source, now, nodes.length, edges.length]
+    )
+    db.exec('COMMIT')
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
+  saveDb()
+  return { source, nodes: nodes.length, edges: edges.length, evidence: evidence.length, aliases: aliases.length, facts: facts.length }
+}
+
+export function getKgBuildState(source) {
+  return queryOne('SELECT * FROM kg_build_state WHERE source = ?', [String(source || '')])
+}
+
+export function setKgBuildState(source, patch = {}) {
+  const key = String(source || '')
+  const existing = getKgBuildState(key) || {}
+  db.run(
+    `INSERT OR REPLACE INTO kg_build_state (source, lastBuiltAt, nodeCount, edgeCount, status, error)
+      VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      key,
+      patch.lastBuiltAt ?? existing.lastBuiltAt ?? null,
+      patch.nodeCount ?? existing.nodeCount ?? 0,
+      patch.edgeCount ?? existing.edgeCount ?? 0,
+      patch.status ?? existing.status ?? 'never',
+      patch.error ?? existing.error ?? null
+    ]
+  )
+  saveDb()
+  return getKgBuildState(key)
+}
+
+export function getKgStats() {
+  const count = table => (queryOne(`SELECT COUNT(*) AS c FROM ${table}`)?.c || 0)
+  return {
+    nodes: count('kg_nodes'),
+    edges: count('kg_edges'),
+    facts: count('kg_facts'),
+    evidence: count('kg_evidence'),
+    aliases: count('kg_aliases')
+  }
 }

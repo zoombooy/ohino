@@ -65,6 +65,11 @@ export const routes = [
     component: () => import('@/views/dataquery/DataQueryView.vue')
   },
   {
+    // 兼容旧路径：知识洞察已合并进「知识库」页面，不再单独占一个菜单/Tab
+    path: '/knowledge-graph',
+    redirect: '/knowledge?view=insight'
+  },
+  {
     path: '/harness',
     name: 'harness',
     component: DeepSeekHarness

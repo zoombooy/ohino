@@ -27,6 +27,14 @@
         <h1 v-else class="page-title">{{ currentTitle }}</h1>
       </div>
       <div class="header-right">
+        <div class="tooltip-btn" data-tooltip="知识洞察">
+          <button class="icon-btn" @click="$emit('open-insight')" title="知识洞察">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path>
+              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"></path>
+            </svg>
+          </button>
+        </div>
         <div class="tooltip-btn" data-tooltip="Obsidian WebDAV">
           <button class="icon-btn" @click="$emit('open-obsidian-sync')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -424,7 +432,8 @@ const emit = defineEmits([
   'show-file-item-context-menu',
   'open-file',
   'open-search-result',
-  'open-obsidian-sync'
+  'open-obsidian-sync',
+  'open-insight'
 ]);
 
 const fileGridRef = ref(null);
