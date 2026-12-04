@@ -83,3 +83,19 @@ test('文件类型标签与分组覆盖知识库支持格式', () => {
   assert.equal(fileTypeGroup('epub'), 'text')
   assert.equal(fileTypeLabel('', '报告.UNKNOWN'), 'UNKNO')
 })
+
+test('检索模式：局部只匹配文档文本、全局按概念扩展、混合取并集', () => {
+  const demo = [
+    { id: 'a', title: 'A.pdf', summary: '年度巡检安排', sourcePath: 'a.pdf', group: 'pdf', tags: [{ id: 'c1', name: '缺陷' }] },
+    { id: 'b', title: 'B.pdf', summary: '缺陷处理流程', sourcePath: 'b.pdf', group: 'pdf', tags: [] },
+    { id: 'c', title: 'C.pdf', summary: '其他内容', sourcePath: 'c.pdf', group: 'pdf', tags: [{ id: 'c1', name: '缺陷' }] }
+  ]
+  const ids = items => items.map(item => item.id).sort()
+  assert.deepEqual(ids(filterCards(demo, { keyword: '缺陷', mode: 'local' })), ['b'])
+  assert.deepEqual(ids(filterCards(demo, { keyword: '缺陷', mode: 'global' })), ['a', 'c'])
+  assert.deepEqual(ids(filterCards(demo, { keyword: '缺陷', mode: 'hybrid' })), ['a', 'b', 'c'])
+  // 默认仍是混合，保持旧调用兼容
+  assert.deepEqual(ids(filterCards(demo, { keyword: '缺陷' })), ['a', 'b', 'c'])
+  // 类型筛选在三种模式下都生效
+  assert.equal(filterCards(demo, { keyword: '缺陷', mode: 'hybrid', group: 'word' }).length, 0)
+})

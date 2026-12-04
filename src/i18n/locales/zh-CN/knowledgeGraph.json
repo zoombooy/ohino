@@ -13,10 +13,25 @@
   "action": {
     "refresh": "刷新",
     "rebuild": "重建图谱",
-    "building": "重建中…"
+    "building": "重建中…",
+    "export": "导出 Markdown"
   },
   "search": {
-    "placeholder": "搜索文档标题、摘要或概念…"
+    "placeholder": "搜索文档标题、摘要或概念…",
+    "mode": {
+      "hybrid": "混合检索",
+      "local": "局部检索",
+      "global": "全局检索",
+      "hint": "局部只匹配文档文本，全局按概念扩展，混合取两者并集"
+    }
+  },
+  "index": {
+    "ok": "索引正常 · 更换 Embedding 模型时会自动重建",
+    "unconfigured": "尚未配置 Embedding 模型，请到模型设置中添加",
+    "empty": "尚未建立向量索引，导入文档后自动创建",
+    "model_changed": "Embedding 模型已变更，下次检索时会自动清理并重建索引",
+    "files": "文件",
+    "chunks": "父块"
   },
   "graph": {
     "title": "知识图谱",
@@ -52,7 +67,14 @@
     "noTags": "暂无抽取概念，可重建图谱后重试",
     "source": "来源路径",
     "modified": "修改时间",
-    "chunks": "分块数"
+    "chunks": "分块数",
+    "openSource": "点击打开原文",
+    "factHistory": "事实失效历史",
+    "active": "生效",
+    "superseded": "已失效",
+    "until": "至",
+    "replaced": "已被替代",
+    "noFactHistory": "暂无事实版本记录"
   },
   "governance": {
     "title": "知识治理",
@@ -91,6 +113,9 @@
   "tab": {
     "graph": "文档浏览",
     "governance": "治理"
+  },
+  "notice": {
+    "exported": "已导出到 {path}"
   },
   "error": "加载失败：{message}"
 }

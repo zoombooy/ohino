@@ -17,12 +17,18 @@ test('图谱可视化与治理：IPC、preload 白名单、路由、菜单与 i1
   const mainContent = read('src/views/knowledge/components/KbMainContent.vue')
   const session = read('src/utils/tabSession.js')
   const view = read('src/views/knowledge/KnowledgeGraphView.vue')
+  const appVue = read('src/App.vue')
+  const tabBar = read('src/components/layout/TabBar.vue')
+  const drawer = read('src/components/layout/TaskHubDrawer.vue')
+  const kgService = read('src-electron/knowledge-graph/service.js')
+  const ragIndex = read('src-electron/rag/index.js')
   const zh = JSON.parse(read('src/i18n/locales/zh-CN/knowledgeGraph.json'))
   const en = JSON.parse(read('src/i18n/locales/en-US/knowledgeGraph.json'))
 
   const commandsList = [
     'knowledge_graph_visual', 'knowledge_graph_aliases',
-    'knowledge_docs_list', 'knowledge_docs_detail',
+    'knowledge_docs_list', 'knowledge_docs_detail', 'knowledge_docs_export',
+    'rag_index_status', 'task_hub_list',
     'kg_governance_status', 'kg_governance_query', 'kg_governance_detect',
     'kg_governance_record_fact', 'kg_governance_review', 'kg_governance_merge'
   ]
@@ -69,6 +75,45 @@ test('图谱可视化与治理：IPC、preload 白名单、路由、菜单与 i1
   assert.ok(zh.detail.evidence)
   assert.ok(zh.graph.title)
   assert.ok(en.graph.empty)
+
+  // 收口 1：双链 Markdown 导出
+  assert.match(view, /knowledge_docs_export/)
+  assert.match(kgService, /exportDocumentGraphMarkdown/)
+  assert.ok(zh.action.export)
+  assert.ok(en.action.export)
+  assert.ok(zh.notice.exported)
+
+  // 收口 2：证据点回原文 + 事实失效历史
+  assert.match(view, /openEvidence/)
+  assert.match(view, /fact-timeline/)
+  assert.match(kgService, /buildFactHistory/)
+  assert.match(kgService, /evidenceWithPath/)
+  assert.ok(zh.detail.factHistory)
+  assert.ok(en.detail.superseded)
+
+  // 收口 3：embedding 索引状态可见（原有自动清理逻辑不变，只摊开状态）
+  assert.match(view, /rag_index_status/)
+  assert.match(view, /index-status/)
+  assert.match(ragIndex, /mode = 'hybrid'/)
+  assert.ok(zh.index.model_changed)
+  assert.ok(en.index.ok)
+
+  // 收口 4：检索模式 local / global / hybrid
+  assert.match(view, /searchMode/)
+  assert.match(view, /mode-select/)
+  assert.match(kgService, /filterCards\(cards, \{ keyword, group, mode \}\)/)
+  assert.match(ragIndex, /mode !== 'local'/)
+  assert.ok(zh.search.mode.global)
+  assert.ok(en.search.mode.hybrid)
+
+  // 统一任务中枢：单一全局抽屉，不新增菜单 / Tab
+  assert.match(appVue, /<TaskHubDrawer/)
+  assert.match(appVue, /ohino:open-task-hub/)
+  assert.match(tabBar, /ohino:open-task-hub/)
+  assert.match(drawer, /task_hub_list/)
+  assert.match(drawer, /ohino:task-resume/)
+  assert.doesNotMatch(menu, /taskHub/)
+  assert.doesNotMatch(router, /task-hub/)
 })
 
 test('图谱视图模型：概念优先且字段中文名优先于技术名', () => {

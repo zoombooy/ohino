@@ -39,6 +39,8 @@ import * as workbenchAutopilot from './workbench-autopilot.js'
 import * as dataquery from './dataquery/service.js'
 import * as knowledgeGraph from './knowledge-graph/service.js'
 import * as knowledgeGovernance from './knowledge-graph/governance-service.js'
+import * as taskHub from './task-hub/service.js'
+import { getEmbeddingIndexStatus } from './rag/index-status.js'
 import * as jdbcJars from './dataquery/jdbcJars.js'
 import { sanitizeReportUiAction } from './report-ui-actions.js'
 import { sanitizeCapabilityUiAction } from './workbench-capability-ui.js'
@@ -2158,6 +2160,33 @@ export function registerCommands(mainWindow) {
 
   ipcMain.handle('knowledge_docs_detail', (_event, args) => {
     try { return { success: true, result: knowledgeGraph.getDocumentDetail(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  // 导出为 Obsidian 风格双链 Markdown：内容本地生成，落盘位置由用户选择
+  ipcMain.handle('knowledge_docs_export', async (_event, args) => {
+    try {
+      const exported = knowledgeGraph.exportDocumentGraph({ generatedAt: args?.generatedAt || '' })
+      const result = await dialog.showSaveDialog({
+        title: '导出知识图谱 Markdown',
+        defaultPath: exported.filename,
+        filters: [{ name: 'Markdown', extensions: ['md'] }]
+      })
+      if (result.canceled || !result.filePath) return { success: true, canceled: true, stats: exported.stats }
+      fs.writeFileSync(result.filePath, exported.content, 'utf-8')
+      return { success: true, canceled: false, filePath: result.filePath, stats: exported.stats }
+    } catch (e) { return { success: false, error: e.message } }
+  })
+
+  // Embedding 索引状态：把原本静默的模型变更清理行为摊开给界面
+  ipcMain.handle('rag_index_status', () => {
+    try { return { success: true, result: getEmbeddingIndexStatus() } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  // 统一任务中枢：只读聚合各模块运行态，不新建表、不写业务状态
+  ipcMain.handle('task_hub_list', (_event, args) => {
+    try { return { success: true, result: taskHub.listTaskHub(args || {}) } }
     catch (e) { return { success: false, error: e.message } }
   })
 

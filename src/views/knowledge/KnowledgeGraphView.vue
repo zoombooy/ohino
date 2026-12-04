@@ -7,10 +7,18 @@
       </div>
       <div class="head-actions">
         <button v-if="embedded" class="kg-btn ghost" @click="$emit('back-to-files')">{{ t('knowledgeGraph.backToFiles') }}</button>
+        <button class="kg-btn ghost" :disabled="busy" @click="exportMarkdown">{{ t('knowledgeGraph.action.export') }}</button>
         <button class="kg-btn ghost" :disabled="busy" @click="reload">{{ t('knowledgeGraph.action.refresh') }}</button>
         <button class="kg-btn primary" :disabled="busy" @click="rebuild">{{ busy ? t('knowledgeGraph.action.building') : t('knowledgeGraph.action.rebuild') }}</button>
       </div>
     </header>
+
+    <div class="index-status" :class="indexStatus.state || 'ok'">
+      <span class="index-dot"></span>
+      <span class="index-text">{{ indexStatusText }}</span>
+      <span class="index-meta">{{ indexStatus.modelName || '—' }} · {{ indexStatus.indexedFiles || 0 }} {{ t('knowledgeGraph.index.files') }} / {{ indexStatus.parentDocs || 0 }} {{ t('knowledgeGraph.index.chunks') }}</span>
+    </div>
+    <p v-if="notice" class="kg-notice">{{ notice }}</p>
 
     <div class="stat-grid">
       <div class="stat-card"><div class="stat-icon docs">文</div><div><div class="stat-value">{{ counts.all || 0 }}</div><div class="stat-label">{{ t('knowledgeGraph.stats.docs') }}</div></div></div>
@@ -29,6 +37,13 @@
         <label class="filter-search">
           <span class="search-icon">⌕</span>
           <input v-model="keyword" class="kg-input" :placeholder="t('knowledgeGraph.search.placeholder')" />
+        </label>
+        <label class="mode-select">
+          <select v-model="searchMode" class="kg-input" :title="t('knowledgeGraph.search.mode.hint')">
+            <option value="hybrid">{{ t('knowledgeGraph.search.mode.hybrid') }}</option>
+            <option value="local">{{ t('knowledgeGraph.search.mode.local') }}</option>
+            <option value="global">{{ t('knowledgeGraph.search.mode.global') }}</option>
+          </select>
         </label>
         <div class="filter-title">{{ t('knowledgeGraph.action.refresh') }}</div>
         <div class="filter-list">
@@ -94,8 +109,29 @@
 
           <div class="detail-section">
             <h4>{{ t('knowledgeGraph.detail.evidence') }}</h4>
-            <p v-for="(item, index) in detail.evidence" :key="item.id || index" class="evidence-card">{{ item.snippet }}</p>
+            <button
+              v-for="(item, index) in detail.evidence"
+              :key="item.id || index"
+              class="evidence-card"
+              :title="t('knowledgeGraph.detail.openSource')"
+              @click="openEvidence(item)"
+            >
+              <span class="evidence-snippet">{{ item.snippet || '—' }}</span>
+              <span v-if="item.sourcePath" class="evidence-path">↗ {{ item.sourcePath }}</span>
+            </button>
             <p v-if="!detail.evidence.length" class="detail-none">—</p>
+          </div>
+
+          <div class="detail-section">
+            <h4>{{ t('knowledgeGraph.detail.factHistory') }}</h4>
+            <div v-if="detail.factHistory?.length" class="fact-timeline">
+              <div v-for="fact in detail.factHistory" :key="fact.id" class="fact-row" :class="fact.state">
+                <span class="fact-badge">{{ fact.state === 'superseded' ? t('knowledgeGraph.detail.superseded') : t('knowledgeGraph.detail.active') }}</span>
+                <span class="fact-body">{{ fact.predicate }} = {{ fact.object }}</span>
+                <small>{{ fact.observedAt || fact.createdAt || '—' }}<template v-if="fact.validTo"> · {{ t('knowledgeGraph.detail.until') }} {{ fact.validTo }}</template><template v-if="fact.supersededBy"> · {{ t('knowledgeGraph.detail.replaced') }}</template></small>
+              </div>
+            </div>
+            <p v-else class="detail-none">{{ t('knowledgeGraph.detail.noFactHistory') }}</p>
           </div>
 
           <div class="detail-section">
@@ -255,11 +291,13 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { electronService } from '@/services/electron'
 import { buildDocumentGraph } from '../../../src-electron/knowledge-graph/document-cards.js'
 import { radialLayout } from '../../../src-electron/knowledge-graph/layout.js'
 
 const { t } = useI18n()
+const router = useRouter()
 
 // 作为「知识库」页面内的洞察视图嵌入时，隐藏独立页面标题并提供返回入口
 defineProps({ embedded: { type: Boolean, default: false } })
@@ -270,6 +308,9 @@ const busy = ref(false)
 const error = ref('')
 const keyword = ref('')
 const activeGroup = ref('all')
+const searchMode = ref('hybrid')
+const indexStatus = ref({})
+const notice = ref('')
 const cards = ref([])
 const counts = ref({})
 const selected = ref(null)
@@ -291,6 +332,7 @@ const tagCount = computed(() => new Set(cards.value.flatMap(card => card.tags.ma
 const chunkCount = computed(() => cards.value.reduce((sum, card) => sum + (card.chunkCount || 0), 0))
 const evidenceCount = computed(() => cards.value.reduce((sum, card) => sum + (card.evidence?.length || 0), 0))
 const groupLabel = id => t(`knowledgeGraph.filter.${id || 'all'}`)
+const indexStatusText = computed(() => t(`knowledgeGraph.index.${indexStatus.value.state || 'ok'}`))
 
 // 图谱只由文档卡片派生，不读取问数元数据
 const graphModel = computed(() => {
@@ -320,6 +362,7 @@ async function loadDocs() {
     const response = await electronService.invoke('knowledge_docs_list', {
       keyword: keyword.value.trim(),
       group: activeGroup.value,
+      mode: searchMode.value,
       limit: 200
     })
     if (!response?.success) throw new Error(response?.error || 'no response')
@@ -357,10 +400,45 @@ function reload() {
   selected.value = null
   detail.value = null
   selectedConcept.value = null
+  notice.value = ''
+  loadIndexStatus()
   return loadDocs()
 }
 
-watch([keyword, activeGroup], () => {
+/** 索引状态：把原本静默的 embedding 模型变更清理行为摊开显示 */
+async function loadIndexStatus() {
+  try {
+    const response = await electronService.invoke('rag_index_status')
+    if (response?.success) indexStatus.value = response.result || {}
+  } catch (_e) { /* 状态条是可选信息，失败不阻塞主视图 */ }
+}
+
+/** 导出为可带走的双链 Markdown，落盘位置由用户选择 */
+async function exportMarkdown() {
+  busy.value = true
+  notice.value = ''
+  error.value = ''
+  try {
+    const response = await electronService.invoke('knowledge_docs_export', {})
+    if (!response?.success) throw new Error(response?.error || 'export failed')
+    if (!response.canceled) notice.value = t('knowledgeGraph.notice.exported', { path: response.filePath })
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 证据点回原文：跳到内置文件查看器并带上路径 */
+function openEvidence(item) {
+  const sourcePath = item?.sourcePath || detail.value?.sourcePath
+  if (!sourcePath) return
+  const name = String(sourcePath).split(/[\\/]/).pop() || '文档'
+  const type = String(name).includes('.') ? String(name).split('.').pop().toLowerCase() : 'unknown'
+  router.push({ path: '/file-viewer', query: { path: sourcePath, name, type } })
+}
+
+watch([keyword, activeGroup, searchMode], () => {
   window.clearTimeout(queryTimer)
   queryTimer = window.setTimeout(loadDocs, 220)
 })
@@ -453,6 +531,7 @@ watch(tab, value => { if (value === 'governance') loadGovernance() })
 onMounted(() => {
   loadDocs()
   loadGovernance()
+  loadIndexStatus()
 })
 </script>
 
@@ -631,4 +710,32 @@ onMounted(() => {
   .doc-explorer { grid-template-columns: 170px minmax(0, 1fr); }
   .doc-detail { grid-column: 1 / -1; max-height: none; }
 }
+
+/* ---------- 索引状态 / 检索模式 / 证据回溯 / 事实历史 ---------- */
+.index-status { display: flex; align-items: center; gap: 9px; padding: 8px 12px; margin: 0 0 14px; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-secondary); font-size: 11.5px; color: var(--text-secondary); }
+.index-dot { width: 7px; height: 7px; border-radius: 50%; background: #3aa675; flex: none; }
+.index-status.model_changed .index-dot { background: #e0a33a; }
+.index-status.unconfigured .index-dot, .index-status.empty .index-dot { background: #c2c7d0; }
+.index-text { flex: 1; min-width: 0; color: var(--text-primary); }
+.index-meta { font-variant-numeric: tabular-nums; opacity: .85; white-space: nowrap; }
+.kg-notice { margin: -6px 0 12px; font-size: 11.5px; color: #2f8c63; word-break: break-all; }
+.mode-select { display: block; flex: none; }
+.mode-select .kg-input { min-width: 104px; height: 30px; padding: 0 6px; font-size: 11.5px; cursor: pointer; }
+.insight-left .mode-select { margin: 0; }
+/* 并列视图里：第一行 = 搜索框 + 检索模式，第二行 = 横向紧凑类型筛选 */
+.insight-left .filter-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; }
+.insight-left .filter-search { grid-column: 1; min-width: 0; margin: 0; flex: none; }
+.insight-left .mode-select { grid-column: 2; }
+.insight-left .filter-list { grid-column: 1 / -1; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 6px; flex: none; }
+.evidence-card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 11px; line-height: 1.6; cursor: pointer; font-family: inherit; }
+.evidence-card:hover { border-color: #3b6cf6; background: var(--bg-hover); }
+.evidence-snippet { word-break: break-word; }
+.evidence-path { font-size: 10px; color: var(--text-tertiary); word-break: break-all; }
+.fact-timeline { display: flex; flex-direction: column; gap: 6px; }
+.fact-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 7px; background: var(--bg-secondary); font-size: 11.5px; }
+.fact-row.superseded { opacity: .72; }
+.fact-badge { padding: 1px 6px; border-radius: 4px; font-size: 10px; background: rgba(58, 166, 117, .12); color: #2f8c63; white-space: nowrap; }
+.fact-row.superseded .fact-badge { background: rgba(224, 163, 58, .14); color: #b57c20; }
+.fact-body { flex: 1; min-width: 0; word-break: break-word; }
+.fact-row small { width: 100%; font-size: 10px; color: var(--text-tertiary); }
 </style>

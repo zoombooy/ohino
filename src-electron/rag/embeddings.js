@@ -10,7 +10,7 @@ let cachedModelId = null
 let cachedDimension = null
 
 // 记录上次使用的 embedding 模型签名（用于检测变更并清除旧索引）
-const EMBEDDING_SIG_FILE = 'embedding_model_sig.txt'
+export const EMBEDDING_SIG_FILE = 'embedding_model_sig.txt'
 
 /**
  * 从 config.json 中读取首选模型配置，获取 Embedding 模型信息
@@ -240,13 +240,37 @@ class HttpApiEmbeddings {
 }
 
 /**
+ * Embedding 模型签名：模型地址 + 模型名 + 向量库版本。
+ * 供索引清理与「索引状态」界面共用，避免两处算法漂移。
+ */
+export function embeddingSignature(modelConfig) {
+  return `${modelConfig.baseUrl}|${modelConfig.embeddingModelName}|zvec_v1`
+}
+
+/** 当前配置的 Embedding 模型快照（未配置时返回 ok:false，不抛错） */
+export function getEmbeddingModelSnapshot() {
+  try {
+    const config = getEmbeddingModelConfig()
+    return {
+      ok: true,
+      sig: embeddingSignature(config),
+      modelName: String(config.embeddingModelName || ''),
+      baseUrl: String(config.baseUrl || ''),
+      error: ''
+    }
+  } catch (e) {
+    return { ok: false, sig: '', modelName: '', baseUrl: '', error: e.message }
+  }
+}
+
+/**
  * 检测 Embedding 模型是否变更，如果变更则删除所有旧的向量索引
  * 因为不同模型的向量维度不同，旧索引无法兼容
  */
 async function checkModelChangeAndCleanIndex(modelConfig) {
   // 签名包含模型信息和向量库版本号，版本变更会强制清除旧索引
   // zvec_v1: 使用 Zvec HNSW + COSINE 度量（替代旧的 faiss-node + cosine_v1）
-  const sig = `${modelConfig.baseUrl}|${modelConfig.embeddingModelName}|zvec_v1`
+  const sig = embeddingSignature(modelConfig)
   const dataDir = getDataDir()
   const sigFile = path.join(dataDir, 'rag', EMBEDDING_SIG_FILE)
 

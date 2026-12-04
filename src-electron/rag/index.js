@@ -407,9 +407,10 @@ function distanceToConfidence(score) {
  * @param {number} topK - 返回结果数上限，默认 10
  * @param {number} scoreThreshold - 置信度阈值，默认 0.5
  * @param {string} [folderPath] - 可选的文件夹路径过滤（用于基于文件夹提问时进一步过滤）
+ * @param {string} [mode] - 检索模式：local 仅向量、global 图谱路径回灌每条命中、hybrid 两者（默认，兼容旧调用）
  * @returns {Promise<Array<{content, source, confidence, kbType, metadata, parentInfo}>>}
  */
-export async function searchKnowledgeBase(query, kbName, kbCategoryId, topK = 10, scoreThreshold = 0.5, folderPath = '') {
+export async function searchKnowledgeBase(query, kbName, kbCategoryId, topK = 10, scoreThreshold = 0.5, folderPath = '', mode = 'hybrid') {
   console.log(`[RAG] ====== 检索开始 ======`)
   console.log(`[RAG] 查询: "${query}"`)
   console.log(`[RAG] 知识库: "${kbName || '全部知识库'}", 分类: "${kbCategoryId || '无'}", topK=${topK}, 阈值=${scoreThreshold}, folderPath="${folderPath || '无'}"`)
@@ -553,7 +554,8 @@ export async function searchKnowledgeBase(query, kbName, kbCategoryId, topK = 10
   // 9. 图谱增强：用查询词与命中片段找种子，补一跳/两跳路径与证据。
   // 图谱是可选派生层，构建失败或没有命中都不影响原有向量检索结果。
   let graphContext = ''
-  if (dedupedResults.length) {
+  // local 模式只走向量检索，不加载图谱派生层；global / hybrid 保留图谱增强
+  if (dedupedResults.length && mode !== 'local') {
     try {
       const { graphContextForText } = await import('../knowledge-graph/service.js')
       const contextText = [
@@ -568,6 +570,9 @@ export async function searchKnowledgeBase(query, kbName, kbCategoryId, topK = 10
   }
 
   console.log(`[RAG] ====== 检索结束，最终返回 ${dedupedResults.length} 条结果（去重前 ${finalResults.length} 条）======`)
-  // graphContext 只挂在首条结果上，避免每条结果重复同一段上下文
-  return dedupedResults.map((result, index) => ({ ...result, graphContext: index === 0 ? graphContext : '' }))
+  // hybrid 只挂在首条避免重复；global 把图谱路径回灌到每条命中，突出全局关联
+  return dedupedResults.map((result, index) => ({
+    ...result,
+    graphContext: (mode === 'global' || index === 0) ? graphContext : ''
+  }))
 }

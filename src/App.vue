@@ -16,12 +16,15 @@
     </div>
     <!-- 启动时处理系统打开文件请求的遮罩：先完成跳转再露出界面，避免首页闪现 -->
     <div v-if="startupOpening" class="startup-open-overlay"></div>
+    <!-- 统一任务中枢：全局抽屉，不占菜单与标签页 -->
+    <TaskHubDrawer v-if="!isShareView" v-model:open="taskHubOpen" />
   </div>
 </template>
 
 <script setup>
 import Sidebar from '@/components/layout/Sidebar.vue';
 import TabBar from '@/components/layout/TabBar.vue';
+import TaskHubDrawer from '@/components/layout/TaskHubDrawer.vue';
 import DeepSeekHarness from '@/views/harness/DeepSeekHarness.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAppStore, useTabStore, useOhinoStore } from '@/store';
@@ -48,6 +51,7 @@ const { currentMode, initTheme, setTheme: applyThemeFromConfig } = useTheme();
 const isShareView = computed(() => route.meta?.share === true || !isElectronEnvironment());
 // 启动时是否有排队的系统打开文件请求待处理（期间显示遮罩避免首页闪现）
 const startupOpening = ref(isElectronEnvironment());
+const taskHubOpen = ref(false);
 const isHarnessRoute = computed(() => route.name === 'harness');
 const hasVisitedHarness = ref(false);
 const routerViewKey = computed(() => {
@@ -62,6 +66,7 @@ let unlistenOfficeOpened = null;
 let unlistenOpenFileRequest = null;
 let sessionSaveUnwatch = null;
 let unlistenBeforeUnload = null;
+let unlistenTaskHub = null;
 
 /** 系统打开文件请求 → 路由到应用内对应查看器/编辑器 */
 async function handleOsOpenFile(filePath) {
@@ -187,6 +192,21 @@ watch(
 
 onMounted(async () => {
   initTheme();
+
+  // 任务中枢：顶栏按钮派发自定义事件，Alt+Space 为全局快捷键；不新增路由
+  const openTaskHub = () => { taskHubOpen.value = true };
+  const onTaskHubKeydown = (event) => {
+    if (event.altKey && event.code === 'Space') {
+      event.preventDefault();
+      taskHubOpen.value = !taskHubOpen.value;
+    }
+  };
+  window.addEventListener('ohino:open-task-hub', openTaskHub);
+  window.addEventListener('keydown', onTaskHubKeydown);
+  unlistenTaskHub = () => {
+    window.removeEventListener('ohino:open-task-hub', openTaskHub);
+    window.removeEventListener('keydown', onTaskHubKeydown);
+  };
 
   if (isElectronEnvironment()) {
     let config = null;
@@ -345,6 +365,10 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  if (unlistenTaskHub) {
+    unlistenTaskHub();
+    unlistenTaskHub = null;
+  }
   if (unlistenConfig) {
     unlistenConfig();
     unlistenConfig = null;

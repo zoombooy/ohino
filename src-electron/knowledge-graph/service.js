@@ -18,6 +18,7 @@ import {
 } from './model.js'
 import { buildConceptOverview, buildFocusGraph, decorateVisualNode, relationLabel } from './view-model.js'
 import { buildDocumentCards, countByGroup, filterCards } from './document-cards.js'
+import { exportDocumentGraphMarkdown } from './markdown-export.js'
 
 /** 从本地元数据整体重建图谱切片（幂等） */
 export function rebuildKnowledgeGraph({ maxDocs = 300, onProgress = null } = {}) {
@@ -241,7 +242,7 @@ export function getKnowledgeGraphVisual({
  * 文档知识库（只读）：把 RAG 父块聚合成文档卡片，附带图谱抽取的概念与证据。
  * 这是知识库的主视图——文档是一等公民，数据库元数据只是其中一种证据来源。
  */
-export function getDocumentLibrary({ keyword = '', group = 'all', limit = 200 } = {}) {
+export function getDocumentLibrary({ keyword = '', group = 'all', mode = 'hybrid', limit = 200 } = {}) {
   const parentDocs = db.listParentDocs({ limit: 1000 })
 
   // document 节点及其 mentions 边（文档 → 概念）
@@ -272,14 +273,37 @@ export function getDocumentLibrary({ keyword = '', group = 'all', limit = 200 } 
     cardLimit: Math.max(1, Math.min(limit, 500))
   })
   return {
-    cards: filterCards(cards, { keyword, group }),
+    cards: filterCards(cards, { keyword, group, mode }),
     counts: countByGroup(cards),
     total: cards.length,
     indexedDocs: db.getFileStatusByKbType('personal').length + db.getFileStatusByKbType('local').length
   }
 }
 
-/** 单篇文档详情（只读）：卡片 + 全部证据 + 关联文档 */
+/**
+ * 事实的失效 / 替代历史（只读）。
+ * kg_facts 本身是双时态：validFrom/validTo 表达「何时为真」，observedAt 表达
+ * 「何时得知」，supersededBy 指向替代事实。这里沿时间线摊开，供详情抽屉回溯。
+ */
+function buildFactHistory(subjectId = '') {
+  if (!subjectId) return []
+  const rows = db.listKgFacts({ subjectId, activeOnly: false, limit: 100 }) || []
+  return rows
+    .map(fact => ({
+      id: fact.id,
+      predicate: fact.predicate,
+      object: fact.object,
+      validFrom: fact.validFrom || '',
+      validTo: fact.validTo || '',
+      observedAt: fact.observedAt || '',
+      supersededBy: fact.supersededBy || '',
+      state: (fact.validTo || fact.supersededBy) ? 'superseded' : 'active',
+      createdAt: fact.createdAt || ''
+    }))
+    .sort((a, b) => (b.observedAt || b.createdAt || '').localeCompare(a.observedAt || a.createdAt || ''))
+}
+
+/** 单篇文档详情（只读）：卡片 + 全部证据 + 关联文档 + 事实失效历史 */
 export function getDocumentDetail({ nodeId = '', sourcePath = '' } = {}) {
   const library = getDocumentLibrary({ limit: 500 })
   const card = library.cards.find(item => item.nodeId === nodeId && nodeId)
@@ -287,6 +311,26 @@ export function getDocumentDetail({ nodeId = '', sourcePath = '' } = {}) {
     || null
   if (!card) return null
   const evidence = card.nodeId ? db.listKgEvidence({ targetId: card.nodeId, limit: 40 }) : []
+  // 证据没有单独保存路径时，回退到所属文档路径，保证「点回原文」始终可用
+  const evidenceWithPath = evidence.map(item => ({
+    ...item,
+    sourcePath: item.sourcePath || card.sourcePath
+  }))
   const related = library.cards.filter(item => card.relatedIds.includes(item.id))
-  return { ...card, evidence, related }
+  return {
+    ...card,
+    evidence: evidenceWithPath,
+    related,
+    factHistory: buildFactHistory(card.nodeId)
+  }
+}
+
+/** 导出为 Obsidian 风格双链 Markdown（纯本地明文，无外部依赖） */
+export function exportDocumentGraph({ generatedAt = '' } = {}) {
+  const library = getDocumentLibrary({ limit: 500 })
+  const exported = exportDocumentGraphMarkdown(library.cards, { generatedAt })
+  return {
+    ...exported,
+    stats: { ...exported.stats, indexedDocs: library.indexedDocs }
+  }
 }

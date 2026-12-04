@@ -13,10 +13,25 @@
   "action": {
     "refresh": "Refresh",
     "rebuild": "Rebuild graph",
-    "building": "Building…"
+    "building": "Building…",
+    "export": "Export Markdown"
   },
   "search": {
-    "placeholder": "Search document titles, summaries or concepts…"
+    "placeholder": "Search document titles, summaries or concepts…",
+    "mode": {
+      "hybrid": "Hybrid search",
+      "local": "Local search",
+      "global": "Global search",
+      "hint": "Local matches document text, global expands by concept, hybrid unions both"
+    }
+  },
+  "index": {
+    "ok": "Index healthy · rebuilt automatically when the Embedding model changes",
+    "unconfigured": "No Embedding model configured — add one in Model settings",
+    "empty": "No vector index yet; it is created when documents are imported",
+    "model_changed": "Embedding model changed — the index will be cleared and rebuilt on next search",
+    "files": "files",
+    "chunks": "parents"
   },
   "graph": {
     "title": "Knowledge graph",
@@ -52,7 +67,14 @@
     "noTags": "No extracted concepts; try rebuilding the graph",
     "source": "Source path",
     "modified": "Modified",
-    "chunks": "Chunks"
+    "chunks": "Chunks",
+    "openSource": "Click to open source file",
+    "factHistory": "Fact supersession history",
+    "active": "Active",
+    "superseded": "Superseded",
+    "until": "until",
+    "replaced": "replaced",
+    "noFactHistory": "No fact versions recorded"
   },
   "governance": {
     "title": "Knowledge governance",
@@ -91,6 +113,9 @@
   "tab": {
     "graph": "Documents",
     "governance": "Governance"
+  },
+  "notice": {
+    "exported": "Exported to {path}"
   },
   "error": "Failed to load: {message}"
 }

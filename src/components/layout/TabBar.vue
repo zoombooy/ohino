@@ -6,6 +6,9 @@
         <PanelLeftClose v-if="appStore.sidebarVisible" :size="16" :stroke-width="1.8" />
         <PanelLeftOpen v-else :size="16" :stroke-width="1.8" />
       </button>
+      <button class="sidebar-toggle-btn" title="任务中枢 (Alt+Space)" @click="openTaskHub">
+        <ListTodo :size="16" :stroke-width="1.8" />
+      </button>
     </div>
 
     <div class="tabs-area" ref="tabsAreaRef">
@@ -112,7 +115,8 @@ import {
   ArrowRight,
   Layers,
   FileText,
-  Bot
+  Bot,
+  ListTodo
 } from 'lucide-vue-next';
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { electronService } from '@/services/electron';
@@ -130,6 +134,11 @@ const tabStore = useTabStore();
 const appStore = useAppStore();
 const { t } = useI18n();
 const router = useRouter();
+
+// 全局任务中枢：从顶栏或 Alt+Space 唤起，不新增菜单、不新增 Tab
+function openTaskHub() {
+  window.dispatchEvent(new CustomEvent('ohino:open-task-hub'));
+}
 
 const userAgent = navigator.userAgent || '';
 const isMac = /Macintosh/.test(userAgent);

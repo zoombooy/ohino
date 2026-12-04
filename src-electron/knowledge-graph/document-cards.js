@@ -197,14 +197,34 @@ export function countByGroup(cards = []) {
   return counts
 }
 
-/** 关键词过滤：标题、摘要、标签、路径 */
-export function filterCards(cards = [], { keyword = '', group = 'all' } = {}) {
+/**
+ * 关键词过滤，支持三种检索模式（对齐 LightRAG 的 local/global/hybrid 理念）。
+ * - local  ：只按文档自身文本（标题 / 摘要 / 路径 / 标签）匹配
+ * - global ：只按图谱扩展——关键词命中概念后，返回所有挂该概念的文档
+ * - hybrid ：两者取并集（默认，保持原有行为）
+ */
+export function filterCards(cards = [], { keyword = '', group = 'all', mode = 'hybrid' } = {}) {
   const text = asText(keyword).toLowerCase()
-  return cards.filter(card => {
-    if (group && group !== 'all' && card.group !== group) return false
-    if (!text) return true
-    const haystack = [card.title, card.summary, card.sourcePath, ...card.tags.map(tag => tag.name)]
-      .join(' ').toLowerCase()
+  const inGroup = card => !group || group === 'all' || card.group === group
+  if (!text) return cards.filter(inGroup)
+
+  const localMatch = card => {
+    if (!inGroup(card)) return false
+    // local 只看文档自身文本；概念标签交给 global，避免两种模式退化成同一结果
+    const haystack = [card.title, card.summary, card.sourcePath].join(' ').toLowerCase()
     return haystack.includes(text)
-  })
+  }
+
+  const hitConcepts = new Set()
+  for (const card of cards) {
+    for (const tag of card.tags || []) {
+      if (String(tag.name || '').toLowerCase().includes(text)) hitConcepts.add(tag.id)
+    }
+  }
+  const globalMatch = card => inGroup(card) && (card.tags || []).some(tag => hitConcepts.has(tag.id))
+
+  if (mode === 'local') return cards.filter(localMatch)
+  if (mode === 'global') return cards.filter(globalMatch)
+  const ids = new Set([...cards.filter(localMatch), ...cards.filter(globalMatch)].map(card => card.id))
+  return cards.filter(card => ids.has(card.id))
 }
