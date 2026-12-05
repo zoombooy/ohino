@@ -112,7 +112,6 @@
     "noPermission": "Agent tools are read-only here; writes require explicit user confirmation in the UI."
   },
   "tab": {
-    "graph": "Documents",
     "governance": "Governance"
   },
   "notice": {

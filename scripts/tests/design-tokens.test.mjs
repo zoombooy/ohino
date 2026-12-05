@@ -84,6 +84,27 @@ test('知识洞察：颜色只表达状态，分类徽章统一中性，指标�
   assert.doesNotMatch(view, /legend-dot/)
 })
 
+test('知识洞察微调：tab 唯一标识，无同名标题与隐藏死文案', () => {
+  const view = read('src/views/knowledge/KnowledgeGraphView.vue')
+  const zh = JSON.parse(read('src/i18n/locales/zh-CN/knowledgeGraph.json'))
+  const en = JSON.parse(read('src/i18n/locales/en-US/knowledgeGraph.json'))
+  assert.doesNotMatch(view, /pane-head h2/)                       // 不再叠加与 tab 同名的面板标题
+  assert.doesNotMatch(view, /filter-title/)                       // 清掉显示「刷新」的隐藏死标题
+  assert.match(view, /v-if="!cards\.length" class="filter-foot"/) // 空态引导只在无文档时出现
+  assert.match(view, /'is-empty'/)                                // 计数为 0 的筛选项弱化
+  assert.match(view, /paint-order: stroke/)                       // 图谱标签 halo，避免被连线压住
+  assert.ok(zh.graph.title && en.graph.title)                     // tab 仍复用 graph.title
+  assert.ok(!zh.tab.graph && !en.tab.graph)                       // 未使用的 tab.graph 死键已清理
+})
+
+test('治理态：占满内容区，双列表单不再被窄栏压成竖排', () => {
+  const view = read('src/views/knowledge/KnowledgeGraphView.vue')
+  assert.match(view, /'is-governance': tab === 'governance'/)
+  assert.match(view, /\.kg-page\.is-governance \.insight-split \{ grid-template-columns: 1fr; \}/)
+  assert.match(view, /\.kg-page\.is-governance \.insight-left \{ display: none; \}/)
+  assert.match(view, /\.gov-card-head > div \{ min-width: 0; \}/)
+})
+
 test('任务抽屉：状态点语义化并带文字标签', () => {
   const drawer = read('src/components/layout/TaskHubDrawer.vue')
   assert.match(drawer, /statusLabel/)

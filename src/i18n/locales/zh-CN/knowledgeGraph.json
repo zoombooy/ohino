@@ -112,7 +112,6 @@
     "noPermission": "Agent 工具对此仅只读；写入必须由用户在界面确认。"
   },
   "tab": {
-    "graph": "文档浏览",
     "governance": "治理"
   },
   "notice": {

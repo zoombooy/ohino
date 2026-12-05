@@ -1,5 +1,5 @@
 <template>
-  <div class="kg-page" :class="{ 'is-embedded': embedded }">
+  <div class="kg-page" :class="{ 'is-embedded': embedded, 'is-governance': tab === 'governance' }">
     <header class="page-head">
       <div>
         <h1 class="page-title">{{ embedded ? t('knowledgeGraph.embeddedTitle') : t('knowledgeGraph.title') }}</h1>
@@ -16,7 +16,7 @@
     <div class="index-status" :class="indexStatus.state || 'ok'">
       <span class="index-dot"></span>
       <span class="index-text">{{ indexStatusText }}</span>
-      <span class="index-meta">{{ indexStatus.modelName || '—' }} · {{ indexStatus.indexedFiles || 0 }} {{ t('knowledgeGraph.index.files') }} / {{ indexStatus.parentDocs || 0 }} {{ t('knowledgeGraph.index.chunks') }}</span>
+      <span class="index-meta"><template v-if="indexStatus.modelName">{{ indexStatus.modelName }} · </template>{{ indexStatus.indexedFiles || 0 }} {{ t('knowledgeGraph.index.files') }} / {{ indexStatus.parentDocs || 0 }} {{ t('knowledgeGraph.index.chunks') }}</span>
     </div>
     <p v-if="notice" class="kg-notice">{{ notice }}</p>
 
@@ -57,20 +57,19 @@
             <option value="global">{{ t('knowledgeGraph.search.mode.global') }}</option>
           </select>
         </label>
-        <div class="filter-title">{{ t('knowledgeGraph.action.refresh') }}</div>
         <div class="filter-list">
           <button
             v-for="group in groups"
             :key="group"
             class="filter-item"
-            :class="{ active: activeGroup === group }"
+            :class="{ active: activeGroup === group, 'is-empty': group !== 'all' && !counts[group] }"
             @click="activeGroup = group"
           >
             <span class="filter-label">{{ groupLabel(group) }}</span>
             <span class="filter-count">{{ counts[group] || 0 }}</span>
           </button>
         </div>
-        <div class="filter-foot">{{ t('knowledgeGraph.card.emptyHint') }}</div>
+        <div v-if="!cards.length" class="filter-foot">{{ t('knowledgeGraph.card.emptyHint') }}</div>
       </aside>
 
       <div class="doc-main">
@@ -162,8 +161,8 @@
       </div>
 
       <aside class="insight-right">
+        <!-- tab 已是唯一标识，不再叠加同名的面板标题 -->
         <div class="pane-head">
-          <h2>{{ t('knowledgeGraph.graph.title') }}</h2>
           <nav class="kg-tabs compact">
             <button class="kg-tab" :class="{ active: tab === 'graph' }" @click="tab = 'graph'">{{ t('knowledgeGraph.graph.title') }}</button>
             <button class="kg-tab" :class="{ active: tab === 'governance' }" @click="tab = 'governance'">{{ t('knowledgeGraph.tab.governance') }}</button>
@@ -566,7 +565,7 @@ onMounted(() => {
 .insight-left .filter-side { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; }
 .insight-left .filter-search { flex: 1; min-width: 180px; margin-bottom: 0; }
 .insight-left .filter-list { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; flex: 1; justify-content: flex-end; }
-.insight-left .filter-title, .insight-left .filter-foot { display: none; }
+.insight-left .filter-foot { display: none; }
 .insight-left .filter-item { padding: 5px 9px; white-space: nowrap; }
 .insight-left .doc-main { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .insight-left .doc-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
@@ -575,8 +574,7 @@ onMounted(() => {
 .detail-close:hover { color: var(--text-primary); }
 
 .insight-right { border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-surface); display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-xs); }
-.pane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 10px 14px 0; border-bottom: 1px solid var(--border-color); }
-.pane-head h2 { font-size: var(--fs-base); font-weight: var(--fw-semibold); margin: 0; white-space: nowrap; }
+.pane-head { display: flex; align-items: center; justify-content: flex-start; padding: 6px 14px 0; border-bottom: 1px solid var(--border-color); }
 .kg-tabs.compact { margin: 0; border-bottom: none; }
 .graph-pane { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 .graph-hint { font-size: var(--fs-xs); color: var(--text-tertiary); margin: 0 0 var(--sp-2); }
@@ -588,7 +586,7 @@ onMounted(() => {
 .graph-node.concept.active circle { fill: var(--accent-color); }
 .graph-node rect { fill: var(--bg-sunken); stroke: var(--border-strong); stroke-width: 1.2; }
 .graph-node.document.active rect { stroke: var(--accent-color); stroke-width: 2; }
-.graph-node text { font-size: var(--fs-xs); fill: var(--text-secondary); pointer-events: none; }
+.graph-node text { font-size: var(--fs-xs); fill: var(--text-secondary); pointer-events: none; paint-order: stroke; stroke: var(--bg-surface); stroke-width: 3px; stroke-linejoin: round; }
 .graph-node.concept text { font-weight: var(--fw-semibold); fill: var(--text-primary); }
 /* 图例形状与 SVG 节点一致：概念=空心圆，文档=描边圆角矩形；字阶与节点标签对齐 */
 .graph-legend { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--text-secondary); }
@@ -598,6 +596,16 @@ onMounted(() => {
 .legend-shape.document { width: 14px; height: 9px; border-radius: 2px; border: 1.2px solid var(--border-strong); background: var(--bg-sunken); }
 .graph-empty { height: 100%; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); color: var(--text-tertiary); font-size: var(--fs-sm); text-align: center; }
 .insight-right .gov-section { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4); }
+
+/* 治理态：宽屏双列表单塞进并列窄栏会被压成竖排单字，改为让治理面板占满内容区。
+   图谱态仍保持「文档 + 图谱」并列，tab 可随时切回。 */
+.kg-page.is-governance .insight-split { grid-template-columns: 1fr; }
+.kg-page.is-governance .insight-left { display: none; }
+.kg-page.is-governance .insight-right { width: 100%; }
+.kg-page.is-governance .gov-section { padding: var(--sp-5); }
+/* 卡片头部左侧文字区允许收缩换行，避免长 hint 被挤成单字竖排 */
+.gov-card-head > div { min-width: 0; }
+.gov-card-head p { line-height: 1.5; }
 
 @media (max-width: 820px) {
   .insight-split { grid-template-columns: 1fr; }
@@ -632,10 +640,11 @@ onMounted(() => {
 .filter-search { position: relative; display: block; margin-bottom: var(--sp-4); }
 .filter-search .kg-input { padding-left: 30px; }
 .search-icon { position: absolute; left: 10px; top: 9px; color: var(--text-tertiary); }
-.filter-title { display: none; }
 .filter-list { display: flex; flex-direction: column; gap: 2px; }
 .filter-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 7px 9px; cursor: pointer; color: var(--text-secondary); font-size: var(--fs-sm); font-family: inherit; text-align: left; }
 .filter-item:hover { background: var(--bg-hover); }
+.filter-item.is-empty { color: var(--text-tertiary); opacity: .6; }
+.filter-item.is-empty .filter-count { opacity: .85; }
 .filter-item.active { background: var(--accent-soft); color: var(--accent-color); border-color: var(--accent-soft); font-weight: var(--fw-semibold); }
 .filter-count { font-size: var(--fs-xs); color: var(--text-tertiary); background: var(--bg-sunken); border-radius: var(--radius-pill); min-width: 20px; text-align: center; padding: 1px 6px; font-variant-numeric: tabular-nums; }
 .filter-foot { font-size: var(--fs-xs); color: var(--text-tertiary); line-height: 1.55; margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border-color); }
@@ -654,7 +663,8 @@ onMounted(() => {
 .doc-summary { font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.55; margin: 0 0 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; }
 .doc-tags { display: flex; gap: 5px; flex-wrap: wrap; }
 .doc-tag { font-size: var(--fs-2xs); padding: 2px 7px; border-radius: var(--radius-pill); background: var(--bg-sunken); color: var(--text-secondary); border: 1px solid var(--border-color); }
-.doc-tag.muted { color: var(--text-tertiary); border-style: dashed; }
+/* 「未抽取到概念」是提示而非概念标签，去掉徽章外观避免误读 */
+.doc-tag.muted { padding-left: 0; background: transparent; border: 0; color: var(--text-tertiary); }
 .doc-empty { grid-column: 1 / -1; text-align: center; padding: 80px 20px; color: var(--text-tertiary); }
 .empty-mark { color: var(--border-strong); opacity: .8; }
 .doc-empty h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text-secondary); margin: 14px 0 6px; }
