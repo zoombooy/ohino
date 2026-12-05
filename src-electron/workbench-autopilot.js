@@ -771,6 +771,7 @@ export async function executeReportSubmit(connectorId, record, options = {}) {
   let submitResult
   try { submitResult = JSON.parse(submitText.replace(/\{\s*(\d+)\s*:/g, '{"$1":')) } catch (_e) { submitResult = { raw: submitText.slice(0, 500) } }
 
+  const submittedAt = new Date().toISOString()
   return {
     executed: true,
     billId: record.billId,
@@ -779,6 +780,17 @@ export async function executeReportSubmit(connectorId, record, options = {}) {
     status: submitRes.status,
     result: submitResult,
     jsonStr: JSON.stringify(flatValues),
-    submittedAt: new Date().toISOString()
+    beforeState: {
+      bgzt: String(bgzt ?? ''),
+      sfkbg: String(sfkbg ?? ''),
+      changeDataTime
+    },
+    afterState: {
+      bgzt: '2',
+      sfkbg: '1',
+      jsonStr: JSON.stringify(flatValues),
+      submittedAt
+    },
+    submittedAt
   }
 }

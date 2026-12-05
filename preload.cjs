@@ -83,6 +83,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'workbench_verify_report',
       'workbench_dryrun_report',
       'workbench_list_actions',
+      'workbench_list_changes',
+      'workbench_request_undo',
       'workbench_request_action',
       'workbench_submit_report_from_ui',
       'workbench_submit_report_direct',

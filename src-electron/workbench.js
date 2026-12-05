@@ -9,8 +9,9 @@ import * as db from './db.js'
 import { encryptSecret, decryptSecret } from './workbench-crypto.js'
 import { resolveAdapter, listAdapters } from './workbench-adapters/index.js'
 import { generateProfile as llmGenerateProfile } from './workbench-profile.js'
+import { buildChangeEntries, buildUndoPayload, undoStateOf } from './workbench-change-log.js'
 
-const ACTION_TYPES = ['checkin', 'report', 'claim', 'develop']
+const ACTION_TYPES = ['checkin', 'report', 'claim', 'develop', 'report_undo']
 const LOGIN_STATUSES = ['disconnected', 'connected', 'expired']
 
 export function overview() {
@@ -230,6 +231,37 @@ export function listActions(args = {}) {
   return db.listWorkbenchActions(args)
 }
 
+/** 最近变更：只展示真正执行成功的报工，附带撤销状态 */
+export function listChanges(args = {}) {
+  const actions = db.listWorkbenchActions({ limit: 500 })
+  const connectors = db.listWorkbenchConnectors()
+  const entries = buildChangeEntries(actions, connectors)
+  return entries.filter((entry) => !args.connectorId || entry.connectorId === args.connectorId)
+    .slice(0, Math.max(1, Math.min(Number(args.limit) || 30, 100)))
+}
+
+/**
+ * 为一次已执行的报工生成撤销审批单。
+ * 只落本地审计记录，不自动回写外部系统。
+ */
+export function requestUndo(actionId, reason = '') {
+  const actions = db.listWorkbenchActions({ limit: 500 })
+  const target = actions.find((action) => action.id === actionId)
+  if (!target) throw new Error('原动作记录不存在')
+
+  const existing = undoStateOf(actions, actionId)
+  if (existing?.active) throw new Error('该报工已有有效撤销单，请勿重复提交')
+
+  const payload = buildUndoPayload(target, reason)
+  return db.createWorkbenchAction({
+    connectorId: target.connectorId,
+    type: 'report_undo',
+    targetId: actionId,
+    title: `撤销报工 · ${target.title || target.id}`,
+    payload
+  })
+}
+
 /**
  * 写操作统一先进入待审批，绝不直接执行。
  */
@@ -251,11 +283,14 @@ export function approveAction(id) {
   const action = db.listWorkbenchActions({ limit: 1000 }).find(a => a.id === id)
   if (!action) throw new Error('动作记录不存在')
   if (action.status !== 'pending_approval') throw new Error(`当前状态 ${action.status} 不允许审批`)
+  const isUndo = action.type === 'report_undo'
   return db.updateWorkbenchAction(id, {
     status: 'approved',
     result: {
       stub: true,
-      message: '已批准，等待连接器适配器执行（骨架阶段未调用真实系统）',
+      message: isUndo
+        ? '撤销请求已批准；当前不自动回写外部系统，请按变更快照人工处理'
+        : '已批准，等待连接器适配器执行（骨架阶段未调用真实系统）',
       approvedAt: new Date().toISOString()
     }
   })
@@ -270,6 +305,18 @@ export async function executeApprovedAction(id) {
   const action = db.listWorkbenchActions({ limit: 1000 }).find(a => a.id === id)
   if (!action) throw new Error('动作记录不存在')
   if (action.status !== 'approved') throw new Error(`当前状态 ${action.status} 不允许执行`)
+
+  // 撤销单只做本地审计与人工处理入口，绝不派发给适配器回写外部系统。
+  if (action.type === 'report_undo') {
+    return db.updateWorkbenchAction(id, {
+      result: {
+        stub: true,
+        executed: false,
+        message: '撤销请求已批准；当前不自动回写外部系统，请按变更快照人工处理',
+        processedAt: new Date().toISOString()
+      }
+    })
+  }
 
   const connector = db.getWorkbenchConnector(action.connectorId)
   const adapter = connector ? resolveAdapter(connector) : null

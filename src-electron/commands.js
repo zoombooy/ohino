@@ -833,6 +833,18 @@ export function registerCommands(mainWindow) {
     catch (e) { return { success: false, error: e.message } }
   })
 
+  ipcMain.handle('workbench_list_changes', (_event, args) => {
+    try { return { success: true, changes: workbench.listChanges(args || {}) } }
+    catch (e) { return { success: false, error: e.message } }
+  })
+
+  ipcMain.handle('workbench_request_undo', (_event, args) => {
+    try {
+      const action = workbench.requestUndo(args?.actionId, args?.reason)
+      return { success: true, action }
+    } catch (e) { return { success: false, error: e.message } }
+  })
+
   ipcMain.handle('workbench_request_action', (_event, args) => {
     try { return { success: true, action: workbench.requestAction(args || {}) } }
     catch (e) { return { success: false, error: e.message } }

@@ -102,6 +102,10 @@
                   <button class="primary-btn tiny" @click="approve(action.id)">{{ t('workbench.approve') }}</button>
                   <button class="secondary-btn tiny" @click="reject(action.id)">{{ t('workbench.reject') }}</button>
                 </span>
+                <span v-else-if="executedReport(action)" class="log-buttons">
+                  <span v-if="undoStateOfAction(action)?.active" class="undo-tag">{{ undoStatusText(undoStateOfAction(action).status) }}</span>
+                  <button v-else class="secondary-btn tiny" :title="t('workbench.undoHint')" @click="requestUndo(action)">{{ t('workbench.undoRequest') }}</button>
+                </span>
               </div>
             </div>
             <p v-else class="empty-hint">{{ t('workbench.noActions') }}</p>
@@ -618,6 +622,35 @@ function connectorActions(id) {
   return actions.value.filter(a => a.connectorId === id).slice(0, 8)
 }
 
+function executedReport(action) {
+  return action?.type === 'report' && action.status === 'success' && action.result?.executed === true
+}
+
+function undoStateOfAction(action) {
+  const undo = actions.value.find(a => a.type === 'report_undo' && a.payload?.targetActionId === action?.id)
+  if (!undo) return null
+  return {
+    id: undo.id,
+    status: undo.status,
+    active: ['pending_approval', 'approved', 'success'].includes(undo.status)
+  }
+}
+
+function undoStatusText(status) {
+  const map = {
+    pending_approval: 'workbench.undoPending',
+    approved: 'workbench.undoApproved',
+    success: 'workbench.undoDone'
+  }
+  return map[status] ? t(map[status]) : status
+}
+
+async function requestUndo(action) {
+  const res = await electronService.invoke('workbench_request_undo', { actionId: action.id })
+  if (!res?.success) error.value = res?.error || ''
+  else await loadAll()
+}
+
 async function approve(id) {
   const res = await electronService.invoke('workbench_approve_action', { id })
   if (!res?.success) error.value = res?.error || ''
@@ -667,6 +700,7 @@ function typeText(type) {
   const map = {
     checkin: 'workbench.typeCheckin',
     report: 'workbench.typeReport',
+    report_undo: 'workbench.typeReportUndo',
     claim: 'workbench.typeClaim',
     develop: 'workbench.typeDevelop',
     inspect: 'workbench.typeInspect'
@@ -717,7 +751,8 @@ onMounted(loadAll)
 .log-type { color: var(--text-secondary); }
 .log-title { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-time { color: var(--text-tertiary); font-size: 11px; }
-.log-buttons { display: flex; gap: 4px; }
+.log-buttons { display: flex; gap: 4px; align-items: center; }
+.undo-tag { font-size: 11px; color: var(--text-tertiary); border: 1px solid var(--border-color); border-radius: 10px; padding: 1px 7px; white-space: nowrap; }
 .empty-card { border: 1px dashed var(--border-color); border-radius: 12px; padding: 40px; text-align: center; color: var(--text-tertiary); }
 .empty-card p { margin: 0 0 16px; font-size: 13px; }
 .primary-btn, .secondary-btn { border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; border: 1px solid var(--border-color); }
