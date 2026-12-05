@@ -690,20 +690,23 @@ onMounted(() => {
 .detail-placeholder p { font-size: var(--fs-sm); margin: 0; line-height: 1.6; }
 
 /* ---------- 治理 ---------- */
-.gov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
-.gov-column { display: flex; flex-direction: column; gap: var(--sp-4); }
-.gov-card { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--sp-4); }
-.gov-card h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--sp-3); }
+/* 两列各自按内容收紧，不强行等高：把空态卡拉到表单卡高度反而更空 */
+.gov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: start; }
+.gov-column { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.gov-card { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px 14px; align-self: start; width: 100%; box-sizing: border-box; }
+.gov-card h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 10px; }
 .gov-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .gov-card-head h3 { margin-bottom: 4px; }
 .gov-card-head p { font-size: var(--fs-sm); color: var(--text-tertiary); margin: 0; }
-.gov-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: var(--sp-4); }
-.gov-stats div { background: var(--bg-sunken); border-radius: var(--radius-sm); padding: 10px; text-align: center; }
+.gov-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.gov-stats div { background: var(--bg-sunken); border-radius: var(--radius-sm); padding: 8px 6px; text-align: center; }
 .gov-stats strong { display: block; font-size: var(--fs-xl); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .gov-stats strong.alert { color: var(--state-warning); }
 .gov-stats span { font-size: var(--fs-xs); color: var(--text-tertiary); }
 .gov-notice { font-size: var(--fs-sm); color: var(--state-success); background: var(--state-success-soft); padding: 8px 10px; border-radius: var(--radius-sm); margin: var(--sp-3) 0 0; }
-.gov-empty { font-size: var(--fs-sm); color: var(--text-tertiary); padding: 16px 0; text-align: center; }
+/* 空态统一为一行紧凑提示（含中性圆点），三张空卡高度一致、不再占纵向空间 */
+.gov-empty { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; font-size: var(--fs-xs); color: var(--text-tertiary); padding: 6px 0; text-align: center; }
+.gov-empty::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--border-strong); flex: none; }
 .conflict-card { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 11px; margin-bottom: 8px; }
 .conflict-top { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-base); }
 .conflict-meta { font-size: var(--fs-xs); color: var(--text-tertiary); margin: 5px 0 9px; }

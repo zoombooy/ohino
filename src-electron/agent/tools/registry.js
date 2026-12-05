@@ -26,6 +26,7 @@ import { tool } from '@langchain/core/tools'
 import { z } from 'zod'
 import { createLogger } from '../logger.js'
 import { logToolCall } from '../memory.js'
+import { guardToolCall, effectiveApproval, buildPrivacyInterruptNames } from '../privacy.js'
 
 const log = createLogger('Tool')
 
@@ -157,31 +158,55 @@ export function buildLangChainTools(ctx, options = {}) {
       delete handlerArgs.riskAssessment
       delete handlerArgs.risk_assessment
 
-      log.info(`调用工具: ${name}, args=${JSON.stringify(args)}`)
+      // 三级隐私前置拦截：早于任何 handler。无人值守 / 未纳入确认链的外部调用直接阻断。
+      const privacy = guardToolCall(def, handlerArgs, ctx)
 
-      // 推送工具调用开始事件到前端
+      log.info(`调用工具: ${name}, scope=${privacy.scope}, decision=${privacy.decision}, args=${JSON.stringify(args)}`)
+
+      // 推送工具调用开始事件到前端（外部级自动提升为需界面确认）
       ctx.emit('agent-tool-call', {
         requestId: ctx.requestId,
         toolCallId,
         toolName: name,
         arguments: handlerArgs,
         riskAssessment,
-        requireApproval: !!meta.requireApproval && !ctx.unattended
+        privacy: {
+          scope: privacy.scope,
+          label: privacy.label,
+          operation: privacy.operation,
+          decision: privacy.decision,
+          reason: privacy.reason,
+          policyVersion: privacy.policyVersion
+        },
+        requireApproval: effectiveApproval(def) && !ctx.unattended
       })
 
       let output = ''
       let status = 'success'
-      try {
-        ctx.currentRiskAssessment = riskAssessment
-        output = await handler(handlerArgs, ctx)
-        log.info(`工具完成: ${name}, duration=${Date.now() - startTime}ms, outputLen=${String(output).length}`)
-      } catch (e) {
-        status = 'error'
-        output = `工具执行失败: ${e.message}`
-        log.error(`工具失败: ${name}, error=${e.message}`)
-        log.error(e.stack)
-      } finally {
-        delete ctx.currentRiskAssessment
+      if (privacy.decision === 'block') {
+        status = 'blocked'
+        output = `【隐私拦截】${privacy.label}级调用未执行：${privacy.reason}（工具 ${name}，策略 v${privacy.policyVersion}）。如需执行，请在有人值守的界面会话中显式确认。`
+        ctx.emit('agent-tool-privacy-block', {
+          requestId: ctx.requestId,
+          toolCallId,
+          toolName: name,
+          scope: privacy.scope,
+          reason: privacy.reason
+        })
+        log.warn(`隐私拦截: ${name}, scope=${privacy.scope}, reason=${privacy.reason}`)
+      } else {
+        try {
+          ctx.currentRiskAssessment = riskAssessment
+          output = await handler(handlerArgs, ctx)
+          log.info(`工具完成: ${name}, duration=${Date.now() - startTime}ms, outputLen=${String(output).length}`)
+        } catch (e) {
+          status = 'error'
+          output = `工具执行失败: ${e.message}`
+          log.error(`工具失败: ${name}, error=${e.message}`)
+          log.error(e.stack)
+        } finally {
+          delete ctx.currentRiskAssessment
+        }
       }
 
       // 推送工具结果事件到前端
@@ -233,10 +258,12 @@ export function buildInterruptConfig(options = {}) {
   const definitions = Array.isArray(options.definitions) ? options.definitions : [...registry.values()]
   const interruptOn = {}
   for (const def of definitions) {
-    if (def.meta?.requireApproval) {
+    // 原有审批工具 + 隐私外部级工具（自动提升为需界面确认）
+    if (effectiveApproval(def)) {
       interruptOn[def.name] = true
     }
   }
-  log.info(`构建 interruptOn 配置: ${Object.keys(interruptOn).length} 个工具需审批`)
+  const privacyOnly = buildPrivacyInterruptNames(definitions)
+  log.info(`构建 interruptOn 配置: ${Object.keys(interruptOn).length} 个工具需审批（隐私外部级新增 ${privacyOnly.length} 个: ${privacyOnly.join(', ') || '无'}）`)
   return interruptOn
 }

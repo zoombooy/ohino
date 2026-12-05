@@ -147,3 +147,9 @@ textarea:focus-visible {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+
+/* 滚动条跟随设计令牌：暗色主题下不再出现系统默认的亮白滚动条 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
+::-webkit-scrollbar-track { background: transparent; }

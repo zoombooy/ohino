@@ -307,10 +307,12 @@ export function registerAgentCommands(mainWindow) {
       log.warn(`插件工具列表同步跳过: ${error.message}`)
     }
     const tools = listRegisteredTools()
+    const { classifyToolCall } = await import('./privacy.js')
     return tools.map(t => ({
       name: t.name,
       description: t.description,
-      requireApproval: !!t.meta?.requireApproval
+      requireApproval: !!t.meta?.requireApproval,
+      privacyScope: classifyToolCall(t, {}).scope
     }))
   })
 

@@ -162,3 +162,15 @@ test('图标体系：导航与知识库统一 lucide 线性，清除汉字 / 符
   // 空态同样使用 lucide
   assert.match(empty, /lucide-vue-next/)
 })
+
+test('治理页收尾：空态紧凑统一、卡片按内容排列、滚动条走设计令牌', () => {
+  const view = read('src/views/knowledge/KnowledgeGraphView.vue')
+  const main = read('src/assets/styles/main.css')
+  assert.match(view, /\.gov-grid \{[^}]*align-items: start;/, '两列不应强行等高')
+  assert.match(view, /\.gov-card \{[^}]*padding: 12px 14px;/, '卡片内边距收紧')
+  assert.match(view, /\.gov-empty \{[^}]*min-height: 32px;/, '三张空态卡高度一致')
+  assert.match(view, /\.gov-empty::before/, '空态使用中性圆点')
+  assert.doesNotMatch(view, /\.gov-empty \{[^}]*padding: 16px 0;/)
+  assert.match(main, /::-webkit-scrollbar-thumb \{ background: var\(--border-strong\)/, '滚动条跟随令牌')
+  assert.match(main, /::-webkit-scrollbar-track \{ background: transparent;/)
+})
