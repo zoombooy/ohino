@@ -11,6 +11,7 @@
  *   - agent-tool-approval-resume: 审批决策回传（渲染→主）
  *   - agent-list-tools: 查询已注册工具列表（渲染→主）
  *   - agent-list-skills: 查询已加载技能列表（渲染→主）
+ *   - agent-list-creations: 查询用户创造的 Skill / 插件 / MCP / 草稿（渲染→主，只读）
  *
  * 流式响应（主→渲染）：
  *   - chat-chunk / chat-reasoning-chunk / chat-done / chat-error（复用普通对话事件）
@@ -31,6 +32,7 @@ import { shouldInjectGenerativeUiPrompt } from '../../src/ai/openUiIntent.js'
 import { createAgentWithContext } from './index.js'
 import { createLogger } from './logger.js'
 import { listSkills, generateSkillIndex, deleteSkill, importSkill, restoreBuiltinSkills, isBuiltinSkill } from './skills.js'
+import { listCreations } from './creations.js'
 import { listRegisteredTools, listToolNames, getRiskAssessment, stripRiskAssessment } from './tools/registry.js'
 import {
   listMcpServers,
@@ -320,6 +322,23 @@ export function registerAgentCommands(mainWindow) {
   ipcMain.handle('agent-list-skills', async () => {
     generateSkillIndex()
     return listSkills()
+  })
+
+  // ========== agent-list-creations: 创造模式图标条的只读数据源 ==========
+  // 聚合自建 Skill / 插件工具 / MCP 服务 / SANDBOX 草稿；不执行、不写入任何产物。
+  ipcMain.handle('agent-list-creations', async () => {
+    try {
+      const { syncPluginTools } = await import('./pluginBridge.js')
+      await syncPluginTools()
+    } catch (error) {
+      log.warn(`创造产物聚合时插件工具同步跳过: ${error.message}`)
+    }
+    try {
+      return listCreations()
+    } catch (error) {
+      log.warn(`创造产物聚合失败: ${error.message}`)
+      return []
+    }
   })
 
   // ========== agent-delete-skill: 删除指定技能 ==========

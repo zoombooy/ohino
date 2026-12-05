@@ -228,6 +228,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'agent-tool-approval-resume',
       'agent-list-tools',
       'agent-list-skills',
+      'agent-list-creations',
       'agent-delete-skill',
       'agent-import-skill',
       'agent-restore-builtin-skills',

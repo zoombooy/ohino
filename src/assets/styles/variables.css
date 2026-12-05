@@ -44,6 +44,20 @@
   --badge-bg: #eef2f8;
   --badge-fg: #4a5a72;
 
+  /* 创造产物图标带：克制的彩色序列，仅用于「我的创造」图标，亮暗各一套 */
+  --creation-tone-1: #d97706;
+  --creation-tone-2: #7c3aed;
+  --creation-tone-3: #0e9f9f;
+  --creation-tone-4: #c2417f;
+  --creation-tone-5: #2563eb;
+  --creation-tone-6: #0f8a5f;
+  --creation-tone-1-soft: rgba(217, 119, 6, 0.1);
+  --creation-tone-2-soft: rgba(124, 58, 237, 0.1);
+  --creation-tone-3-soft: rgba(14, 159, 159, 0.1);
+  --creation-tone-4-soft: rgba(194, 65, 127, 0.1);
+  --creation-tone-5-soft: rgba(37, 99, 235, 0.1);
+  --creation-tone-6-soft: rgba(15, 138, 95, 0.1);
+
   /* 圆角分级 */
   --radius-xs: 5px;
   --radius-sm: 7px;
@@ -137,6 +151,19 @@
 
   --badge-bg: #2c2c31;
   --badge-fg: #c0c0c5;
+
+  --creation-tone-1: #f0b35b;
+  --creation-tone-2: #b39af5;
+  --creation-tone-3: #4dd0cf;
+  --creation-tone-4: #ec8fbd;
+  --creation-tone-5: #7aa9ff;
+  --creation-tone-6: #5ec49a;
+  --creation-tone-1-soft: rgba(240, 179, 91, 0.15);
+  --creation-tone-2-soft: rgba(179, 154, 245, 0.15);
+  --creation-tone-3-soft: rgba(77, 208, 207, 0.15);
+  --creation-tone-4-soft: rgba(236, 143, 189, 0.15);
+  --creation-tone-5-soft: rgba(122, 169, 255, 0.15);
+  --creation-tone-6-soft: rgba(94, 196, 154, 0.15);
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);

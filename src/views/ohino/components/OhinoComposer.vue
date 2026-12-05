@@ -67,7 +67,41 @@
       </button>
     </div>
 
+    <!-- 创造模式：AionUi 风格彩色图标带，每个产物一枚独立图标 -->
+    <Transition name="creation-strip">
+      <div v-if="isCreateMode" class="creation-strip-wrap">
+        <div class="creation-strip" role="toolbar" :aria-label="t('ohino.creationStripLabel')">
+          <template v-if="creationItems.length">
+            <button
+              v-for="(item, index) in creationItems"
+              :key="item.id"
+              class="creation-chip"
+              :class="[`tone-${(index % 6) + 1}`, { 'is-draft': item.status === 'draft' }]"
+              :style="{ '--chip-index': index }"
+              type="button"
+              :data-tip="creationTooltip(item)"
+              :aria-label="creationTooltip(item)"
+              @click="useCreation(item)"
+            >
+              <component :is="creationIcon(item, index)" :size="17" :stroke-width="1.8" />
+            </button>
+          </template>
+          <span v-else class="creation-empty">{{ t('ohino.creationEmpty') }}</span>
+          <button
+            class="creation-chip creation-add"
+            type="button"
+            :data-tip="t('ohino.creationAdd')"
+            :aria-label="t('ohino.creationAdd')"
+            @click.stop="toggleDropdown('plus', $event)"
+          >
+            <Plus :size="17" :stroke-width="1.8" />
+          </button>
+        </div>
+      </div>
+    </Transition>
+
     <ChatInputBox
+      ref="chatInputRef"
       :model-value="modelBinding ? undefined : modelValue"
       :model-binding="modelBinding"
       @update:model-value="handleInputUpdate"
@@ -400,6 +434,10 @@
 <script setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import {
+  Blocks, Bot, Brain, Code2, Compass, FileCode2, FileText, Globe, Network,
+  Plug, Plus, Puzzle, Sparkles, Terminal, Wand2, Wrench, Zap
+} from 'lucide-vue-next';
 import ChatInputBox from '@/components/chat/ChatInputBox.vue';
 import SelectNoteDialog from '@/views/knowledge/components/SelectNoteDialog.vue';
 import KbFileDialog from '@/views/knowledge/components/KbFileDialog.vue';
@@ -554,6 +592,81 @@ function removeWorkbenchTarget() {
 const toolList = ref([]);
 const skillList = ref([]);
 const mcpList = ref([]);
+
+// ---------- 创造模式：我的创造图标带 ----------
+const chatInputRef = ref(null);
+const creationItems = ref([]);
+let creationsLoaded = false;
+// 每类产物有一组图标，按位置轮换：同类多个产物也不会撞成同一枚图标
+const CREATION_ICONS = {
+  skill: [Sparkles, Wand2, Brain, Compass, Zap, Bot],
+  plugin: [Plug, Blocks, Puzzle],
+  mcp: [Network, Globe],
+  tool: [Wrench, Code2, Terminal],
+  draft: [FileCode2, FileText]
+};
+const CREATION_LABEL_KEYS = {
+  skill: 'ohino.creationTypeSkill',
+  plugin: 'ohino.creationTypePlugin',
+  mcp: 'ohino.creationTypeMcp',
+  tool: 'ohino.creationTypeTool',
+  draft: 'ohino.creationTypeDraft'
+};
+function creationIcon(item, index = 0) {
+  const pool = CREATION_ICONS[item?.type] || CREATION_ICONS.tool;
+  return pool[index % pool.length];
+}
+function creationTooltip(item) {
+  if (!item) return '';
+  const typeLabel = t(CREATION_LABEL_KEYS[item.type] || 'ohino.creationTypeTool');
+  const draftHint = item.status === 'draft' ? `（${t('ohino.creationDraftHint')}）` : '';
+  const desc = item.description ? ` · ${item.description}` : '';
+  return `${typeLabel} · ${item.name}${draftHint}${desc}`.slice(0, 180);
+}
+
+async function loadCreations(force = false) {
+  if (creationsLoaded && !force) return;
+  try {
+    const items = await electronService.invoke('agent-list-creations');
+    creationItems.value = Array.isArray(items) ? items.slice(0, 24) : [];
+    creationsLoaded = true;
+  } catch (_e) {
+    // 兼容尚未注册该只读通道的旧客户端：至少把自建 Skill 显示出来
+    try {
+      const skills = await electronService.invoke('agent-list-skills');
+      creationItems.value = (Array.isArray(skills) ? skills : [])
+        .filter(skill => skill && !skill.builtin)
+        .slice(0, 24)
+        .map(skill => ({
+          id: `skill:${skill.id || skill.name}`,
+          type: 'skill',
+          name: skill.name || skill.id,
+          description: skill.description || '',
+          status: 'ready',
+          insertText: `@${skill.name || skill.id} `
+        }));
+      creationsLoaded = true;
+    } catch (_fallbackError) {
+      creationItems.value = [];
+    }
+  }
+}
+
+function insertIntoInput(text, newline = false) {
+  const current = inputText.value;
+  const next = current ? `${current}${newline ? '\n' : ' '}${text}` : text;
+  if (props.modelBinding) {
+    props.modelBinding.ref.value = next;
+  } else {
+    emit('update:modelValue', next);
+  }
+  nextTick(() => chatInputRef.value?.focus());
+}
+
+function useCreation(item) {
+  if (!item) return;
+  insertIntoInput(item.insertText || (item.status === 'draft' ? `继续完善 ${item.path}：` : `@${item.name} `), item.status === 'draft');
+}
 
 const chatModes = computed(() => CHAT_MODES);
 const createTargets = computed(() => CREATE_TARGETS);
@@ -813,13 +926,7 @@ async function uploadFiles(imageOnly) {
 function mentionItem(name) {
   showPlusDropdown.value = false;
   if (!name) return;
-  const token = `@${name} `;
-  const next = `${inputText.value}${inputText.value ? ' ' : ''}${token}`;
-  if (props.modelBinding) {
-    props.modelBinding.ref.value = next;
-  } else {
-    emit('update:modelValue', next);
-  }
+  insertIntoInput(`@${name} `);
 }
 
 function openNoteSelect() {
@@ -923,6 +1030,11 @@ watch(() => ohinoStore.mode, (mode) => {
   }
 });
 
+// 每次切进创造模式都刷新一次，刚刚生成的 Skill / 草稿能立刻出现在图标带里
+watch(isCreateMode, (active) => {
+  if (active) loadCreations(true);
+});
+
 watch(selectedWorkspaceId, (id) => {
   if (id && ohinoStore.workspaceId !== id) ohinoStore.setWorkspaceId(id);
 }, { immediate: true });
@@ -931,6 +1043,7 @@ onMounted(() => {
   loadCustomModels();
   loadKbListFromDisk();
   reloadWorkspaces();
+  if (isCreateMode.value) loadCreations();
   if (ohinoStore.workspaceId && workspaces.value.some(item => item.id === ohinoStore.workspaceId)) {
     selectWorkspaceById(ohinoStore.workspaceId);
   }
@@ -1003,6 +1116,147 @@ onDeactivated(closeAllDropdowns);
 
 .context-btn .chev {
   opacity: 0.6;
+}
+
+/* ---------- 创造模式：AionUi 风格彩色图标带 ---------- */
+.creation-strip-wrap {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  max-width: 750px;
+  margin: -2px auto 10px;
+}
+
+.ohino-composer.is-conversation .creation-strip-wrap {
+  max-width: 900px;
+}
+
+/* 无容器背景、无标题：图标直接排成一行，靠图标本身区分 */
+.creation-strip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.creation-chip {
+  --chip-tone: var(--creation-tone-5);
+  --chip-tone-soft: var(--creation-tone-5-soft);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--chip-tone-soft);
+  color: var(--chip-tone);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+
+.creation-chip.tone-1 { --chip-tone: var(--creation-tone-1); --chip-tone-soft: var(--creation-tone-1-soft); }
+.creation-chip.tone-2 { --chip-tone: var(--creation-tone-2); --chip-tone-soft: var(--creation-tone-2-soft); }
+.creation-chip.tone-3 { --chip-tone: var(--creation-tone-3); --chip-tone-soft: var(--creation-tone-3-soft); }
+.creation-chip.tone-4 { --chip-tone: var(--creation-tone-4); --chip-tone-soft: var(--creation-tone-4-soft); }
+.creation-chip.tone-5 { --chip-tone: var(--creation-tone-5); --chip-tone-soft: var(--creation-tone-5-soft); }
+.creation-chip.tone-6 { --chip-tone: var(--creation-tone-6); --chip-tone-soft: var(--creation-tone-6-soft); }
+
+.creation-chip:hover,
+.creation-chip:focus-visible {
+  border-color: var(--chip-tone);
+  transform: translateY(-2px);
+}
+
+.creation-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.creation-chip.is-draft {
+  border-style: dashed;
+  border-color: var(--chip-tone);
+  opacity: 0.82;
+}
+
+/* 加号：中性、无彩色，与产物图标区分 */
+.creation-add {
+  --chip-tone: var(--text-tertiary);
+  --chip-tone-soft: var(--bg-secondary);
+  border-color: var(--border-color);
+}
+
+.creation-chip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: var(--z-dropdown);
+  max-width: 280px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
+}
+
+.creation-chip:hover::after,
+.creation-chip:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.creation-empty {
+  padding: 0 6px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.creation-strip-enter-active,
+.creation-strip-leave-active {
+  transition: opacity var(--dur-base) var(--ease-standard),
+    transform var(--dur-base) var(--ease-standard);
+}
+
+.creation-strip-enter-from,
+.creation-strip-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.99);
+}
+
+.creation-strip-enter-active .creation-chip {
+  animation: creationChipIn var(--dur-base) var(--ease-standard) both;
+  animation-delay: calc(var(--chip-index, 0) * 24ms);
+}
+
+@keyframes creationChipIn {
+  from { opacity: 0; transform: translateY(5px) scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creation-strip-enter-active,
+  .creation-strip-leave-active { transition: none; }
+  .creation-strip-enter-active .creation-chip { animation: none; }
 }
 
 /* ---------- 输入框按钮 ---------- */
