@@ -116,19 +116,19 @@ import {
   Layers,
   FileText,
   Bot,
-  ListTodo
+  ListTodo,
+  NotebookPen,
+  BookOpen,
+  Files,
+  PenTool,
+  Workflow,
+  Puzzle,
+  CalendarDays,
+  History,
+  Settings
 } from 'lucide-vue-next';
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { electronService } from '@/services/electron';
-import OfficeIcon from '@/components/icons/OfficeIcon.vue';
-import CalendarIcon from '@/components/icons/CalendarIcon.vue';
-import KnowledgeIcon from '@/components/icons/KnowledgeIcon.vue';
-import NoteIcon from '@/components/icons/NoteIcon.vue';
-import DrawingIcon from '@/components/icons/DrawingIcon.vue';
-import PluginIcon from '@/components/icons/PluginIcon.vue';
-import AutomationIcon from '@/components/icons/AutomationIcon.vue';
-import HistoryIcon from '@/components/icons/HistoryIcon.vue';
-import SettingsIcon from '@/components/icons/SettingsIcon.vue';
 
 const tabStore = useTabStore();
 const appStore = useAppStore();
@@ -144,19 +144,20 @@ const userAgent = navigator.userAgent || '';
 const isMac = /Macintosh/.test(userAgent);
 const isLinux = /Linux/.test(userAgent) && !/Android/.test(userAgent);
 
+// 图标 key 保持不变（会话恢复依赖），值统一指向 lucide 线性图标。
 const iconMap = {
-  NoteIcon,
-  KnowledgeIcon,
+  NoteIcon: NotebookPen,
+  KnowledgeIcon: BookOpen,
   FileText,
-  DrawingIcon,
-  AutomationIcon,
-  HarnessIcon: PluginIcon,
-  PluginIcon,
-  OfficeIcon,
-  CalendarIcon,
+  DrawingIcon: PenTool,
+  AutomationIcon: Workflow,
+  HarnessIcon: Puzzle,
+  PluginIcon: Puzzle,
+  OfficeIcon: Files,
+  CalendarIcon: CalendarDays,
   Bot,
-  HistoryIcon,
-  SettingsIcon
+  HistoryIcon: History,
+  SettingsIcon: Settings
 };
 
 const tabsAreaRef = ref(null);
