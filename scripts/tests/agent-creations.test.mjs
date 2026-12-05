@@ -78,6 +78,7 @@ test('草稿类型推断：插件、技能、工具各有归属', () => {
 
 test('创造模式图标带：只读接线、克制动效、令牌与双语文案齐全', () => {
   const composer = read('src/views/ohino/components/OhinoComposer.vue')
+  const chatInput = read('src/components/chat/ChatInputBox.vue')
   const ipc = read('src-electron/agent/ipc.js')
   const preload = read('preload.cjs')
   const zh = read('src/i18n/locales/zh-CN/ohino.json')
@@ -94,6 +95,17 @@ test('创造模式图标带：只读接线、克制动效、令牌与双语文�
   assert.match(composer, /from 'lucide-vue-next'/)
   assert.match(composer, /prefers-reduced-motion/)
   assert.match(composer, /animation: creationChipIn var\(--dur-base\) var\(--ease-standard\)/)
+
+  // 底栏顺序：加号 → 控件栏（项目/模式/目标）→ 模型 → 发送
+  const actionsSlot = composer.indexOf('<template #actions-left>')
+  const plus = composer.indexOf('class="action-btn plus-btn"', actionsSlot)
+  const contextBar = composer.indexOf('<div class="composer-context-bar">', actionsSlot)
+  const rightSlot = composer.indexOf('<template #actions-right>')
+  const model = composer.indexOf('class="action-btn dropdown-btn model-trigger"', rightSlot)
+  assert.ok(actionsSlot > 0 && plus > actionsSlot && plus < contextBar, '加号应在控件栏左侧')
+  assert.match(chatInput, /<slot name="actions-right"><\/slot>/, '发送按钮前应开放右侧插槽')
+  assert.ok(rightSlot > 0 && model > rightSlot, '模型选择应放在发送按钮旁')
+  assert.doesNotMatch(composer, /margin: 0 auto 10px;[\s\S]{0,80}max-width: 750px/, '控件栏不应再独占输入区上方')
 
   // AionUi 风格：图标本身区分产物，无文字标签；同类产物按位置轮换图标与颜色
   assert.doesNotMatch(composer, /creation-chip-name/, '不应有文字标签，靠图标区分')

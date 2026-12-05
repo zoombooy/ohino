@@ -68,6 +68,8 @@
             </button>
           </template>
 
+          <slot name="actions-right"></slot>
+
           <Transition name="btn-switch" mode="out-in">
             <button
               v-if="isStreaming"

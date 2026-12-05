@@ -1,72 +1,5 @@
 <template>
   <div class="ohino-composer" :class="`is-${variant}`" @click="closeAllDropdowns">
-    <!-- 工作区 / 工作模式选择条（截图4风格） -->
-    <div class="composer-context-bar">
-      <button class="context-btn" type="button" @click.stop="toggleDropdown('workspace', $event)">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-        </svg>
-        <span>{{ workspaceLabel }}</span>
-        <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
-      </button>
-      <button class="context-btn" type="button" @click.stop="toggleDropdown('mode', $event)">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-        <span>{{ currentModeLabel }}</span>
-        <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
-      </button>
-      <button
-        v-if="isCreateMode"
-        class="context-btn create-target-btn"
-        type="button"
-        @click.stop="toggleDropdown('createTarget', $event)"
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 2l2.4 5.3 5.6.6-4.2 3.8 1.2 5.5L12 15.3 7 18.2l1.2-5.5L4 8.9l5.6-.6z"></path>
-        </svg>
-        <span>{{ t(`ohino.${effectiveTargetMeta.i18n}`) }}</span>
-        <span v-if="!ohinoStore.createTarget.manual && recommendedTarget.hits.length" class="rec-tag">{{ t('ohino.createTargetRecommended') }}</span>
-        <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
-      </button>
-      <div
-        v-if="workbenchTarget"
-        class="context-btn workbench-target-btn"
-        :title="workbenchTarget.name"
-        @click.stop
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>
-        </svg>
-        <span>{{ workbenchTarget.name }}</span>
-        <button class="workbench-target-del" type="button" @click.stop="removeWorkbenchTarget">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-        </button>
-      </div>
-      <!-- auto 由意图识别自动决定，无需常驻开关；force/off 时显示以便切回 -->
-      <button
-        v-if="uiMode !== 'auto'"
-        class="context-btn ui-mode-btn"
-        :class="`ui-mode-${uiMode}`"
-        type="button"
-        :title="t('ohino.generativeUiHint')"
-        @click.stop="cycleUiMode"
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>
-        </svg>
-        <span>{{ uiModeLabel }}</span>
-        <span class="ui-mode-dot"></span>
-      </button>
-    </div>
-
     <!-- 创造模式：AionUi 风格彩色图标带，每个产物一枚独立图标 -->
     <Transition name="creation-strip">
       <div v-if="isCreateMode" class="creation-strip-wrap">
@@ -121,6 +54,76 @@
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
         </button>
+
+        <!-- 工作区 / 工作模式选择条（截图4风格） -->
+      <div class="composer-context-bar">
+        <button class="context-btn" type="button" @click.stop="toggleDropdown('workspace', $event)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>{{ workspaceLabel }}</span>
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <button class="context-btn" type="button" @click.stop="toggleDropdown('mode', $event)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>{{ currentModeLabel }}</span>
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <button
+          v-if="isCreateMode"
+          class="context-btn create-target-btn"
+          type="button"
+          @click.stop="toggleDropdown('createTarget', $event)"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2l2.4 5.3 5.6.6-4.2 3.8 1.2 5.5L12 15.3 7 18.2l1.2-5.5L4 8.9l5.6-.6z"></path>
+          </svg>
+          <span>{{ t(`ohino.${effectiveTargetMeta.i18n}`) }}</span>
+          <span v-if="!ohinoStore.createTarget.manual && recommendedTarget.hits.length" class="rec-tag">{{ t('ohino.createTargetRecommended') }}</span>
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <div
+          v-if="workbenchTarget"
+          class="context-btn workbench-target-btn"
+          :title="workbenchTarget.name"
+          @click.stop
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          </svg>
+          <span>{{ workbenchTarget.name }}</span>
+          <button class="workbench-target-del" type="button" @click.stop="removeWorkbenchTarget">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <!-- auto 由意图识别自动决定，无需常驻开关；force/off 时显示以便切回 -->
+        <button
+          v-if="uiMode !== 'auto'"
+          class="context-btn ui-mode-btn"
+          :class="`ui-mode-${uiMode}`"
+          type="button"
+          :title="t('ohino.generativeUiHint')"
+          @click.stop="cycleUiMode"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          </svg>
+          <span>{{ uiModeLabel }}</span>
+          <span class="ui-mode-dot"></span>
+        </button>
+        </div>
+      </template>
+
+      <template #actions-right>
         <button class="action-btn dropdown-btn model-trigger" type="button" @click.stop="toggleDropdown('model', $event)">
           <img :src="currentModelIcon" class="trigger-model-icon" alt="" />
           <span>{{ currentModelName }}</span>
@@ -1079,35 +1082,40 @@ onDeactivated(closeAllDropdowns);
   min-height: 52px;
 }
 
-/* ---------- 上下文条 ---------- */
-/* 与输入框采用相同的宽度约束和居中方式，保证上下文条与输入框左右对齐 */
-.composer-context-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 750px;
-  margin: 0 auto 10px;
+/* ---------- 输入框底栏：左侧上下文控件 / 右侧模型与发送 ---------- */
+.ohino-composer :deep(.action-left) {
+  flex: 1;
+  min-width: 0;
 }
 
-.ohino-composer.is-conversation .composer-context-bar {
-  max-width: 900px;
+.ohino-composer :deep(.action-right) {
+  flex: none;
+}
+
+.composer-context-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .context-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid var(--border-color);
-  border-radius: 18px;
-  background: var(--bg-primary);
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard);
 }
 
 .context-btn:hover {
