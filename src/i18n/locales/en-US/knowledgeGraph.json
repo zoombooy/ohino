@@ -14,7 +14,8 @@
     "refresh": "Refresh",
     "rebuild": "Rebuild graph",
     "building": "Building…",
-    "export": "Export Markdown"
+    "export": "Export Markdown",
+    "confirmRebuild": "Rebuilding regenerates the local index. Continue?"
   },
   "search": {
     "placeholder": "Search document titles, summaries or concepts…",

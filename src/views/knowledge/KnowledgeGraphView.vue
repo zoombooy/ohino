@@ -6,10 +6,10 @@
         <p v-if="!embedded" class="page-desc">{{ t('knowledgeGraph.subtitle') }}</p>
       </div>
       <div class="head-actions">
-        <button v-if="embedded" class="kg-btn ghost" @click="$emit('back-to-files')">{{ t('knowledgeGraph.backToFiles') }}</button>
-        <button class="kg-btn ghost" :disabled="busy" @click="exportMarkdown">{{ t('knowledgeGraph.action.export') }}</button>
-        <button class="kg-btn ghost" :disabled="busy" @click="reload">{{ t('knowledgeGraph.action.refresh') }}</button>
-        <button class="kg-btn primary" :disabled="busy" @click="rebuild">{{ busy ? t('knowledgeGraph.action.building') : t('knowledgeGraph.action.rebuild') }}</button>
+        <button v-if="embedded" class="kg-btn ui-btn ui-btn--ghost" @click="$emit('back-to-files')">{{ t('knowledgeGraph.backToFiles') }}</button>
+        <button class="kg-btn ui-btn ui-btn--ghost" :disabled="busy" @click="reload"><RefreshCw :size="14" :stroke-width="1.8" />{{ t('knowledgeGraph.action.refresh') }}</button>
+        <button class="kg-btn ui-btn" :disabled="busy" @click="rebuild"><RotateCcw :size="14" :stroke-width="1.8" />{{ busy ? t('knowledgeGraph.action.building') : t('knowledgeGraph.action.rebuild') }}</button>
+        <button class="kg-btn ui-btn ui-btn--primary" :disabled="busy" @click="exportMarkdown"><Download :size="14" :stroke-width="1.8" />{{ t('knowledgeGraph.action.export') }}</button>
       </div>
     </header>
 
@@ -20,11 +20,23 @@
     </div>
     <p v-if="notice" class="kg-notice">{{ notice }}</p>
 
-    <div class="stat-grid">
-      <div class="stat-card"><div class="stat-icon docs">文</div><div><div class="stat-value">{{ counts.all || 0 }}</div><div class="stat-label">{{ t('knowledgeGraph.stats.docs') }}</div></div></div>
-      <div class="stat-card"><div class="stat-icon concept">概</div><div><div class="stat-value">{{ tagCount }}</div><div class="stat-label">{{ t('knowledgeGraph.stats.concepts') }}</div></div></div>
-      <div class="stat-card"><div class="stat-icon field">段</div><div><div class="stat-value">{{ chunkCount }}</div><div class="stat-label">{{ t('knowledgeGraph.stats.chunks') }}</div></div></div>
-      <div class="stat-card"><div class="stat-icon evidence">证</div><div><div class="stat-value">{{ evidenceCount }}</div><div class="stat-label">{{ t('knowledgeGraph.stats.facts') }}</div></div></div>
+    <!-- 指标收敛为一条轻量摘要：三张同款卡并排时数值重复、观感冗余 -->
+    <div class="stat-strip">
+      <div class="stat-item">
+        <FileText :size="15" :stroke-width="1.8" class="stat-icon" />
+        <strong class="stat-value">{{ counts.all || 0 }}</strong>
+        <span class="stat-label">{{ t('knowledgeGraph.stats.docs') }}</span>
+      </div>
+      <div class="stat-item">
+        <Tags :size="15" :stroke-width="1.8" class="stat-icon" />
+        <strong class="stat-value">{{ tagCount }}</strong>
+        <span class="stat-label">{{ t('knowledgeGraph.stats.concepts') }}</span>
+      </div>
+      <div class="stat-item">
+        <Layers :size="15" :stroke-width="1.8" class="stat-icon" />
+        <strong class="stat-value">{{ chunkCount }}</strong>
+        <span class="stat-label">{{ t('knowledgeGraph.stats.chunks') }}</span>
+      </div>
     </div>
 
     <p v-if="error" class="kg-error">{{ t('knowledgeGraph.error', { message: error }) }}</p>
@@ -35,11 +47,11 @@
     <section class="doc-explorer">
       <aside class="filter-side">
         <label class="filter-search">
-          <span class="search-icon">⌕</span>
-          <input v-model="keyword" class="kg-input" :placeholder="t('knowledgeGraph.search.placeholder')" />
+          <Search :size="15" :stroke-width="1.8" class="search-icon" />
+          <input v-model="keyword" class="kg-input ui-input" :placeholder="t('knowledgeGraph.search.placeholder')" />
         </label>
         <label class="mode-select">
-          <select v-model="searchMode" class="kg-input" :title="t('knowledgeGraph.search.mode.hint')">
+          <select v-model="searchMode" class="kg-input ui-input" :title="t('knowledgeGraph.search.mode.hint')">
             <option value="hybrid">{{ t('knowledgeGraph.search.mode.hybrid') }}</option>
             <option value="local">{{ t('knowledgeGraph.search.mode.local') }}</option>
             <option value="global">{{ t('knowledgeGraph.search.mode.global') }}</option>
@@ -71,7 +83,7 @@
             @click="selectCard(card)"
           >
             <div class="doc-card-top">
-              <span class="file-badge" :class="card.group">{{ card.fileType }}</span>
+              <span class="file-badge ui-badge" :class="card.group">{{ card.fileType }}</span>
               <span class="doc-meta">{{ card.chunkCount }} {{ t('knowledgeGraph.card.chunks', { count: card.chunkCount }).replace(/^\d+\s*/, '') }}</span>
             </div>
             <h3 class="doc-title" :title="card.title">{{ card.title }}</h3>
@@ -83,7 +95,7 @@
           </button>
         </div>
         <div v-else-if="!busy" class="doc-empty">
-          <div class="empty-mark">▤</div>
+          <FileStack :size="36" :stroke-width="1.2" class="empty-mark" />
           <h3>{{ t('knowledgeGraph.card.empty') }}</h3>
           <p>{{ t('knowledgeGraph.card.emptyHint') }}</p>
         </div>
@@ -93,8 +105,8 @@
       <aside v-if="detail" class="doc-detail">
         <template v-if="detail">
           <div class="detail-hero">
-            <button class="detail-close" title="关闭详情" @click="detail = null; selected = null">×</button>
-            <span class="file-badge large" :class="detail.group">{{ detail.fileType }}</span>
+            <button class="detail-close" title="关闭详情" @click="detail = null; selected = null"><X :size="16" :stroke-width="1.8" /></button>
+            <span class="file-badge ui-badge large" :class="detail.group">{{ detail.fileType }}</span>
             <h3 :title="detail.title">{{ detail.title }}</h3>
             <p class="detail-path" :title="detail.sourcePath">{{ detail.sourcePath }}</p>
           </div>
@@ -102,7 +114,7 @@
           <div class="detail-section">
             <h4>{{ t('knowledgeGraph.detail.tags') }}</h4>
             <div v-if="detail.tags.length" class="chip-wrap">
-              <span v-for="tag in detail.tags" :key="tag.id" class="kg-chip">{{ tag.name }}</span>
+              <span v-for="tag in detail.tags" :key="tag.id" class="kg-chip ui-chip">{{ tag.name }}</span>
             </div>
             <p v-else class="detail-none">{{ t('knowledgeGraph.detail.noTags') }}</p>
           </div>
@@ -117,7 +129,7 @@
               @click="openEvidence(item)"
             >
               <span class="evidence-snippet">{{ item.snippet || '—' }}</span>
-              <span v-if="item.sourcePath" class="evidence-path">↗ {{ item.sourcePath }}</span>
+              <span v-if="item.sourcePath" class="evidence-path"><ArrowUpRight :size="12" :stroke-width="1.8" /> {{ item.sourcePath }}</span>
             </button>
             <p v-if="!detail.evidence.length" class="detail-none">—</p>
           </div>
@@ -138,7 +150,7 @@
             <h4>{{ t('knowledgeGraph.detail.related') }}</h4>
             <div v-if="detail.related.length" class="related-list">
               <button v-for="item in detail.related" :key="item.id" class="related-item" @click="selectCard(item)">
-                <span class="file-badge small" :class="item.group">{{ item.fileType }}</span>
+                <span class="file-badge ui-badge small" :class="item.group">{{ item.fileType }}</span>
                 <span class="related-name">{{ item.title }}</span>
               </button>
             </div>
@@ -191,13 +203,13 @@
               </g>
             </svg>
             <div class="graph-legend">
-              <span><i class="legend-dot concept"></i>{{ t('knowledgeGraph.graph.concepts') }} {{ tagCount }}</span>
-              <span><i class="legend-dot document"></i>{{ t('knowledgeGraph.graph.documents') }} {{ counts.all || 0 }}</span>
-              <button v-if="selectedConcept" class="kg-btn small ghost" @click="selectedConcept = null">清除筛选</button>
+              <span><i class="legend-shape concept"></i>{{ t('knowledgeGraph.graph.concepts') }} {{ tagCount }}</span>
+              <span><i class="legend-shape document"></i>{{ t('knowledgeGraph.graph.documents') }} {{ counts.all || 0 }}</span>
+              <button v-if="selectedConcept" class="kg-btn ui-btn ui-btn--sm ui-btn--ghost" @click="selectedConcept = null"><X :size="12" :stroke-width="1.8" />清除筛选</button>
             </div>
           </template>
           <div v-else class="graph-empty">
-            <div class="empty-mark">◇</div>
+            <Network :size="36" :stroke-width="1.2" class="empty-mark" />
             <p>{{ t('knowledgeGraph.graph.empty') }}</p>
           </div>
         </div>
@@ -208,7 +220,7 @@
           <article class="gov-card">
             <div class="gov-card-head">
               <div><h3>{{ t('knowledgeGraph.governance.status') }}</h3><p>{{ t('knowledgeGraph.governance.hint') }}</p></div>
-              <button class="kg-btn primary" :disabled="busy" @click="detectConflicts">{{ busy ? t('knowledgeGraph.governance.detecting') : t('knowledgeGraph.governance.detect') }}</button>
+              <button class="kg-btn ui-btn ui-btn--primary" :disabled="busy" @click="detectConflicts">{{ busy ? t('knowledgeGraph.governance.detecting') : t('knowledgeGraph.governance.detect') }}</button>
             </div>
             <div class="gov-stats">
               <div><strong>{{ govStatus.facts || 0 }}</strong><span>{{ t('knowledgeGraph.stats.facts') }}</span></div>
@@ -229,9 +241,9 @@
               </div>
               <p class="conflict-meta">{{ conflict.conflictType }} · {{ conflict.predicate }}</p>
               <div v-if="conflict.status === 'open'" class="conflict-actions">
-                <button class="kg-btn small" @click="review(conflict, 'accept_a')">{{ t('knowledgeGraph.governance.acceptA') }}</button>
-                <button class="kg-btn small" @click="review(conflict, 'accept_b')">{{ t('knowledgeGraph.governance.acceptB') }}</button>
-                <button class="kg-btn small ghost" @click="review(conflict, 'dismiss')">{{ t('knowledgeGraph.governance.dismiss') }}</button>
+                <button class="kg-btn ui-btn ui-btn--sm" @click="review(conflict, 'accept_a')">{{ t('knowledgeGraph.governance.acceptA') }}</button>
+                <button class="kg-btn ui-btn ui-btn--sm" @click="review(conflict, 'accept_b')">{{ t('knowledgeGraph.governance.acceptB') }}</button>
+                <button class="kg-btn ui-btn ui-btn--sm ui-btn--ghost" @click="review(conflict, 'dismiss')">{{ t('knowledgeGraph.governance.dismiss') }}</button>
               </div>
             </div>
           </article>
@@ -251,23 +263,23 @@
           <article class="gov-card">
             <h3>{{ t('knowledgeGraph.governance.factForm') }}</h3>
             <div class="form-grid">
-              <label>{{ t('knowledgeGraph.governance.subjectId') }}<input v-model="factForm.subjectId" class="kg-input" /></label>
-              <label>{{ t('knowledgeGraph.governance.predicate') }}<input v-model="factForm.predicate" class="kg-input" placeholder="maps_to" /></label>
-              <label>{{ t('knowledgeGraph.governance.object') }}<input v-model="factForm.object" class="kg-input" /></label>
-              <label>{{ t('knowledgeGraph.governance.validFrom') }}<input v-model="factForm.validFrom" class="kg-input" placeholder="2026-12-04T00:00:00Z" /></label>
-              <label class="span-2">{{ t('knowledgeGraph.governance.rationale') }}<input v-model="factForm.rationale" class="kg-input" /></label>
+              <label>{{ t('knowledgeGraph.governance.subjectId') }}<input v-model="factForm.subjectId" class="kg-input ui-input" /></label>
+              <label>{{ t('knowledgeGraph.governance.predicate') }}<input v-model="factForm.predicate" class="kg-input ui-input" placeholder="maps_to" /></label>
+              <label>{{ t('knowledgeGraph.governance.object') }}<input v-model="factForm.object" class="kg-input ui-input" /></label>
+              <label>{{ t('knowledgeGraph.governance.validFrom') }}<input v-model="factForm.validFrom" class="kg-input ui-input" placeholder="2026-12-04T00:00:00Z" /></label>
+              <label class="span-2">{{ t('knowledgeGraph.governance.rationale') }}<input v-model="factForm.rationale" class="kg-input ui-input" /></label>
             </div>
-            <button class="kg-btn primary" :disabled="busy" @click="recordFact">{{ t('knowledgeGraph.governance.recordFact') }}</button>
+            <button class="kg-btn ui-btn ui-btn--primary" :disabled="busy" @click="recordFact">{{ t('knowledgeGraph.governance.recordFact') }}</button>
           </article>
 
           <article class="gov-card">
             <h3>{{ t('knowledgeGraph.governance.merge') }}</h3>
             <div class="form-grid">
-              <label class="span-2">{{ t('knowledgeGraph.governance.sourceIds') }}<input v-model="mergeForm.sourceIds" class="kg-input" /></label>
-              <label class="span-2">{{ t('knowledgeGraph.governance.targetId') }}<input v-model="mergeForm.targetId" class="kg-input" /></label>
-              <label class="span-2">{{ t('knowledgeGraph.governance.rationale') }}<input v-model="mergeForm.rationale" class="kg-input" /></label>
+              <label class="span-2">{{ t('knowledgeGraph.governance.sourceIds') }}<input v-model="mergeForm.sourceIds" class="kg-input ui-input" /></label>
+              <label class="span-2">{{ t('knowledgeGraph.governance.targetId') }}<input v-model="mergeForm.targetId" class="kg-input ui-input" /></label>
+              <label class="span-2">{{ t('knowledgeGraph.governance.rationale') }}<input v-model="mergeForm.rationale" class="kg-input ui-input" /></label>
             </div>
-            <button class="kg-btn" :disabled="busy" @click="mergeEntities">{{ t('knowledgeGraph.governance.mergeButton') }}</button>
+            <button class="kg-btn ui-btn" :disabled="busy" @click="mergeEntities">{{ t('knowledgeGraph.governance.mergeButton') }}</button>
             <p class="gov-hint">{{ t('knowledgeGraph.governance.noPermission') }}</p>
           </article>
 
@@ -295,6 +307,10 @@ import { useRouter } from 'vue-router'
 import { electronService } from '@/services/electron'
 import { buildDocumentGraph } from '../../../src-electron/knowledge-graph/document-cards.js'
 import { radialLayout } from '../../../src-electron/knowledge-graph/layout.js'
+import {
+  FileText, Tags, Layers, Search, FileStack, Network, X, ArrowUpRight,
+  RefreshCw, RotateCcw, Download
+} from 'lucide-vue-next'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -330,7 +346,6 @@ const visibleCards = computed(() => {
 })
 const tagCount = computed(() => new Set(cards.value.flatMap(card => card.tags.map(tag => tag.id))).size)
 const chunkCount = computed(() => cards.value.reduce((sum, card) => sum + (card.chunkCount || 0), 0))
-const evidenceCount = computed(() => cards.value.reduce((sum, card) => sum + (card.evidence?.length || 0), 0))
 const groupLabel = id => t(`knowledgeGraph.filter.${id || 'all'}`)
 const indexStatusText = computed(() => t(`knowledgeGraph.index.${indexStatus.value.state || 'ok'}`))
 
@@ -444,6 +459,7 @@ watch([keyword, activeGroup, searchMode], () => {
 })
 
 async function rebuild() {
+  if (!window.confirm(t('knowledgeGraph.action.confirmRebuild'))) return
   busy.value = true
   error.value = ''
   try {
@@ -543,10 +559,10 @@ onMounted(() => {
 .kg-page.is-embedded { display: flex; flex-direction: column; overflow: hidden; }
 
 /* 文档与图谱并列 */
-.insight-split { display: grid; grid-template-columns: minmax(340px, 1.05fr) minmax(320px, 0.95fr); gap: 14px; flex: 1; min-height: 0; }
+.insight-split { display: grid; grid-template-columns: minmax(340px, 1.05fr) minmax(320px, 0.95fr); gap: var(--sp-4); flex: 1; min-height: 0; }
 .insight-left, .insight-right { min-width: 0; min-height: 0; position: relative; }
 .insight-left { display: flex; flex-direction: column; }
-.insight-left .doc-explorer { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
+.insight-left .doc-explorer { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: 0; }
 .insight-left .filter-side { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; }
 .insight-left .filter-search { flex: 1; min-width: 180px; margin-bottom: 0; }
 .insight-left .filter-list { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; flex: 1; justify-content: flex-end; }
@@ -554,157 +570,145 @@ onMounted(() => {
 .insight-left .filter-item { padding: 5px 9px; white-space: nowrap; }
 .insight-left .doc-main { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .insight-left .doc-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-.insight-left .doc-detail { position: absolute; inset: 0 0 0 auto; width: min(360px, 78%); z-index: 5; box-shadow: -10px 0 32px rgba(0, 0, 0, .14); }
-.detail-close { position: absolute; top: 8px; right: 10px; border: none; background: transparent; color: var(--text-tertiary); font-size: 20px; line-height: 1; cursor: pointer; }
+.insight-left .doc-detail { position: absolute; inset: 0 0 0 auto; width: min(360px, 78%); z-index: 5; box-shadow: var(--shadow-md); }
+.detail-close { position: absolute; top: 8px; right: 10px; border: none; background: transparent; color: var(--text-tertiary); line-height: 1; cursor: pointer; padding: 2px; }
 .detail-close:hover { color: var(--text-primary); }
 
-.insight-right { border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-primary); display: flex; flex-direction: column; overflow: hidden; }
-.pane-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 0; border-bottom: 1px solid var(--border-color); }
-.pane-head h2 { font-size: 13px; font-weight: 600; margin: 0; white-space: nowrap; }
+.insight-right { border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-surface); display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-xs); }
+.pane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 10px 14px 0; border-bottom: 1px solid var(--border-color); }
+.pane-head h2 { font-size: var(--fs-base); font-weight: var(--fw-semibold); margin: 0; white-space: nowrap; }
 .kg-tabs.compact { margin: 0; border-bottom: none; }
-.graph-pane { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 16px; }
-.graph-hint { font-size: 11px; color: var(--text-tertiary); margin: 0 0 8px; }
+.graph-pane { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.graph-hint { font-size: var(--fs-xs); color: var(--text-tertiary); margin: 0 0 var(--sp-2); }
 .graph-svg { width: 100%; max-height: 460px; display: block; }
-.graph-edges line { stroke: var(--border-color); stroke-width: 1.4; }
+.graph-edges line { stroke: var(--border-strong); stroke-width: 1.4; }
 .graph-edges line.muted { opacity: .12; }
 .graph-node { cursor: pointer; }
-.graph-node circle { fill: #eef2ff; stroke: #6366f1; stroke-width: 2; transition: fill .15s; }
-.graph-node.concept.active circle { fill: #6366f1; }
-.graph-node rect { fill: var(--bg-secondary); stroke: var(--border-color); stroke-width: 1.2; }
-.graph-node.document.active rect { stroke: var(--accent-color, #2563eb); stroke-width: 2; }
-.graph-node text { font-size: 11px; fill: var(--text-secondary); pointer-events: none; }
-.graph-node.concept text { font-weight: 600; fill: var(--text-primary); }
-.graph-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 11px; color: var(--text-tertiary); }
-.legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
-.legend-dot.concept { background: #6366f1; }
-.legend-dot.document { background: var(--accent-color, #2563eb); border-radius: 2px; }
-.graph-empty { height: 100%; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-tertiary); font-size: 12px; text-align: center; }
-.insight-right .gov-section { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+.graph-node circle { fill: var(--bg-surface); stroke: var(--accent-color); stroke-width: 2; transition: fill var(--dur-fast) var(--ease-standard); }
+.graph-node.concept.active circle { fill: var(--accent-color); }
+.graph-node rect { fill: var(--bg-sunken); stroke: var(--border-strong); stroke-width: 1.2; }
+.graph-node.document.active rect { stroke: var(--accent-color); stroke-width: 2; }
+.graph-node text { font-size: var(--fs-xs); fill: var(--text-secondary); pointer-events: none; }
+.graph-node.concept text { font-weight: var(--fw-semibold); fill: var(--text-primary); }
+/* 图例形状与 SVG 节点一致：概念=空心圆，文档=描边圆角矩形；字阶与节点标签对齐 */
+.graph-legend { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--text-secondary); }
+.graph-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-shape { display: inline-block; flex: none; }
+.legend-shape.concept { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent-color); background: var(--bg-surface); }
+.legend-shape.document { width: 14px; height: 9px; border-radius: 2px; border: 1.2px solid var(--border-strong); background: var(--bg-sunken); }
+.graph-empty { height: 100%; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); color: var(--text-tertiary); font-size: var(--fs-sm); text-align: center; }
+.insight-right .gov-section { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4); }
 
 @media (max-width: 820px) {
   .insight-split { grid-template-columns: 1fr; }
   .insight-right { min-height: 420px; }
 }
-.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-.page-title { font-size: 22px; font-weight: 500; margin: 0 0 8px; }
-.page-desc { font-size: 13px; color: var(--text-secondary); margin: 0; line-height: 1.6; max-width: 760px; }
-.head-actions { display: flex; gap: 8px; }
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-5); }
+.page-title { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); letter-spacing: -0.01em; margin: 0 0 var(--sp-2); }
+.page-desc { font-size: var(--fs-base); color: var(--text-secondary); margin: 0; line-height: 1.6; max-width: 760px; }
+.head-actions { display: flex; gap: var(--sp-2); align-items: center; }
 
-.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
-.stat-card { display: flex; align-items: center; gap: 13px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 15px 16px; }
-.stat-icon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 14px; font-weight: 600; }
-.stat-icon.docs { background: #e3edff; color: #2563eb; }
-.stat-icon.concept { background: #eeeaff; color: #6d5ce7; }
-.stat-icon.field { background: #dcf5f1; color: #0d9488; }
-.stat-icon.evidence { background: #fdf0d9; color: #d97706; }
-.stat-value { font-size: 21px; font-weight: 500; }
-.stat-label { font-size: 12px; color: var(--text-tertiary); margin-top: 2px; }
+/* 指标摘要：一条轻量横条，避免三张同款卡并排时的重复感 */
+.stat-strip { display: flex; align-items: center; margin-bottom: var(--sp-5); padding: 11px 16px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-sunken); }
+.stat-item { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 0 16px; border-right: 1px solid var(--border-color); }
+.stat-item:first-child { padding-left: 0; }
+.stat-item:last-child { border-right: 0; padding-right: 0; }
+.stat-icon { flex: none; color: var(--accent-color); }
+.stat-value { font-size: var(--fs-lg); font-weight: var(--fw-semibold); letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat-label { font-size: var(--fs-sm); color: var(--text-tertiary); white-space: nowrap; }
 
-.kg-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-color); margin-bottom: 18px; }
-.kg-tab { border: 0; background: transparent; color: var(--text-secondary); font-size: 13px; padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.kg-tabs { display: flex; gap: var(--sp-1); border-bottom: 1px solid var(--border-color); margin-bottom: var(--sp-5); }
+.kg-tab { border: 0; background: transparent; color: var(--text-secondary); font-size: var(--fs-base); padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; font-family: inherit; transition: color var(--dur-fast) var(--ease-standard); }
 .kg-tab:hover { color: var(--text-primary); }
-.kg-tab.active { color: var(--accent-color, #2563eb); border-bottom-color: var(--accent-color, #2563eb); font-weight: 500; }
+.kg-tab.active { color: var(--accent-color); border-bottom-color: var(--accent-color); font-weight: var(--fw-semibold); }
 
-.kg-btn { border: 1px solid var(--border-color); background: var(--bg-hover); color: var(--text-primary); border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: inherit; }
-.kg-btn:hover:not(:disabled) { border-color: var(--accent-color, #2563eb); }
-.kg-btn:disabled { opacity: .55; cursor: default; }
-.kg-btn.primary { background: var(--accent-color, #2563eb); color: #fff; border-color: transparent; }
-.kg-btn.ghost { background: transparent; }
-.kg-btn.small { padding: 5px 10px; font-size: 12px; }
-.kg-input { width: 100%; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none; font-family: inherit; box-sizing: border-box; }
-.kg-input:focus { border-color: var(--accent-color, #2563eb); box-shadow: 0 0 0 2px rgba(37, 99, 235, .16); }
-.kg-error { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: rgba(244, 63, 94, .1); color: #e11d48; margin: 0 0 16px; }
+/* 按钮 / 输入框基础外观统一由 main.css 的 .ui-btn / .ui-input 提供，
+   本视图只保留下面这些局部尺寸覆盖 */
+.kg-error { font-size: var(--fs-base); padding: 10px 12px; border-radius: var(--radius-sm); background: var(--state-danger-soft); color: var(--state-danger); border: 1px solid var(--state-danger-soft); margin: 0 0 var(--sp-4); }
 
 /* ---------- 文档浏览 ---------- */
-.doc-explorer { display: grid; grid-template-columns: 150px minmax(0, 1fr) 250px; gap: 12px; align-items: start; }
-.filter-side { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px; }
-.filter-search { position: relative; display: block; margin-bottom: 16px; }
+.doc-explorer { display: grid; grid-template-columns: 150px minmax(0, 1fr) 250px; gap: var(--sp-3); align-items: start; }
+.filter-side { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--sp-4); }
+.filter-search { position: relative; display: block; margin-bottom: var(--sp-4); }
 .filter-search .kg-input { padding-left: 30px; }
-.search-icon { position: absolute; left: 10px; top: 6px; font-size: 18px; color: var(--text-tertiary); }
+.search-icon { position: absolute; left: 10px; top: 9px; color: var(--text-tertiary); }
 .filter-title { display: none; }
 .filter-list { display: flex; flex-direction: column; gap: 2px; }
-.filter-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid transparent; background: transparent; border-radius: 7px; padding: 7px 9px; cursor: pointer; color: var(--text-secondary); font-size: 12px; font-family: inherit; text-align: left; }
+.filter-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 7px 9px; cursor: pointer; color: var(--text-secondary); font-size: var(--fs-sm); font-family: inherit; text-align: left; }
 .filter-item:hover { background: var(--bg-hover); }
-.filter-item.active { background: rgba(37, 99, 235, .09); color: var(--accent-color, #2563eb); border-color: rgba(37, 99, 235, .22); font-weight: 500; }
-.filter-count { font-size: 11px; color: var(--text-tertiary); background: var(--bg-secondary); border-radius: 9px; min-width: 20px; text-align: center; padding: 1px 6px; }
-.filter-foot { font-size: 11px; color: var(--text-tertiary); line-height: 1.55; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color); }
+.filter-item.active { background: var(--accent-soft); color: var(--accent-color); border-color: var(--accent-soft); font-weight: var(--fw-semibold); }
+.filter-count { font-size: var(--fs-xs); color: var(--text-tertiary); background: var(--bg-sunken); border-radius: var(--radius-pill); min-width: 20px; text-align: center; padding: 1px 6px; font-variant-numeric: tabular-nums; }
+.filter-foot { font-size: var(--fs-xs); color: var(--text-tertiary); line-height: 1.55; margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border-color); }
 
 .doc-main { min-width: 0; }
-.doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.doc-card { display: block; text-align: left; border: 1px solid var(--border-color); background: var(--bg-primary); border-radius: 12px; padding: 14px; cursor: pointer; font-family: inherit; color: var(--text-primary); transition: border-color .16s, transform .16s; min-height: 148px; }
-.doc-card:hover { border-color: var(--accent-color, #2563eb); transform: translateY(-2px); }
-.doc-card.selected { border-color: var(--accent-color, #2563eb); box-shadow: 0 0 0 2px rgba(37, 99, 235, .12); }
-.doc-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.file-badge { font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
-.file-badge.pdf { background: #fee2e2; color: #b91c1c; }
-.file-badge.word { background: #dbeafe; color: #1d4ed8; }
-.file-badge.sheet { background: #dcf5f1; color: #0f766e; }
-.file-badge.slide { background: #fef3c7; color: #b45309; }
-.file-badge.text { background: #eeeaff; color: #6d5ce7; }
-.file-badge.other { background: var(--bg-hover); color: var(--text-secondary); }
-.file-badge.large { font-size: 12px; padding: 4px 9px; }
+.doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
+.doc-card { display: block; text-align: left; border: 1px solid var(--border-color); background: var(--bg-surface); border-radius: var(--radius-md); padding: var(--sp-4); cursor: pointer; font-family: inherit; color: var(--text-primary); transition: border-color var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard); min-height: 148px; }
+.doc-card:hover { border-color: var(--accent-color); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.doc-card.selected { border-color: var(--accent-color); box-shadow: var(--focus-ring); }
+.doc-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: 10px; }
+/* 徽章基础外观由 .ui-badge 提供（统一中性令牌），这里只保留尺寸变体 */
+.file-badge.large { font-size: var(--fs-sm); padding: 4px 9px; }
 .file-badge.small { font-size: 9px; padding: 2px 5px; }
-.doc-meta { font-size: 11px; color: var(--text-tertiary); }
-.doc-title { font-size: 13px; font-weight: 500; margin: 0 0 7px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.doc-summary { font-size: 12px; color: var(--text-secondary); line-height: 1.55; margin: 0 0 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; }
+.doc-meta { font-size: var(--fs-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.doc-title { font-size: var(--fs-base); font-weight: var(--fw-semibold); margin: 0 0 7px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-summary { font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.55; margin: 0 0 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; }
 .doc-tags { display: flex; gap: 5px; flex-wrap: wrap; }
-.doc-tag { font-size: 10px; padding: 2px 7px; border-radius: 9px; background: var(--bg-secondary); color: var(--text-secondary); border: 1px solid var(--border-color); }
+.doc-tag { font-size: var(--fs-2xs); padding: 2px 7px; border-radius: var(--radius-pill); background: var(--bg-sunken); color: var(--text-secondary); border: 1px solid var(--border-color); }
 .doc-tag.muted { color: var(--text-tertiary); border-style: dashed; }
 .doc-empty { grid-column: 1 / -1; text-align: center; padding: 80px 20px; color: var(--text-tertiary); }
-.empty-mark { font-size: 40px; color: var(--border-color); }
-.doc-empty h3 { font-size: 14px; font-weight: 500; color: var(--text-secondary); margin: 14px 0 6px; }
-.doc-empty p { font-size: 12px; margin: 0; line-height: 1.6; }
+.empty-mark { color: var(--border-strong); opacity: .8; }
+.doc-empty h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text-secondary); margin: 14px 0 6px; }
+.doc-empty p { font-size: var(--fs-sm); margin: 0; line-height: 1.6; }
 
-.doc-detail { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; max-height: 660px; overflow-y: auto; }
-.detail-hero { padding-bottom: 14px; border-bottom: 1px solid var(--border-color); }
-.detail-hero h3 { font-size: 14px; font-weight: 500; margin: 10px 0 5px; word-break: break-word; }
-.detail-path { font-size: 11px; color: var(--text-tertiary); margin: 0; word-break: break-all; line-height: 1.5; }
-.detail-section { padding: 14px 0; border-bottom: 1px solid var(--border-color); }
+.doc-detail { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--sp-4); max-height: 660px; overflow-y: auto; }
+.detail-hero { padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border-color); }
+.detail-hero h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 10px 0 5px; word-break: break-word; }
+.detail-path { font-size: var(--fs-xs); color: var(--text-tertiary); margin: 0; word-break: break-all; line-height: 1.5; }
+.detail-section { padding: var(--sp-4) 0; border-bottom: 1px solid var(--border-color); }
 .detail-section:last-child { border-bottom: 0; }
-.detail-section h4 { font-size: 12px; font-weight: 600; margin: 0 0 9px; color: var(--text-secondary); }
+.detail-section h4 { font-size: var(--fs-sm); font-weight: var(--fw-semibold); margin: 0 0 9px; color: var(--text-secondary); }
 .chip-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
-.kg-chip { font-size: 11px; padding: 3px 8px; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-color); }
-.evidence-card { font-size: 11px; line-height: 1.6; padding: 9px 10px; margin: 0 0 6px; border-radius: 7px; background: var(--bg-secondary); color: var(--text-secondary); }
-.detail-none { font-size: 11px; color: var(--text-tertiary); margin: 0; }
+.evidence-card { font-size: var(--fs-xs); line-height: 1.6; padding: 9px 10px; margin: 0 0 6px; border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-secondary); }
+.detail-none { font-size: var(--fs-xs); color: var(--text-tertiary); margin: 0; }
 .related-list { display: flex; flex-direction: column; gap: 4px; }
-.related-item { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; border-radius: 6px; padding: 5px 6px; cursor: pointer; text-align: left; color: var(--text-primary); font-family: inherit; font-size: 12px; }
+.related-item { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; border-radius: var(--radius-xs); padding: 5px 6px; cursor: pointer; text-align: left; color: var(--text-primary); font-family: inherit; font-size: var(--fs-sm); }
 .related-item:hover { background: var(--bg-hover); }
 .related-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-placeholder { text-align: center; padding: 70px 12px; color: var(--text-tertiary); }
-.placeholder-mark { font-size: 34px; color: var(--border-color); }
-.detail-placeholder h3 { font-size: 14px; font-weight: 500; color: var(--text-secondary); margin: 12px 0 6px; }
-.detail-placeholder p { font-size: 12px; margin: 0; line-height: 1.6; }
+.placeholder-mark { font-size: 34px; color: var(--border-strong); }
+.detail-placeholder h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text-secondary); margin: 12px 0 6px; }
+.detail-placeholder p { font-size: var(--fs-sm); margin: 0; line-height: 1.6; }
 
 /* ---------- 治理 ---------- */
-.gov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.gov-column { display: flex; flex-direction: column; gap: 14px; }
-.gov-card { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px; }
-.gov-card h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
-.gov-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.gov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.gov-column { display: flex; flex-direction: column; gap: var(--sp-4); }
+.gov-card { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--sp-4); }
+.gov-card h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--sp-3); }
+.gov-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .gov-card-head h3 { margin-bottom: 4px; }
-.gov-card-head p { font-size: 12px; color: var(--text-tertiary); margin: 0; }
-.gov-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
-.gov-stats div { background: var(--bg-secondary); border-radius: 8px; padding: 10px; text-align: center; }
-.gov-stats strong { display: block; font-size: 18px; }
-.gov-stats strong.alert { color: #d97706; }
-.gov-stats span { font-size: 11px; color: var(--text-tertiary); }
-.gov-notice { font-size: 12px; color: #0d9488; background: #dcf5f1; padding: 8px 10px; border-radius: 7px; margin: 12px 0 0; }
-.gov-empty { font-size: 12px; color: var(--text-tertiary); padding: 16px 0; text-align: center; }
-.conflict-card { border: 1px solid var(--border-color); border-radius: 9px; padding: 11px; margin-bottom: 8px; }
-.conflict-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
-.conflict-meta { font-size: 11px; color: var(--text-tertiary); margin: 5px 0 9px; }
+.gov-card-head p { font-size: var(--fs-sm); color: var(--text-tertiary); margin: 0; }
+.gov-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: var(--sp-4); }
+.gov-stats div { background: var(--bg-sunken); border-radius: var(--radius-sm); padding: 10px; text-align: center; }
+.gov-stats strong { display: block; font-size: var(--fs-xl); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.gov-stats strong.alert { color: var(--state-warning); }
+.gov-stats span { font-size: var(--fs-xs); color: var(--text-tertiary); }
+.gov-notice { font-size: var(--fs-sm); color: var(--state-success); background: var(--state-success-soft); padding: 8px 10px; border-radius: var(--radius-sm); margin: var(--sp-3) 0 0; }
+.gov-empty { font-size: var(--fs-sm); color: var(--text-tertiary); padding: 16px 0; text-align: center; }
+.conflict-card { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 11px; margin-bottom: 8px; }
+.conflict-top { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-base); }
+.conflict-meta { font-size: var(--fs-xs); color: var(--text-tertiary); margin: 5px 0 9px; }
 .conflict-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.gov-badge { font-size: 10px; padding: 2px 8px; border-radius: 9px; background: var(--bg-hover); color: var(--text-secondary); white-space: nowrap; }
-.gov-badge.open { background: #fdf0d9; color: #d97706; }
-.gov-badge.resolved { background: #dcf5f1; color: #0d9488; }
-.gov-badge.info { background: #e3edff; color: #2563eb; }
-.ledger-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border-color); font-size: 12px; flex-wrap: wrap; }
+.gov-badge { font-size: var(--fs-2xs); padding: 2px 8px; border-radius: var(--radius-pill); background: var(--bg-hover); color: var(--text-secondary); white-space: nowrap; }
+.gov-badge.open { background: var(--state-warning-soft); color: var(--state-warning); }
+.gov-badge.resolved { background: var(--state-success-soft); color: var(--state-success); }
+.gov-badge.info { background: var(--state-info-soft); color: var(--state-info); }
+.ledger-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border-color); font-size: var(--fs-sm); flex-wrap: wrap; }
 .ledger-target { flex: 1; min-width: 0; word-break: break-all; }
-.ledger-row small { width: 100%; color: var(--text-tertiary); font-size: 11px; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
-.form-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--text-secondary); }
+.ledger-row small { width: 100%; color: var(--text-tertiary); font-size: var(--fs-xs); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: var(--sp-3); }
+.form-grid label { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-xs); color: var(--text-secondary); }
 .form-grid .span-2 { grid-column: span 2; }
-.gov-hint { font-size: 11px; color: var(--text-tertiary); margin: 9px 0 0; line-height: 1.5; }
+.gov-hint { font-size: var(--fs-xs); color: var(--text-tertiary); margin: 9px 0 0; line-height: 1.5; }
 
 @media (max-width: 1180px) {
   .doc-explorer { grid-template-columns: 170px minmax(0, 1fr); }
@@ -712,30 +716,33 @@ onMounted(() => {
 }
 
 /* ---------- 索引状态 / 检索模式 / 证据回溯 / 事实历史 ---------- */
-.index-status { display: flex; align-items: center; gap: 9px; padding: 8px 12px; margin: 0 0 14px; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-secondary); font-size: 11.5px; color: var(--text-secondary); }
-.index-dot { width: 7px; height: 7px; border-radius: 50%; background: #3aa675; flex: none; }
-.index-status.model_changed .index-dot { background: #e0a33a; }
-.index-status.unconfigured .index-dot, .index-status.empty .index-dot { background: #c2c7d0; }
-.index-text { flex: 1; min-width: 0; color: var(--text-primary); }
-.index-meta { font-variant-numeric: tabular-nums; opacity: .85; white-space: nowrap; }
-.kg-notice { margin: -6px 0 12px; font-size: 11.5px; color: #2f8c63; word-break: break-all; }
+/* 状态条：未配置 / 模型变更是真正需要被看见的警示，不再与统计条同款灰底 */
+.index-status { display: flex; align-items: center; gap: var(--sp-2); padding: 9px 12px; margin: 0 0 var(--sp-4); border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-sunken); font-size: var(--fs-xs); color: var(--text-secondary); }
+.index-status.unconfigured, .index-status.model_changed { background: var(--state-warning-soft); border-color: var(--state-warning); }
+.index-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--state-success); flex: none; }
+.index-status.model_changed .index-dot, .index-status.unconfigured .index-dot { background: var(--state-warning); }
+.index-status.empty .index-dot { background: var(--state-neutral); }
+.index-text { flex: 1; min-width: 0; color: var(--text-primary); font-weight: var(--fw-medium); }
+.index-status.unconfigured .index-text, .index-status.model_changed .index-text { color: var(--state-warning); }
+.index-meta { font-variant-numeric: tabular-nums; color: var(--text-tertiary); white-space: nowrap; }
+.kg-notice { margin: -6px 0 var(--sp-3); font-size: var(--fs-xs); color: var(--state-success); word-break: break-all; }
 .mode-select { display: block; flex: none; }
-.mode-select .kg-input { min-width: 104px; height: 30px; padding: 0 6px; font-size: 11.5px; cursor: pointer; }
+.mode-select .kg-input { min-width: 104px; height: 30px; padding: 0 6px; font-size: var(--fs-xs); cursor: pointer; }
 .insight-left .mode-select { margin: 0; }
 /* 并列视图里：第一行 = 搜索框 + 检索模式，第二行 = 横向紧凑类型筛选 */
 .insight-left .filter-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; }
 .insight-left .filter-search { grid-column: 1; min-width: 0; margin: 0; flex: none; }
 .insight-left .mode-select { grid-column: 2; }
 .insight-left .filter-list { grid-column: 1 / -1; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 6px; flex: none; }
-.evidence-card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 11px; line-height: 1.6; cursor: pointer; font-family: inherit; }
-.evidence-card:hover { border-color: #3b6cf6; background: var(--bg-hover); }
+.evidence-card { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-secondary); font-size: var(--fs-xs); line-height: 1.6; cursor: pointer; font-family: inherit; transition: border-color var(--dur-fast) var(--ease-standard); }
+.evidence-card:hover { border-color: var(--accent-color); background: var(--bg-hover); }
 .evidence-snippet { word-break: break-word; }
-.evidence-path { font-size: 10px; color: var(--text-tertiary); word-break: break-all; }
+.evidence-path { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-2xs); color: var(--text-tertiary); word-break: break-all; }
 .fact-timeline { display: flex; flex-direction: column; gap: 6px; }
-.fact-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 7px; background: var(--bg-secondary); font-size: 11.5px; }
+.fact-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 9px; border-radius: var(--radius-sm); background: var(--bg-sunken); font-size: var(--fs-xs); }
 .fact-row.superseded { opacity: .72; }
-.fact-badge { padding: 1px 6px; border-radius: 4px; font-size: 10px; background: rgba(58, 166, 117, .12); color: #2f8c63; white-space: nowrap; }
-.fact-row.superseded .fact-badge { background: rgba(224, 163, 58, .14); color: #b57c20; }
+.fact-badge { padding: 1px 6px; border-radius: var(--radius-xs); font-size: var(--fs-2xs); background: var(--state-success-soft); color: var(--state-success); white-space: nowrap; }
+.fact-row.superseded .fact-badge { background: var(--state-warning-soft); color: var(--state-warning); }
 .fact-body { flex: 1; min-width: 0; word-break: break-word; }
-.fact-row small { width: 100%; font-size: 10px; color: var(--text-tertiary); }
+.fact-row small { width: 100%; font-size: var(--fs-2xs); color: var(--text-tertiary); }
 </style>

@@ -24,7 +24,7 @@
             <button
               v-for="item in filters"
               :key="item.id"
-              class="hub-chip"
+              class="hub-chip ui-chip"
               :class="{ active: activeModule === item.id }"
               @click="activeModule = item.id"
             >
@@ -47,7 +47,10 @@
               <span class="hub-status" :class="item.status"></span>
               <span class="hub-item-main">
                 <span class="hub-item-top">
-                  <span class="hub-module">{{ item.moduleLabel }}</span>
+                  <span class="hub-item-meta">
+                    <span class="hub-module">{{ item.moduleLabel }}</span>
+                    <span class="hub-state" :class="item.status">{{ statusLabel(item.status) }}</span>
+                  </span>
                   <span class="hub-time">{{ formatAt(item.at) }}</span>
                 </span>
                 <span class="hub-title">{{ item.title }}</span>
@@ -102,6 +105,15 @@ const visibleItems = computed(() => {
     return `${item.title} ${item.summary} ${item.moduleLabel}`.toLowerCase().includes(text)
   })
 })
+
+const STATUS_LABELS = {
+  pending: '待处理',
+  running: '进行中',
+  done: '已完成',
+  error: '异常',
+  ok: '已记录'
+}
+const statusLabel = status => STATUS_LABELS[status] || '已记录'
 
 function formatAt(value) {
   const text = String(value || '')
@@ -159,7 +171,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 <style scoped>
 .task-hub-overlay {
-  position: fixed; inset: 0; z-index: 4000;
+  position: fixed; inset: 0; z-index: var(--z-drawer);
   background: rgba(15, 18, 24, 0.32);
   backdrop-filter: blur(3px);
   display: flex; justify-content: flex-end;
@@ -167,71 +179,76 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .task-hub-panel {
   width: min(470px, 92vw); height: 100%;
   display: flex; flex-direction: column;
-  background: var(--bg-primary, #fff);
-  border-left: 1px solid var(--border-color, #e5e7eb);
-  box-shadow: -18px 0 48px rgba(15, 18, 24, 0.16);
-  color: var(--text-primary, #1f2329);
-  animation: hub-in 0.18s ease-out;
+  background: var(--bg-elevated);
+  border-left: 1px solid var(--border-color);
+  box-shadow: var(--shadow-drawer);
+  color: var(--text-primary);
+  animation: hub-in var(--dur-base) var(--ease-standard);
 }
 @keyframes hub-in { from { transform: translateX(18px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 .hub-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  padding: 20px 22px 16px; border-bottom: 1px solid var(--border-color, #eef0f3);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3);
+  padding: var(--sp-5) 22px var(--sp-4); border-bottom: 1px solid var(--border-color);
 }
-.hub-head h2 { margin: 0 0 5px; font-size: 17px; font-weight: 650; letter-spacing: 0.2px; }
-.hub-head p { margin: 0; font-size: 12px; color: var(--text-secondary, #8b909a); }
-.hub-head-actions { display: flex; gap: 4px; }
+.hub-head h2 { margin: 0 0 5px; font-size: var(--fs-lg); font-weight: var(--fw-semibold); letter-spacing: 0.2px; }
+.hub-head p { margin: 0; font-size: var(--fs-sm); color: var(--text-tertiary); }
+.hub-head-actions { display: flex; gap: var(--sp-1); }
 .hub-icon-btn {
   width: 28px; height: 28px; display: grid; place-items: center;
-  border: none; background: transparent; border-radius: 7px; cursor: pointer;
-  color: var(--text-secondary, #8b909a);
+  border: none; background: transparent; border-radius: var(--radius-sm); cursor: pointer;
+  color: var(--text-tertiary);
 }
-.hub-icon-btn:hover { background: var(--hover-bg, #f3f4f6); color: var(--text-primary, #1f2329); }
+.hub-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 .spinning { animation: hub-spin 0.9s linear infinite; }
 @keyframes hub-spin { to { transform: rotate(360deg); } }
 
-.hub-toolbar { padding: 14px 22px 12px; border-bottom: 1px solid var(--border-color, #eef0f3); }
+.hub-toolbar { padding: var(--sp-4) 22px var(--sp-3); border-bottom: 1px solid var(--border-color); }
 .hub-search {
-  display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 34px;
-  border: 1px solid var(--border-color, #e5e7eb); border-radius: 8px;
-  color: var(--text-secondary, #8b909a); background: var(--bg-secondary, #fafbfc);
+  display: flex; align-items: center; gap: var(--sp-2); padding: 0 10px; height: 34px;
+  border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+  color: var(--text-tertiary); background: var(--bg-sunken);
 }
-.hub-search input { flex: 1; border: none; outline: none; background: transparent; font-size: 13px; color: inherit; }
+.hub-search:focus-within { border-color: var(--accent-color); box-shadow: var(--focus-ring); }
+.hub-search input { flex: 1; border: none; outline: none; background: transparent; font-size: var(--fs-base); color: var(--text-primary); }
 .hub-filters { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 10px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .hub-filters::-webkit-scrollbar { display: none; }
-.hub-chip {
-  flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px;
-  font-size: 11px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--border-color, #e5e7eb); background: transparent;
-  color: var(--text-secondary, #8b909a);
-}
-.hub-chip.active { border-color: var(--accent-color, #3b6cf6); color: var(--accent-color, #3b6cf6); background: var(--accent-soft, rgba(59,108,246,0.08)); }
+/* 基础外观由 main.css 的 .ui-chip 提供，这里只保留抽屉特有的布局 */
+.hub-chip { flex: none; cursor: pointer; white-space: nowrap; }
+.hub-chip.active { border-color: var(--accent-color); color: var(--accent-color); background: var(--accent-soft); font-weight: var(--fw-medium); }
 .hub-chip-count { opacity: 0.7; font-variant-numeric: tabular-nums; }
 
-.hub-body { flex: 1; overflow-y: auto; padding: 8px 14px 16px; }
-.hub-empty { padding: 40px 24px; text-align: center; font-size: 13px; line-height: 1.7; color: var(--text-secondary, #8b909a); }
-.hub-error { padding: 12px; font-size: 12px; color: #d64545; }
+.hub-body { flex: 1; overflow-y: auto; padding: var(--sp-2) 14px var(--sp-4); }
+.hub-empty { padding: 40px 24px; text-align: center; font-size: var(--fs-base); line-height: 1.7; color: var(--text-tertiary); }
+.hub-error { padding: var(--sp-3); font-size: var(--fs-sm); color: var(--state-danger); background: var(--state-danger-soft); border-radius: var(--radius-sm); }
 .hub-item {
   display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left;
-  padding: 11px 10px; margin: 2px 0; border: none; border-radius: 9px;
+  padding: 11px 10px; margin: 2px 0; border: none; border-radius: var(--radius-sm);
   background: transparent; cursor: pointer; color: inherit;
 }
-.hub-item:hover { background: var(--hover-bg, #f5f7fa); }
-.hub-status { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none; background: #c2c7d0; }
-.hub-status.pending { background: #e0a33a; }
-.hub-status.done { background: #3aa675; }
-.hub-status.error { background: #d9534f; }
+.hub-item:hover { background: var(--bg-hover); }
+/* 状态：颜色只表达状态，且配有文字标签，不靠猜 */
+.hub-status { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--state-neutral); }
+.hub-status.pending { background: var(--state-warning); }
+.hub-status.running { background: var(--state-info); }
+.hub-status.done { background: var(--state-success); }
+.hub-status.error { background: var(--state-danger); }
 .hub-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.hub-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.hub-module { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--bg-secondary, #f1f3f6); color: var(--text-secondary, #8b909a); }
-.hub-time { font-size: 10.5px; color: var(--text-secondary, #a0a5ae); font-variant-numeric: tabular-nums; }
-.hub-title { font-size: 13px; font-weight: 550; line-height: 1.45; word-break: break-word; }
-.hub-summary { font-size: 11.5px; color: var(--text-secondary, #8b909a); line-height: 1.5; word-break: break-word; }
-.hub-arrow { flex: none; margin-top: 4px; color: var(--text-secondary, #b0b5be); }
+.hub-item-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.hub-item-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hub-module { font-size: var(--fs-2xs); padding: 1px 6px; border-radius: var(--radius-xs); background: var(--bg-sunken); color: var(--text-secondary); white-space: nowrap; }
+.hub-state { font-size: var(--fs-2xs); padding: 1px 6px; border-radius: var(--radius-xs); background: var(--state-neutral-soft); color: var(--text-tertiary); white-space: nowrap; }
+.hub-state.pending { background: var(--state-warning-soft); color: var(--state-warning); }
+.hub-state.running { background: var(--state-info-soft); color: var(--state-info); }
+.hub-state.done { background: var(--state-success-soft); color: var(--state-success); }
+.hub-state.error { background: var(--state-danger-soft); color: var(--state-danger); }
+.hub-time { font-size: var(--fs-2xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hub-title { font-size: var(--fs-base); font-weight: var(--fw-semibold); line-height: 1.45; word-break: break-word; }
+.hub-summary { font-size: var(--fs-xs); color: var(--text-secondary); line-height: 1.5; word-break: break-word; }
+.hub-arrow { flex: none; margin-top: 4px; color: var(--text-tertiary); }
 
 .hub-foot {
   display: flex; justify-content: space-between; padding: 10px 22px;
-  border-top: 1px solid var(--border-color, #eef0f3);
-  font-size: 11px; color: var(--text-secondary, #a0a5ae);
+  border-top: 1px solid var(--border-color);
+  font-size: var(--fs-xs); color: var(--text-tertiary);
 }
 </style>

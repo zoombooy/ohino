@@ -16,9 +16,12 @@ textarea,
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple Color Emoji", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
+  /* 中文优先字体栈 + 等宽数字：避免中英/数字混排时基线与宽度跳动 */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Helvetica, Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
   background-color: var(--bg-primary);
   color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -28,11 +31,105 @@ a {
   color: inherit;
 }
 
-/* Keep keyboard focus usable without adding a visual adjustment effect to buttons. */
+/* 键盘焦点必须可见；仅作用于键盘导航，不干扰鼠标点击后的外观 */
 button:focus-visible,
-[role='button']:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+[role='button']:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--focus-color, #2563eb);
+  outline-offset: 2px;
+}
+
+/* 尊重系统「减少动态效果」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================
+   全站共用基础类
+   只承载「同一语义的基础外观」，变体与特有尺寸留在各视图局部。
+   全部走设计令牌，亮/暗自动适配；避免每个页面各写一套按钮/输入/chip。
+   ============================================================ */
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  font-family: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease-standard),
+              background var(--dur-fast) var(--ease-standard);
+}
+.ui-btn:hover:not(:disabled) { border-color: var(--accent-color); color: var(--accent-color); }
+.ui-btn:disabled { opacity: .5; cursor: default; }
+.ui-btn--primary {
+  background: var(--accent-color);
+  color: var(--on-accent);
+  border-color: var(--accent-color);
+  font-weight: var(--fw-semibold);
+}
+.ui-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
+}
+.ui-btn--ghost { background: transparent; }
+.ui-btn--sm { padding: 5px 10px; font-size: var(--fs-sm); }
+
+.ui-input {
+  width: 100%;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: var(--fs-base);
+  font-family: inherit;
+  outline: none;
+  box-sizing: border-box;
+}
+.ui-input:focus { border-color: var(--accent-color); box-shadow: var(--focus-ring); }
+
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+/* 分类徽章统一中性：颜色只表达状态，类别靠缩写文字区分 */
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: .03em;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
 }
 
 .electron-drag-region {

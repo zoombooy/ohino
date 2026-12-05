@@ -3,14 +3,10 @@
     <div class="main-header">
       <div class="header-left">
         <button class="nav-btn" @click="$emit('go-back')" :disabled="!canGoBack">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
+          <ChevronLeft :size="18" :stroke-width="1.8" />
         </button>
         <button class="nav-btn" @click="$emit('go-forward')" :disabled="!canGoForward">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
+          <ChevronRight :size="18" :stroke-width="1.8" />
         </button>
         <div class="breadcrumb" v-if="selectedKB">
           <template v-for="(segment, index) in pathSegments" :key="index">
@@ -19,9 +15,7 @@
               :class="{ active: index === pathSegments.length - 1 }"
               @click="$emit('navigate-to-segment', index)"
             >{{ segment.name }}</span>
-            <svg v-if="index < pathSegments.length - 1" class="breadcrumb-sep" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
+            <ChevronRight v-if="index < pathSegments.length - 1" class="breadcrumb-sep" :size="14" :stroke-width="1.8" />
           </template>
         </div>
         <h1 v-else class="page-title">{{ currentTitle }}</h1>
@@ -29,19 +23,12 @@
       <div class="header-right">
         <div class="tooltip-btn" data-tooltip="知识洞察">
           <button class="icon-btn" @click="$emit('open-insight')" title="知识洞察">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path>
-              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"></path>
-            </svg>
+            <Sparkles :size="18" :stroke-width="1.8" />
           </button>
         </div>
         <div class="tooltip-btn" data-tooltip="Obsidian WebDAV">
           <button class="icon-btn" @click="$emit('open-obsidian-sync')">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 3 4 7v10l8 4 8-4V7l-8-4z"></path>
-              <path d="M4 7l8 4 8-4"></path>
-              <path d="M12 11v10"></path>
-            </svg>
+            <Box :size="18" :stroke-width="1.8" />
           </button>
         </div>
         <Transition name="search-expand">
@@ -55,48 +42,26 @@
               @blur="handleSearchBlur"
             />
             <button class="search-close" @click="closeSearch">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
+              <X :size="14" :stroke-width="1.8" />
             </button>
           </div>
         </Transition>
         <div v-if="!searchVisible" class="tooltip-btn" data-tooltip="搜索">
           <button class="icon-btn" @click="toggleSearch">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
+            <Search :size="18" :stroke-width="1.8" />
           </button>
         </div>
         <div class="tooltip-btn" :data-tooltip="viewMode === 'grid' ? '列表' : '宫格'">
           <button class="icon-btn" @click="viewMode = viewMode === 'grid' ? 'list' : 'grid'">
-            <svg v-if="viewMode === 'grid'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="8" y1="6" x2="21" y2="6"></line>
-              <line x1="8" y1="12" x2="21" y2="12"></line>
-              <line x1="8" y1="18" x2="21" y2="18"></line>
-              <line x1="3" y1="6" x2="3.01" y2="6"></line>
-              <line x1="3" y1="12" x2="3.01" y2="12"></line>
-              <line x1="3" y1="18" x2="3.01" y2="18"></line>
-            </svg>
-            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="7" height="7"></rect>
-              <rect x="14" y="3" width="7" height="7"></rect>
-              <rect x="14" y="14" width="7" height="7"></rect>
-              <rect x="3" y="14" width="7" height="7"></rect>
-            </svg>
+            <List v-if="viewMode === 'grid'" :size="18" :stroke-width="1.8" />
+            <LayoutGrid v-else :size="18" :stroke-width="1.8" />
           </button>
         </div>
         <div class="sort-wrapper" ref="sortWrapperRef">
           <div class="tooltip-btn" data-tooltip="排序">
             <button class="icon-btn" :class="{ active: showSortMenu }" @click="toggleSortMenu">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="4" y1="6" x2="20" y2="6"></line>
-              <line x1="7" y1="12" x2="17" y2="12"></line>
-              <line x1="10" y1="18" x2="14" y2="18"></line>
-            </svg>
-          </button>
+              <ArrowDownUp :size="18" :stroke-width="1.8" />
+            </button>
           </div>
           <Transition name="dropdown">
             <div v-if="showSortMenu" class="sort-menu">
@@ -108,12 +73,8 @@
                 @click="selectSort(opt.key)"
               >
                 <span>{{ opt.label }}</span>
-                <svg v-if="sortBy === opt.key && sortOrder === 'asc'" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-                <svg v-if="sortBy === opt.key && sortOrder === 'desc'" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="18 15 12 9 6 15"></polyline>
-                </svg>
+                <ChevronUp v-if="sortBy === opt.key && sortOrder === 'asc'" :size="12" :stroke-width="1.8" />
+                <ChevronDown v-if="sortBy === opt.key && sortOrder === 'desc'" :size="12" :stroke-width="1.8" />
               </div>
             </div>
           </Transition>
@@ -121,43 +82,25 @@
         <div class="upload-wrapper" ref="uploadWrapperRef">
           <div class="tooltip-btn" data-tooltip="上传">
             <button class="icon-btn" :class="{ active: showUploadMenu }" @click="toggleUploadMenu">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="17 8 12 3 7 8"></polyline>
-                <line x1="12" y1="3" x2="12" y2="15"></line>
-              </svg>
+              <Upload :size="18" :stroke-width="1.8" />
             </button>
           </div>
           <Transition name="dropdown">
             <div v-if="showUploadMenu" class="upload-menu">
               <div class="upload-option" @click="handleUpload('file')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                </svg>
+                <FileText :size="16" :stroke-width="1.8" />
                 <span>本地文件</span>
               </div>
               <div class="upload-option" @click="handleUpload('folder')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                </svg>
+                <Folder :size="16" :stroke-width="1.8" />
                 <span>本地文件夹</span>
               </div>
               <div class="upload-option" @click="handleUpload('note')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <line x1="16" y1="13" x2="8" y2="13"></line>
-                  <line x1="16" y1="17" x2="8" y2="17"></line>
-                  <polyline points="10 9 9 9 8 9"></polyline>
-                </svg>
+                <NotebookPen :size="16" :stroke-width="1.8" />
                 <span>笔记</span>
               </div>
               <div class="upload-option" @click="handleUpload('webpage')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="2" y1="12" x2="22" y2="12"></line>
-                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                </svg>
+                <Globe :size="16" :stroke-width="1.8" />
                 <span>网页</span>
               </div>
             </div>
@@ -238,7 +181,7 @@
           <span class="col-time">{{ formatTime(file.modifiedTime) }}</span>
         </div>
         <EmptyState v-if="filteredFiles.length === 0 && files.length > 0" variant="search" message="未找到匹配的文件" />
-        <EmptyState v-if="files.length === 0" message="此文件夹为空" />
+        <EmptyState v-if="files.length === 0" message="还没有文档" hint="拖入文件即可导入 · 建立索引后可在「知识洞察」中查看" />
       </template>
 
       <!-- 宫格视图 -->
@@ -263,17 +206,14 @@
           />
         </div>
         <EmptyState v-if="filteredFiles.length === 0 && files.length > 0" variant="search" message="未找到匹配的文件" />
-        <EmptyState v-if="files.length === 0" message="此文件夹为空" />
+        <EmptyState v-if="files.length === 0" message="还没有文档" hint="拖入文件即可导入 · 建立索引后可在「知识洞察」中查看" />
 
       </template>
       <div v-if="marqueeStyle" class="selection-marquee" :style="marqueeStyle"></div>
       <div v-if="isDraggingExternal" class="drop-hint">松开以复制到此目录</div>
     </div>
     <div class="empty-state" v-else>
-      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-      </svg>
+      <BookOpen :size="64" :stroke-width="1" />
       <h2>选择一个知识库</h2>
       <p>从左侧选择或创建一个知识库开始</p>
     </div>
@@ -346,11 +286,7 @@
           <Transition name="dialog-scale">
             <div v-if="showUploadError" class="dialog-card">
               <div class="dialog-icon-wrap warn">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="12" y1="8" x2="12" y2="12"></line>
-                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
+                <CircleAlert :size="24" :stroke-width="2" />
               </div>
               <h3 class="dialog-title">不支持的文件格式</h3>
               <p class="dialog-desc" style="white-space: pre-line;">{{ uploadErrorMsg }}</p>
@@ -377,6 +313,11 @@ import SelectNoteDialog from './SelectNoteDialog.vue';
 import { isAllowedFile, ALLOWED_EXTENSIONS } from '../constants';
 import { getFileType, getFileIconComponent, getTypeLabel, formatFileSize } from '../utils';
 import { Readability } from '@mozilla/readability';
+import {
+  ChevronLeft, ChevronRight, X, Search, List, LayoutGrid, ArrowDownUp,
+  ChevronUp, ChevronDown, Upload, FileText, Folder, NotebookPen, Globe,
+  Sparkles, Box, BookOpen, CircleAlert
+} from 'lucide-vue-next';
 
 // 转义 HTML 文本，防止标题/URL 中的特殊字符破坏文档结构
 function escapeHtml(str) {
@@ -1453,24 +1394,12 @@ onBeforeUnmount(() => {
           gap: 8px;
           min-width: 0;
 
+          /* 文件类型不再用颜色区分：图标内部统一走 --badge-* 令牌 */
           .row-icon {
             width: 18px;
             height: 18px;
             flex-shrink: 0;
             color: var(--text-secondary);
-
-            &.folder { color: #1560F7; }
-            &.markdown { color: #4CAF50; }
-            &.pdf { color: #F44336; }
-            &.txt { color: #9E9E9E; }
-            &.excel { color: #4CAF50; }
-            &.word { color: #2196F3; }
-            &.note { color: #FFC107; }
-            &.ppt { color: #FF9800; }
-            &.epub { color: #9C27B0; }
-            &.html { color: #00BCD4; }
-            &.xml { color: #607D8B; }
-            &.json { color: #FF9800; }
           }
 
           .row-name {

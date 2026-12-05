@@ -1,24 +1,26 @@
 <template>
   <div class="empty-folder">
-    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
-      <template v-if="variant === 'search'">
-        <circle cx="11" cy="11" r="8"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-      </template>
-      <template v-else>
-        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-      </template>
-    </svg>
-    <p>{{ message }}</p>
+    <component
+      :is="variant === 'search' ? Search : FolderOpen"
+      :size="48"
+      :stroke-width="1.2"
+      class="empty-icon"
+      aria-hidden="true"
+    />
+    <p class="empty-title">{{ message }}</p>
+    <p v-if="hint" class="empty-hint">{{ hint }}</p>
   </div>
 </template>
 
 <script setup>
+import { Search, FolderOpen } from 'lucide-vue-next'
+
 defineProps({
   /**
    * 空状态类型：
    * - 'search' 搜索无结果（放大镜图标）
    * - 'empty'  文件夹为空（文件夹图标）
+   * 图标与全站统一为 lucide 线性体系。
    */
   variant: {
     type: String,
@@ -28,6 +30,10 @@ defineProps({
   message: {
     type: String,
     default: '此文件夹为空'
+  },
+  hint: {
+    type: String,
+    default: ''
   }
 });
 </script>
@@ -40,17 +46,27 @@ defineProps({
   align-items: center;
   justify-content: center;
   padding: 60px 20px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   user-select: none;
 
-  svg {
-    margin-bottom: 12px;
-    opacity: 0.4;
+  .empty-icon {
+    margin-bottom: var(--sp-3);
+    color: var(--border-strong);
+    opacity: 0.75;
   }
 
-  p {
+  .empty-title {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+  }
+
+  .empty-hint {
+    margin: 6px 0 0;
+    font-size: var(--fs-sm);
+    color: var(--text-tertiary);
+    text-align: center;
+    line-height: 1.6;
   }
 }
 </style>

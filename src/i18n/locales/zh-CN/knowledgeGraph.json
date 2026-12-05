@@ -14,7 +14,8 @@
     "refresh": "刷新",
     "rebuild": "重建图谱",
     "building": "重建中…",
-    "export": "导出 Markdown"
+    "export": "导出 Markdown",
+    "confirmRebuild": "重建图谱会重新生成本地索引，是否继续？"
   },
   "search": {
     "placeholder": "搜索文档标题、摘要或概念…",
