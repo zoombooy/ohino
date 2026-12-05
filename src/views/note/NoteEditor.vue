@@ -1008,7 +1008,14 @@ const togglePresentation = () => {
   showPresentation.value = true;
 };
 
+const MARP_GENERATE_TIMEOUT_MS = 180000;
+let marpTimeoutId = null;
+
 const cleanupMarpListeners = () => {
+  if (marpTimeoutId) {
+    clearTimeout(marpTimeoutId);
+    marpTimeoutId = null;
+  }
   marpUnlisteners.forEach(fn => { try { fn(); } catch (_e) { /* ignore */ } });
   marpUnlisteners = [];
 };
@@ -1028,9 +1035,41 @@ const generateMarpContent = async () => {
   const message = t('note.presentation.generatePrompt')
     + '\n\n---\n' + t('note.aiSidebar.agentNoteContext', { noteId: props.noteId });
 
+  let settled = false;
+  let writeNoteId = null;
+
   const finish = () => {
+    if (settled) return false;
+    settled = true;
     cleanupMarpListeners();
     isGeneratingMarp.value = false;
+    return true;
+  };
+
+  const fail = (reason, err) => {
+    if (!finish()) return;
+    showMarpGenerateConfirm.value = false;
+    if (err) console.error('Marp generation failed:', reason, err);
+    alert(t(reason === 'timeout' ? 'note.presentation.generateTimeout' : 'note.presentation.generateFailed'));
+  };
+
+  const succeed = async () => {
+    if (!finish()) return;
+    showMarpGenerateConfirm.value = false;
+    try {
+      // 生成完成：从数据库取回最新 marpContent 并进入演示模式
+      const note = await noteStore.fetchNote(props.noteId);
+      if (note?.marpContent && note.marpContent.trim()) {
+        presentationSource.value = note.marpContent;
+        presentationFormat.value = 'markdown';
+        showPresentation.value = true;
+      } else {
+        alert(t('note.presentation.generateFailed'));
+      }
+    } catch (err) {
+      console.error('Marp generation finalize error:', err);
+      alert(t('note.presentation.generateFailed'));
+    }
   };
 
   // 写工具审批：与笔记侧边栏 o-hino 助理保持一致，自动批准
@@ -1042,30 +1081,39 @@ const generateMarpContent = async () => {
     });
   }));
 
-  marpUnlisteners.push(electronService.listen('chat-done', async (event) => {
+  // Agent 可能在写入 marpContent 后不再收尾（chat-done 丢失）。
+  // 目标笔记的 update_note 成功即视为生成完成，避免无限转圈。
+  marpUnlisteners.push(electronService.listen('agent-tool-call', (event) => {
     if (event.payload.requestId !== requestId) return;
-    finish();
-    showMarpGenerateConfirm.value = false;
-    // 生成完成：从数据库取回最新 marpContent 并进入演示模式
-    const note = await noteStore.fetchNote(props.noteId);
-    if (note?.marpContent && note.marpContent.trim()) {
-      presentationSource.value = note.marpContent;
-      presentationFormat.value = 'markdown';
-      showPresentation.value = true;
-    } else {
-      alert(t('note.presentation.generateFailed'));
-    }
+    if (event.payload.toolName !== 'update_note') return;
+    const id = event.payload.arguments?.noteId;
+    if (id && id === props.noteId) writeNoteId = id;
+  }));
+
+  marpUnlisteners.push(electronService.listen('agent-tool-result', (event) => {
+    if (event.payload.requestId !== requestId) return;
+    if (event.payload.toolName !== 'update_note') return;
+    if (event.payload.status !== 'success') return;
+    const output = String(event.payload.output || '');
+    const noteMatches = !writeNoteId || writeNoteId === props.noteId || output.includes(props.noteId);
+    if (!noteMatches) return;
+    succeed();
+  }));
+
+  marpUnlisteners.push(electronService.listen('chat-done', (event) => {
+    if (event.payload.requestId !== requestId) return;
+    succeed();
   }));
 
   marpUnlisteners.push(electronService.listen('chat-error', (event) => {
     if (event.payload.requestId !== requestId) return;
-    finish();
-    console.error('Marp generation error:', event.payload.error);
-    alert(t('note.presentation.generateFailed'));
+    fail('error', event.payload.error);
   }));
 
+  marpTimeoutId = setTimeout(() => fail('timeout'), MARP_GENERATE_TIMEOUT_MS);
+
   try {
-    await electronService.invoke('agent-invoke', {
+    const result = await electronService.invoke('agent-invoke', {
       requestId,
       sessionId: '',
       model,
@@ -1073,10 +1121,10 @@ const generateMarpContent = async () => {
       attachments: [],
       enableThinking: false
     });
+    // electronService.invoke 会吞掉 IPC 异常并返回 null，这里不能等 catch。
+    if (!result) fail('invoke', new Error('agent-invoke returned null'));
   } catch (err) {
-    console.error('Marp generation invoke error:', err);
-    finish();
-    alert(t('note.presentation.generateFailed'));
+    fail('invoke', err);
   }
 };
 const showToolbarOverflow = ref(false);
