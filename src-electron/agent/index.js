@@ -31,6 +31,7 @@ import { buildPermissions } from './permissions.js'
 import { ensureSkillDir, listSkills } from './skills.js'
 import { buildSubagents } from './subagents.js'
 import { buildLangChainTools, buildInterruptConfig, listRegisteredTools } from './tools/registry.js'
+import { createTurnTaint } from './taint.js'
 import { filterVisibleTools, visibilityStateFrom } from './tools/visibility.js'
 import { loadAgentMcpTools } from './mcp.js'
 import { ensureMemoryFiles, listMemoryFiles } from './memoryFiles.js'
@@ -99,6 +100,8 @@ export async function createAgent(modelConfig, options = {}) {
     threadId: null,
     requestId: null,
     unattended: false,
+    // turn 级污染状态：toolCtx 每次 createAgent 新建，天然按轮隔离，不跨会话残留
+    turnTaint: createTurnTaint(),
     logger: createLogger('Tool'),
     emit: () => {} // 占位，运行时覆盖
   }

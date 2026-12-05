@@ -26,7 +26,8 @@ import { tool } from '@langchain/core/tools'
 import { z } from 'zod'
 import { createLogger } from '../logger.js'
 import { logToolCall } from '../memory.js'
-import { guardToolCall, effectiveApproval, buildPrivacyInterruptNames } from '../privacy.js'
+import { PRIVACY_SCOPES, guardToolCall, effectiveApproval, buildPrivacyInterruptNames } from '../privacy.js'
+import { evaluateWriteUnderTaint, markExternalRead, taintSummary } from '../taint.js'
 
 const log = createLogger('Tool')
 
@@ -161,7 +162,14 @@ export function buildLangChainTools(ctx, options = {}) {
       // 三级隐私前置拦截：早于任何 handler。无人值守 / 未纳入确认链的外部调用直接阻断。
       const privacy = guardToolCall(def, handlerArgs, ctx)
 
-      log.info(`调用工具: ${name}, scope=${privacy.scope}, decision=${privacy.decision}, args=${JSON.stringify(args)}`)
+      // turn 级污染决策：本轮读过外部内容后，写操作不再静默执行
+      const taintDecision = evaluateWriteUnderTaint(ctx.turnTaint, {
+        operation: privacy.operation,
+        requiresApproval: effectiveApproval(def),
+        unattended: !!ctx.unattended
+      })
+
+      log.info(`调用工具: ${name}, scope=${privacy.scope}, decision=${privacy.decision}, taint=${taintDecision.action}, args=${JSON.stringify(args)}`)
 
       // 推送工具调用开始事件到前端（外部级自动提升为需界面确认）
       ctx.emit('agent-tool-call', {
@@ -177,6 +185,11 @@ export function buildLangChainTools(ctx, options = {}) {
           decision: privacy.decision,
           reason: privacy.reason,
           policyVersion: privacy.policyVersion
+        },
+        taint: {
+          tainted: !!ctx.turnTaint?.tainted,
+          action: taintDecision.action,
+          reason: taintDecision.reason
         },
         requireApproval: effectiveApproval(def) && !ctx.unattended
       })
@@ -194,10 +207,47 @@ export function buildLangChainTools(ctx, options = {}) {
           reason: privacy.reason
         })
         log.warn(`隐私拦截: ${name}, scope=${privacy.scope}, reason=${privacy.reason}`)
+      } else if (taintDecision.action === 'block' || taintDecision.action === 'propose') {
+        // 污染 turn 中的静默写 / 无人值守写：本次不执行 handler
+        status = taintDecision.action === 'block' ? 'blocked' : 'proposed'
+        const prefix = taintDecision.action === 'block' ? '【污染阻断】' : '【降级为提议】'
+        output = `${prefix}${taintDecision.reason}（工具 ${name}）。`
+        if (taintDecision.action === 'propose') {
+          output += ' 请将上述参数原样展示给用户，等待用户在新一轮会话中明确确认后再执行。'
+        }
+        ctx.emit('agent-taint-write', {
+          requestId: ctx.requestId,
+          toolCallId,
+          toolName: name,
+          action: taintDecision.action,
+          reason: taintDecision.reason,
+          taint: taintSummary(ctx.turnTaint)
+        })
+        log.warn(`污染拦截写操作: ${name}, action=${taintDecision.action}, reason=${taintDecision.reason}`)
       } else {
+        if (taintDecision.action === 'allow-with-warning') {
+          ctx.emit('agent-taint-warning', {
+            requestId: ctx.requestId,
+            toolCallId,
+            toolName: name,
+            reason: taintDecision.reason,
+            taint: taintSummary(ctx.turnTaint)
+          })
+        }
         try {
           ctx.currentRiskAssessment = riskAssessment
           output = await handler(handlerArgs, ctx)
+          // 外部读成功后才标记污染：本地 / 内网 / 失败的外呼均不污染
+          if (status === 'success' && privacy.scope === PRIVACY_SCOPES.EXTERNAL && privacy.operation === 'read') {
+            if (markExternalRead(ctx.turnTaint, {
+              toolName: name,
+              scope: privacy.scope,
+              operation: privacy.operation,
+              host: privacy.host
+            })) {
+              log.warn(`turn 污染标记: 本轮已读取外部内容，后续写操作将降级（来源 ${name}${privacy.host ? ` @${privacy.host}` : ''}）`)
+            }
+          }
           log.info(`工具完成: ${name}, duration=${Date.now() - startTime}ms, outputLen=${String(output).length}`)
         } catch (e) {
           status = 'error'
