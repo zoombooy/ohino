@@ -54,11 +54,11 @@
       </div>
 
       <div v-if="loading" class="marp-loading">
-        <Loader2 :size="28" :stroke-width="2" class="marp-loading-icon" />
+        <DotGridLoader variant="stage" />
         <span>{{ t('note.presentation.loading') }}</span>
       </div>
       <div v-else-if="generating" class="marp-loading">
-        <Loader2 :size="28" :stroke-width="2" class="marp-loading-icon" />
+        <DotGridLoader variant="stage" />
         <span>{{ t('note.presentation.generating') }}</span>
       </div>
       <div v-else-if="renderError" class="marp-error">
@@ -82,7 +82,8 @@ import hljsCss from 'highlight.js/styles/github.css?raw';
 import marpDefaultTheme from '@/assets/marp-themes/default.css?raw';
 import marpGaiaTheme from '@/assets/marp-themes/gaia.css?raw';
 import marpUncoverTheme from '@/assets/marp-themes/uncover.css?raw';
-import { ChevronLeft, ChevronRight, CircleAlert, Loader2, Maximize, Minimize, Presentation, RefreshCw, X } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, CircleAlert, Maximize, Minimize, Presentation, RefreshCw, X } from 'lucide-vue-next';
+import DotGridLoader from './DotGridLoader.vue';
 
 const SLIDE_W = 1280;
 const SLIDE_H = 720;
@@ -596,10 +597,6 @@ onBeforeUnmount(() => {
   svg {
     opacity: 0.45;
   }
-}
-
-.marp-loading-icon {
-  animation: marp-spin 1.2s linear infinite;
 }
 
 .marp-spin-icon {

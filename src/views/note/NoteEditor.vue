@@ -576,7 +576,7 @@
         <div class="dialog-body">
           <p v-if="!isGeneratingMarp" class="marp-generate-tip">{{ t('note.presentation.generateBody') }}</p>
           <p v-else class="marp-generate-tip">
-            <span class="export-spinner"></span>
+            <DotGridLoader variant="inline" />
             {{ t('note.presentation.generating') }}
           </p>
         </div>
@@ -778,6 +778,7 @@ import diff from 'highlight.js/lib/languages/diff';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import CodeBlockComponent from './CodeBlockComponent.vue';
 import MarpPresentation from './MarpPresentation.vue';
+import DotGridLoader from './DotGridLoader.vue';
 import NoteBubbleMenu from './NoteBubbleMenu.vue';
 import KbDirSelectDialog from '@/views/knowledge/components/KbDirSelectDialog.vue';
 import SelectNoteDialog from '@/views/knowledge/components/SelectNoteDialog.vue';

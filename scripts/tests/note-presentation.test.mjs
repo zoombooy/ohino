@@ -44,3 +44,22 @@ test('演示文档生成：超时文案双语齐全', () => {
   assert.equal(en.presentation.generateTimeout, 'Presentation generation timed out. Please try again.')
   assert.match(editor, /note\.presentation\.generateTimeout/, 'UI 应引用超时文案')
 })
+
+test('点阵加载：使用设计令牌并尊重减少动效', () => {
+  const loader = read('src/views/note/DotGridLoader.vue')
+  assert.match(loader, /var\(--text-tertiary/, '颜色应走设计令牌')
+  assert.match(loader, /var\(--radius-pill/, '圆角应走设计令牌')
+  assert.match(loader, /@media \(prefers-reduced-motion: reduce\)/, '应尊重减少动效')
+  assert.match(loader, /animation: none !important/, '减少动效时应给出明确静态终态')
+  assert.doesNotMatch(loader, /#[0-9a-fA-F]{3,8}|rgba?\(/, '不应硬编码颜色（令牌 fallback 除外仅 tertiary）')
+})
+
+test('点阵加载：两处生成等待态已替换转圈', () => {
+  const editor = read('src/views/note/NoteEditor.vue')
+  const presentation = read('src/views/note/MarpPresentation.vue')
+  assert.match(editor, /import DotGridLoader from '\.\/DotGridLoader\.vue'/, '编辑器应导入点阵组件')
+  assert.match(editor, /<DotGridLoader variant="inline" \/>[\s\S]{0,80}note\.presentation\.generating/, '确认弹窗生成态应使用点阵')
+  assert.match(presentation, /import DotGridLoader from '\.\/DotGridLoader\.vue'/, '演示页应导入点阵组件')
+  assert.match(presentation, /<DotGridLoader variant="stage" \/>[\s\S]{0,120}note\.presentation\.(loading|generating)/, '演示页加载/生成态应使用点阵')
+  assert.doesNotMatch(presentation, /Loader2/, '不应再残留旧转圈图标')
+})
