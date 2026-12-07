@@ -41,6 +41,16 @@
     "concepts": "概念",
     "documents": "文档"
   },
+  "map": {
+    "title": "主题地图",
+    "empty": "导入文档并建立索引后，抽取概念会自动聚成主题地图。",
+    "hint": "概念按共现自动聚成主题；点击主题筛选文档，点击文档查看详情",
+    "replay": "成长回放",
+    "topics": "主题",
+    "links": "主题关联",
+    "relations": "处关联",
+    "clear": "清除主题筛选"
+  },
   "filter": {
     "all": "全部",
     "pdf": "PDF",
@@ -112,6 +122,7 @@
     "noPermission": "Agent 工具对此仅只读；写入必须由用户在界面确认。"
   },
   "tab": {
+    "map": "主题地图",
     "governance": "治理"
   },
   "notice": {

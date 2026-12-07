@@ -164,9 +164,93 @@
         <!-- tab 已是唯一标识，不再叠加同名的面板标题 -->
         <div class="pane-head">
           <nav class="kg-tabs compact">
+            <button class="kg-tab" :class="{ active: tab === 'map' }" @click="tab = 'map'">{{ t('knowledgeGraph.tab.map') }}</button>
             <button class="kg-tab" :class="{ active: tab === 'graph' }" @click="tab = 'graph'">{{ t('knowledgeGraph.graph.title') }}</button>
             <button class="kg-tab" :class="{ active: tab === 'governance' }" @click="tab = 'governance'">{{ t('knowledgeGraph.tab.governance') }}</button>
           </nav>
+        </div>
+
+        <div v-show="tab === 'map'" class="map-pane">
+          <template v-if="visibleTopicMap.topics.length">
+            <div class="map-topline">
+              <span class="map-caption">{{ t('knowledgeGraph.map.hint') }}</span>
+              <span class="map-meta">{{ visibleTopicMap.stats.docCount }} · {{ visibleTopicMap.topics.length }} {{ t('knowledgeGraph.map.topics') }}</span>
+            </div>
+            <div class="map-filters">
+              <button
+                v-for="kind in mapKinds"
+                :key="kind.id"
+                class="map-filter"
+                :class="{ active: mapKind === kind.id }"
+                @click="mapKind = kind.id"
+              >{{ kind.label }}</button>
+            </div>
+            <div class="map-area">
+              <svg class="map-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <line
+                  v-for="edge in mapEdges"
+                  :key="edge.id"
+                  :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2"
+                  :class="{ muted: edge.muted, focus: edge.focus }"
+                />
+              </svg>
+              <span
+                v-for="topic in visibleTopicMap.topics"
+                :key="`label-${topic.id}`"
+                class="map-cluster-label"
+                :style="{ left: `${topicPos(topic.id).xPct}%`, top: `${topicPos(topic.id).labelYPct}%` }"
+              >{{ truncated(topic.label, 10) }}</span>
+              <button
+                v-for="node in mapNodes"
+                :key="node.id"
+                type="button"
+                class="map-node"
+                :class="{ dim: node.dim, hover: hoverNode === node.id }"
+                :style="{
+                  left: `${node.xPct}%`,
+                  top: `${node.yPct}%`,
+                  width: `${node.size}px`,
+                  height: `${node.size}px`,
+                  background: node.color
+                }"
+                :aria-label="node.title"
+                @mouseenter="onNodeHover(node.id)"
+                @mouseleave="onNodeHover(null)"
+                @focus="onNodeHover(node.id)"
+                @blur="onNodeHover(null)"
+                @click="onMapDocClick(node.doc)"
+              ><title>{{ node.title }}</title></button>
+              <div
+                v-if="hoveredNode"
+                class="map-preview"
+                :style="{
+                  left: `min(calc(${hoveredNode.xPct}% + 14px), calc(100% - 232px))`,
+                  top: `min(calc(${hoveredNode.yPct}% + 12px), calc(100% - 96px))`
+                }"
+              >
+                <small>{{ hoveredNode.kindLabel }} · {{ hoveredNode.topicLabel }}</small>
+                <p>{{ hoveredNode.title }}</p>
+                <small>{{ hoveredNode.neighbors.length }} {{ t('knowledgeGraph.map.relations') }}</small>
+              </div>
+            </div>
+            <div class="replay-row">
+              <span>{{ t('knowledgeGraph.map.replay') }}</span>
+              <div class="replay-steps">
+                <button
+                  v-for="(step, index) in timeline"
+                  :key="step.key"
+                  class="replay-step"
+                  :class="{ active: activeReplayIndex === index }"
+                  @click="onReplayIndex(index)"
+                >{{ step.label }}</button>
+              </div>
+              <span class="replay-label">{{ timeline[activeReplayIndex]?.label }}</span>
+            </div>
+          </template>
+          <div v-else class="graph-empty">
+            <Network :size="36" :stroke-width="1.2" class="empty-mark" />
+            <p>{{ t('knowledgeGraph.map.empty') }}</p>
+          </div>
         </div>
 
         <div v-show="tab === 'graph'" class="graph-pane">
@@ -307,6 +391,12 @@ import { electronService } from '@/services/electron'
 import { buildDocumentGraph } from '../../../src-electron/knowledge-graph/document-cards.js'
 import { radialLayout } from '../../../src-electron/knowledge-graph/layout.js'
 import {
+  buildTopicMap,
+  topicTimeline,
+  topicSnapshot,
+  layoutTopicMap
+} from '../../../src-electron/knowledge-graph/topic-map.js'
+import {
   FileText, Tags, Layers, Search, FileStack, Network, X, ArrowUpRight,
   RefreshCw, RotateCcw, Download
 } from 'lucide-vue-next'
@@ -318,7 +408,7 @@ const router = useRouter()
 defineProps({ embedded: { type: Boolean, default: false } })
 defineEmits(['back-to-files'])
 
-const tab = ref('graph')
+const tab = ref('map')
 const busy = ref(false)
 const error = ref('')
 const keyword = ref('')
@@ -331,6 +421,9 @@ const counts = ref({})
 const selected = ref(null)
 const detail = ref(null)
 const selectedConcept = ref(null)
+const replayIndex = ref(null)
+const hoverNode = ref(null)
+const mapKind = ref('all')
 const groups = ['all', 'pdf', 'word', 'sheet', 'slide', 'text', 'other']
 
 const govStatus = ref({})
@@ -340,8 +433,11 @@ const factForm = reactive({ subjectId: '', predicate: 'maps_to', object: '', val
 const mergeForm = reactive({ sourceIds: '', targetId: '', rationale: '' })
 
 const visibleCards = computed(() => {
-  if (!selectedConcept.value) return cards.value
-  return cards.value.filter(card => (card.tags || []).some(tag => tag.id === selectedConcept.value))
+  let list = cards.value
+  if (selectedConcept.value) {
+    list = list.filter(card => (card.tags || []).some(tag => tag.id === selectedConcept.value))
+  }
+  return list
 })
 const tagCount = computed(() => new Set(cards.value.flatMap(card => card.tags.map(tag => tag.id))).size)
 const chunkCount = computed(() => cards.value.reduce((sum, card) => sum + (card.chunkCount || 0), 0))
@@ -355,6 +451,121 @@ const graphModel = computed(() => {
   return { ...graph, positions }
 })
 const pos = id => graphModel.value.positions.get(id) || { x: 280, y: 230 }
+
+// 主题地图：概念共现自动聚类，回放只过滤文档、不重算聚类，保证主题稳定。
+// 画法对齐 Tau 的知识地图——一张连续纸面，主题只是淡墨文字标签，内容按类型分点径散布，
+// 悬停只留下相邻节点并弹出预览；不做格子、不做大圆气泡。
+const MAP_WIDTH = 640
+const MAP_HEIGHT = 460
+const MAP_COLORS = ['#61795f', '#5c7d99', '#8a7aa6', '#a05236', '#527f63', '#4d6f9e', '#8a6f4e', '#6b6a94']
+const mapKinds = [
+  { id: 'all', label: '全部' },
+  { id: 'word', label: 'Word' },
+  { id: 'pdf', label: 'PDF' },
+  { id: 'text', label: '文本' },
+  { id: 'sheet', label: '表格' },
+  { id: 'slide', label: '演示' }
+]
+const KIND_SIZE = { pdf: 15, word: 15, sheet: 13, slide: 13, text: 11, other: 11 }
+
+const topicMap = computed(() => buildTopicMap(cards.value))
+const timeline = computed(() => topicTimeline(topicMap.value))
+const activeReplayIndex = computed(() => replayIndex.value ?? Math.max(0, timeline.value.length - 1))
+const visibleTopicMap = computed(() => {
+  const step = timeline.value[activeReplayIndex.value]
+  return topicSnapshot(topicMap.value, step?.until || null)
+})
+const topicLayout = computed(() => layoutTopicMap(visibleTopicMap.value, { width: MAP_WIDTH, height: MAP_HEIGHT }))
+const topicPos = id => {
+  const p = topicLayout.value.topics.get(id) || { x: 0, y: 0, labelY: 0 }
+  return { ...p, xPct: p.x / MAP_WIDTH * 100, yPct: p.y / MAP_HEIGHT * 100, labelYPct: p.labelY / MAP_HEIGHT * 100 }
+}
+
+// 节点：按文档类型分点径，按所属主题分色（同一屏并列色板来自固定 token 序列）
+const mapNodes = computed(() => {
+  const byId = new Map()
+  for (const [topicIndex, topic] of visibleTopicMap.value.topics.entries()) {
+    for (const doc of topic.docs || []) {
+      const p = topicLayout.value.docs.get(doc.id)
+      if (!p) continue
+      const card = cards.value.find(item => item.id === doc.id)
+      const group = card?.group || 'other'
+      byId.set(doc.id, {
+        id: doc.id,
+        doc,
+        title: doc.title,
+        kind: group,
+        kindLabel: groupLabel(group),
+        topicLabel: topic.label,
+        color: MAP_COLORS[topicIndex % MAP_COLORS.length],
+        size: KIND_SIZE[group] || 11,
+        xPct: p.x / MAP_WIDTH * 100,
+        yPct: p.y / MAP_HEIGHT * 100,
+        neighbors: []
+      })
+    }
+  }
+  // 连线：同主题文档连到首节点，跨主题按主题连线连代表文档
+  const connect = (a, b) => {
+    const left = byId.get(a), right = byId.get(b)
+    if (!left || !right) return
+    left.neighbors.push(b)
+    right.neighbors.push(a)
+  }
+  for (const topic of visibleTopicMap.value.topics) {
+    const ids = (topic.docs || []).map(doc => doc.id)
+    for (let i = 1; i < ids.length; i += 1) connect(ids[0], ids[i])
+  }
+  for (const link of visibleTopicMap.value.links) {
+    const from = visibleTopicMap.value.topics.find(item => item.id === link.fromId)
+    const to = visibleTopicMap.value.topics.find(item => item.id === link.toId)
+    if (from?.docs?.[0] && to?.docs?.[0]) connect(from.docs[0].id, to.docs[0].id)
+  }
+  const neighbors = hoverNode.value
+    ? new Set([hoverNode.value, ...(byId.get(hoverNode.value)?.neighbors || [])])
+    : null
+  for (const node of byId.values()) {
+    node.dim = (mapKind.value !== 'all' && node.kind !== mapKind.value)
+      || Boolean(neighbors && !neighbors.has(node.id))
+  }
+  return [...byId.values()]
+})
+
+const mapEdges = computed(() => {
+  const seen = new Set()
+  const edges = []
+  for (const node of mapNodes.value) {
+    for (const otherId of node.neighbors) {
+      const key = node.id < otherId ? `${node.id}|${otherId}` : `${otherId}|${node.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const other = mapNodes.value.find(item => item.id === otherId)
+      if (!other) continue
+      const focus = hoverNode.value === node.id || hoverNode.value === otherId
+      const active = hoverNode.value && node.neighbors.includes(hoverNode.value) && other.neighbors.includes(hoverNode.value)
+      edges.push({
+        id: key,
+        x1: node.xPct, y1: node.yPct, x2: other.xPct, y2: other.yPct,
+        focus: Boolean(focus && active),
+        muted: Boolean(hoverNode.value && !focus)
+      })
+    }
+  }
+  return edges
+})
+const hoveredNode = computed(() => mapNodes.value.find(node => node.id === hoverNode.value) || null)
+function onNodeHover(id) {
+  hoverNode.value = id
+}
+function onMapDocClick(doc) {
+  const card = cards.value.find(item => item.id === doc.id)
+  if (card) selectCard(card)
+}
+function onReplayIndex(index) {
+  replayIndex.value = index >= timeline.value.length - 1 ? null : index
+  hoverNode.value = null
+}
+
 const truncated = (label, max) => {
   const text = String(label || '')
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
@@ -414,6 +625,8 @@ function reload() {
   selected.value = null
   detail.value = null
   selectedConcept.value = null
+  hoverNode.value = null
+  replayIndex.value = null
   notice.value = ''
   loadIndexStatus()
   return loadDocs()
@@ -594,6 +807,34 @@ onMounted(() => {
 .legend-shape { display: inline-block; flex: none; }
 .legend-shape.concept { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent-color); background: var(--bg-surface); }
 .legend-shape.document { width: 14px; height: 9px; border-radius: 2px; border: 1.2px solid var(--border-strong); background: var(--bg-sunken); }
+
+/* 主题地图：一张连续纸面，主题只作淡墨文字标签，内容按类型分点径散布。
+   悬停只高亮相邻节点，不放大布局、不上浮；色板来自固定 token 序列。 */
+.map-pane { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.map-topline { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.map-caption { font-size: var(--fs-xs); color: var(--text-tertiary); }
+.map-meta { font-size: var(--fs-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.map-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-top: var(--sp-2); }
+.map-filter { height: 26px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); font-size: var(--fs-xs); cursor: pointer; transition: color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard); }
+.map-filter:hover { color: var(--text-primary); }
+.map-filter.active { border-color: var(--accent-color); color: var(--accent-color); }
+.map-area { position: relative; height: 380px; margin-top: var(--sp-2); border-top: 1px solid var(--border-color); }
+.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-lines line { stroke: var(--text-tertiary); stroke-width: .8; opacity: .35; transition: opacity var(--dur-base) var(--ease-standard), stroke-width var(--dur-base) var(--ease-standard); }
+.map-lines line.muted { opacity: .06; }
+.map-lines line.focus { opacity: .8; stroke-width: 1.4; }
+.map-cluster-label { position: absolute; transform: translateX(-50%); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-tertiary); pointer-events: none; white-space: nowrap; }
+.map-node { position: absolute; transform: translate(-50%, -50%); border: none; border-radius: 50%; padding: 0; box-shadow: 0 0 0 2px var(--bg-surface); cursor: pointer; transition: opacity var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard); }
+.map-node.dim { opacity: .15; }
+.map-node.hover { transform: translate(-50%, -50%) scale(1.25); }
+.map-preview { position: absolute; z-index: 5; width: 220px; padding: 12px 14px; background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-md); pointer-events: none; }
+.map-preview small { font-size: var(--fs-2xs); color: var(--text-tertiary); }
+.map-preview p { font-size: var(--fs-base); font-weight: var(--fw-semibold); margin: 5px 0 4px; line-height: 1.4; }
+.replay-row { display: flex; align-items: center; gap: 10px; margin-top: var(--sp-3); font-size: var(--fs-xs); color: var(--text-tertiary); }
+.replay-steps { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+.replay-step { font-size: var(--fs-2xs); padding: 3px 7px; border-radius: var(--radius-pill); border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); cursor: pointer; font-variant-numeric: tabular-nums; }
+.replay-step.active { border-color: var(--accent-color); color: var(--accent-color); background: var(--accent-soft); }
+.replay-label { min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
 .graph-empty { height: 100%; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); color: var(--text-tertiary); font-size: var(--fs-sm); text-align: center; }
 .insight-right .gov-section { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4); }
 

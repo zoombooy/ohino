@@ -41,6 +41,16 @@
     "concepts": "Concepts",
     "documents": "Documents"
   },
+  "map": {
+    "title": "Topic map",
+    "empty": "Import documents and build the index to let extracted concepts cluster into topics.",
+    "hint": "Concepts cluster into topics by co-occurrence; click a topic to filter documents",
+    "replay": "Growth replay",
+    "topics": "Topics",
+    "links": "Topic links",
+    "relations": "links",
+    "clear": "Clear topic filter"
+  },
   "filter": {
     "all": "All",
     "pdf": "PDF",
@@ -112,6 +122,7 @@
     "noPermission": "Agent tools are read-only here; writes require explicit user confirmation in the UI."
   },
   "tab": {
+    "map": "Topic map",
     "governance": "Governance"
   },
   "notice": {
