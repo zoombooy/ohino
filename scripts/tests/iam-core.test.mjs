@@ -67,9 +67,14 @@ test('登录：正确凭据成功；错误租户/用户/密码统一为 INVALID_
   for (const bad of [
     { tenantSlug: 'other', username: 'admin', password: 'Admin@12345' },
     { tenantSlug: 'nw-yj', username: 'ghost', password: 'Admin@12345' },
-    { tenantSlug: 'nw-yj', username: 'admin', password: 'wrong-password' }
+    { tenantSlug: 'nw-yj', username: 'admin', password: 'wrong-password' },
+    // 畸形/缺失字段不得抛 SQLite 绑定异常，统一返回凭据错误
+    {}, undefined, null,
+    { tenantSlug: 'nw-yj', username: 'admin' },
+    { tenantSlug: 123, username: 'admin', password: 'Admin@12345' }
   ]) {
-    assert.throws(() => iam.login(bad, '1.2.3.4'), e => e.code === 'INVALID_CREDENTIALS')
+    assert.throws(() => iam.login(bad, '1.2.3.4'),
+      e => e instanceof IamError && e.code === 'INVALID_CREDENTIALS' && e.status === 401)
   }
   iam.close()
 })

@@ -135,6 +135,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useSettingsNav } from '@/composables/useSettingsNav';
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 import { loadModelConfig } from '@/views/ohino/composables/useModelCatalog'
@@ -142,6 +143,8 @@ import { useOhinoStore } from '@/store'
 
 const { t } = useI18n()
 const router = useRouter()
+
+const settingsNavigate = useSettingsNav(router)
 const ohinoStore = useOhinoStore()
 
 const diagnosis = ref(null)
@@ -159,7 +162,7 @@ const BUILTIN = ['docx', 'marp-slide', 'pdf', 'pptx', 'skill-creator', 'xlsx']
 const editableSkills = computed(() => skills.value.filter(s => !BUILTIN.includes(s.id)))
 
 function goBack() {
-  router.push('/settings')
+  settingsNavigate('/settings')
 }
 
 async function refreshDiagnosis() {

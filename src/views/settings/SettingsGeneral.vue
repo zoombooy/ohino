@@ -474,6 +474,7 @@
 <script setup>
 import { reactive, ref, computed, onMounted, onUnmounted, onDeactivated } from 'vue';
 import { useRouter } from 'vue-router';
+import { useSettingsNav } from '@/composables/useSettingsNav';
 import { useI18n } from 'vue-i18n';
 import { useAppStore } from '@/store';
 import { useTheme } from '@/utils/theme';
@@ -483,6 +484,7 @@ import { sidebarModuleConfig } from '@/config/menu';
 
 const { t } = useI18n();
 const router = useRouter();
+const settingsNavigate = useSettingsNav(router)
 const appStore = useAppStore();
 const { currentMode, setTheme: applyTheme, initTheme } = useTheme();
 
@@ -1260,7 +1262,7 @@ const selectReminderLead = async (value) => {
 
 // 文件打开方式二级设置页（默认打开方式 + 系统文件关联）
 const goToFileOpenSettings = () => {
-  router.push('/settings/file-open');
+  settingsNavigate('/settings/file-open');
 };
 
 const handleClickOutside = (event) => {
@@ -1343,18 +1345,18 @@ onDeactivated(() => {
 });
 
 const goToModelSettings = () => {
-  router.push('/settings/model');
+  settingsNavigate('/settings/model');
 };
 
 const goToModuleSettings = () => {
-  router.push('/settings/modules');
+  settingsNavigate('/settings/modules');
 };
 
 const goToBundleSettings = () => {
-  router.push('/settings/bundles');
+  settingsNavigate('/settings/bundles');
 };
 const goToFlywheelSettings = () => {
-  router.push('/settings/flywheel');
+  settingsNavigate('/settings/flywheel');
 };
 
 </script>
@@ -1878,7 +1880,8 @@ const goToFlywheelSettings = () => {
 .appdlg-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1100;
+  /* 必须高于头像弹窗遮罩(99998)，否则嵌入设置弹窗后会被压在下层无法操作 */
+  z-index: 100001;
   display: flex;
   align-items: center;
   justify-content: center;

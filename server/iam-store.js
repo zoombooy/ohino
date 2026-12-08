@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
   status TEXT NOT NULL DEFAULT 'active',
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until INTEGER,
+  last_login_at TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(tenant_id, username)
 );
@@ -105,6 +106,23 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_tenant_time ON audit_logs(tenant_id, created_at);
+
+-- API Key：只存摘要与前缀，明文仅在创建时返回一次
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  permissions TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'active',
+  last_used_at TEXT,
+  expires_at INTEGER,
+  created_by TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_apikey_tenant ON api_keys(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_apikey_hash ON api_keys(key_hash);
 `
 
 export function createStore(dbPath = ':memory:') {
@@ -112,6 +130,12 @@ export function createStore(dbPath = ':memory:') {
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA foreign_keys = ON')
   db.exec(SCHEMA)
+
+  // 轻量迁移：兼容早期 iam.db 缺少的列
+  const userColumns = db.prepare('PRAGMA table_info(users)').all().map(c => c.name)
+  if (!userColumns.includes('last_login_at')) {
+    db.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT')
+  }
 
   function run(sql, ...params) { return db.prepare(sql).run(...params) }
   function get(sql, ...params) { return db.prepare(sql).get(...params) }

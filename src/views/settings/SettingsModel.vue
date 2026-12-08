@@ -435,15 +435,17 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, onDeactivated } from 'vue';
 import { useRouter } from 'vue-router';
+import { useSettingsNav } from '@/composables/useSettingsNav';
 import { useI18n } from 'vue-i18n';
 import { electronService } from '@/services/electron';
 import { computeDropdownPlacement } from '@/utils/viewportDropdown';
 
 const router = useRouter();
+const settingsNavigate = useSettingsNav(router)
 const { t, locale } = useI18n();
 
 const goBack = () => {
-  router.push('/settings');
+  settingsNavigate('/settings');
 };
 
 const selectedModel = ref('');
@@ -617,7 +619,7 @@ const dropdownPosition = computed(() => {
   const rect = modelSelectRef.value.getBoundingClientRect();
   const width = Math.max(rect.width, 280);
   return {
-    ...computeDropdownPlacement(rect, { width, height: 300, zIndex: 1050 }).style,
+    ...computeDropdownPlacement(rect, { width, height: 300, zIndex: 100001 }).style,
     width: `${width}px`
   };
 });
@@ -1372,7 +1374,8 @@ function formatTime(ts) {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  /* 必须高于头像弹窗遮罩(99998)，否则嵌入设置弹窗后会被压在下层无法操作 */
+  z-index: 100001;
   animation: fadeIn 0.2s ease;
 }
 

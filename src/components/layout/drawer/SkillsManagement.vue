@@ -478,7 +478,8 @@ onUnmounted(() => {
   white-space: normal;
   word-break: break-word;
   pointer-events: none;
-  z-index: 9999;
+  /* 高于头像弹窗遮罩，否则在抽屉内 hover 时被遮住 */
+  z-index: 100001;
 }
 
 [data-theme='dark'] .notice,

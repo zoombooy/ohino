@@ -1,19 +1,6 @@
 <template>
   <aside :class="['sidebar', { hidden: !appStore.sidebarVisible }]">
     <div class="sidebar-inner">
-      <button
-        ref="avatarBtnRef"
-        class="sidebar-avatar"
-        :class="{ active: showDrawer }"
-        @click="toggleDrawer"
-        @mouseenter="showTooltip($event, t('common.user.name'))"
-        @mouseleave="hideTooltip"
-      >
-        <span class="avatar-ring"></span>
-        <img :src="avatarSrc" alt="avatar" class="avatar-img" />
-        <span class="status-dot" :title="t('common.user.online')"></span>
-      </button>
-
       <nav class="sidebar-menu">
         <router-link
           v-for="item in visibleSidebarMenuConfig"
@@ -40,6 +27,21 @@
         >
           <component :is="item.iconComponent" :size="24" :stroke-width="1.6" />
         </router-link>
+
+        <span class="sidebar-separator"></span>
+
+        <button
+          ref="avatarBtnRef"
+          class="sidebar-avatar"
+          :class="{ active: showDrawer }"
+          @click="toggleDrawer"
+          @mouseenter="showTooltip($event, t('common.user.name'))"
+          @mouseleave="hideTooltip"
+        >
+          <span class="avatar-ring"></span>
+          <img :src="avatarSrc" alt="avatar" class="avatar-img" />
+          <span class="status-dot" :title="t('common.user.online')"></span>
+        </button>
       </div>
     </div>
 
@@ -139,7 +141,7 @@ onMounted(() => {
   border-radius: 50%;
   overflow: visible;
   flex-shrink: 0;
-  margin-bottom: 24px;
+  margin-top: 2px;
   padding: 0;
   border: none;
   background: transparent;
@@ -239,6 +241,13 @@ onMounted(() => {
   gap: 10px;
   width: 100%;
   padding-top: 8px;
+}
+
+.sidebar-separator {
+  width: 24px;
+  height: 1px;
+  background-color: var(--border-color, rgba(23, 28, 39, 0.1));
+  flex-shrink: 0;
 }
 
 .menu-item {

@@ -68,10 +68,13 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useSettingsNav } from '@/composables/useSettingsNav';
 import { useI18n } from 'vue-i18n'
 import { electronService } from '@/services/electron'
 
 const router = useRouter()
+
+const settingsNavigate = useSettingsNav(router)
 const { t } = useI18n()
 
 const bundles = ref([])
@@ -149,7 +152,7 @@ async function handleRestart() {
   }
 }
 
-const goBack = () => router.push('/settings')
+const goBack = () => settingsNavigate('/settings')
 
 onMounted(loadBundles)
 </script>

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'auth-bootstrap',
       'auth-logout',
       'auth-refresh',
+      'auth-admin',
       'open-file-get-pending',
       'save-config',
       'session-get',

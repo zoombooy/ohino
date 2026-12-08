@@ -130,7 +130,14 @@ export function createIam({ dbPath = ':memory:' } = {}) {
   }
 
   /** 登录成功返回 token 与能力；失败按次数锁定 */
-  function login({ tenantSlug, username, password }, ip) {
+  function login(payload, ip) {
+    // 畸形/缺失字段统一按凭据错误处理，避免 undefined 绑定到 SQLite 抛 500
+    const { tenantSlug, username, password } = payload || {}
+    if (typeof tenantSlug !== 'string' || !tenantSlug ||
+        typeof username !== 'string' || !username ||
+        typeof password !== 'string' || !password) {
+      throw new IamError('INVALID_CREDENTIALS', '租户、用户名或密码不正确', 401)
+    }
     const found = findUserForLogin(tenantSlug, username)
     const now = nowSec()
 
@@ -156,7 +163,8 @@ export function createIam({ dbPath = ':memory:' } = {}) {
       throw new IamError('INVALID_CREDENTIALS', '租户、用户名或密码不正确', 401)
     }
 
-    run('UPDATE users SET failed_attempts=0, locked_until=NULL WHERE id=?', user.id)
+    run('UPDATE users SET failed_attempts=0, locked_until=NULL, last_login_at=? WHERE id=?', nowIso(), user.id)
+    user.last_login_at = nowIso()
     const sessionId = generateId('ses')
     const familyId = generateId('fam')
     const accessToken = generateToken()
@@ -240,7 +248,8 @@ export function createIam({ dbPath = ':memory:' } = {}) {
   // ---------- 授权 ----------
 
   /** 返回用户能力列表（前端 UI 控制与客户端内核共用） */
-  function getAbilities(userId, tenantId) {
+  function getAbilities(userId, tenantId, injected = null) {
+    if (Array.isArray(injected)) return injected
     const grants = all(`
       SELECT rp.permission_key, rp.scope
       FROM user_roles ur
@@ -278,7 +287,7 @@ export function createIam({ dbPath = ':memory:' } = {}) {
       if (!user || !user.id) return false
       // 租户隔离：资源显式指定租户时，必须一致
       if (resource.tenantId && resource.tenantId !== user.tenant_id) return false
-      const abilities = getAbilities(user.id, user.tenant_id)
+      const abilities = getAbilities(user.id, user.tenant_id, user.__abilities)
       const grant = abilities.find(a => a.key === permissionKey)
       if (!grant) return false
       switch (grant.scope) {
@@ -323,7 +332,7 @@ export function createIam({ dbPath = ':memory:' } = {}) {
     return {
       id: user.id, tenantId: user.tenant_id, orgUnitId: user.org_unit_id,
       username: user.username, displayName: user.display_name, email: user.email,
-      status: user.status, createdAt: user.created_at
+      status: user.status, lastLoginAt: user.last_login_at || null, createdAt: user.created_at
     }
   }
   function publicTenant(tenant) {
@@ -412,13 +421,173 @@ export function createIam({ dbPath = ':memory:' } = {}) {
     return get('SELECT id, slug, name, status, created_at FROM tenants WHERE id=?', id)
   }
 
+  // ---------- 用户 / 组织 更新与删除 ----------
+
+  function updateUser(actor, userId, { displayName, email, status, orgUnitId } = {}) {
+    if (!can(actor, 'user:manage')) throw new IamError('FORBIDDEN', '无用户管理权限', 403)
+    const user = get('SELECT * FROM users WHERE id=? AND tenant_id=?', userId, actor.tenant_id)
+    if (!user) throw new IamError('NOT_FOUND', '用户不存在', 404)
+    if (orgUnitId && !getOrg(actor.tenant_id, orgUnitId)) throw new IamError('ORG_NOT_FOUND', '组织不存在', 404)
+    if (status && !['active', 'disabled'].includes(status)) throw new IamError('INVALID_STATUS', '状态不合法')
+    run(`UPDATE users SET display_name=?, email=?, status=?, org_unit_id=? WHERE id=? AND tenant_id=?`,
+      displayName ?? user.display_name, email === undefined ? user.email : (email || null),
+      status || user.status, orgUnitId === undefined ? user.org_unit_id : (orgUnitId || null),
+      userId, actor.tenant_id)
+    if (status === 'disabled') {
+      run('DELETE FROM sessions WHERE user_id=?', userId)
+    }
+    audit(actor.tenant_id, actor.id, 'user_updated', user.username, { displayName, status, orgUnitId }, null)
+    return publicUser(get('SELECT * FROM users WHERE id=?', userId))
+  }
+
+  function resetUserPassword(actor, userId, newPassword) {
+    if (!can(actor, 'user:manage')) throw new IamError('FORBIDDEN', '无用户管理权限', 403)
+    const user = get('SELECT * FROM users WHERE id=? AND tenant_id=?', userId, actor.tenant_id)
+    if (!user) throw new IamError('NOT_FOUND', '用户不存在', 404)
+    run('UPDATE users SET password_hash=?, failed_attempts=0, locked_until=NULL WHERE id=?', hashPassword(newPassword), userId)
+    run('DELETE FROM sessions WHERE user_id=?', userId)
+    audit(actor.tenant_id, actor.id, 'user_password_reset', user.username, null, null)
+    return { ok: true }
+  }
+
+  function deleteUser(actor, userId) {
+    if (!can(actor, 'user:manage')) throw new IamError('FORBIDDEN', '无用户管理权限', 403)
+    const user = get('SELECT * FROM users WHERE id=? AND tenant_id=?', userId, actor.tenant_id)
+    if (!user) throw new IamError('NOT_FOUND', '用户不存在', 404)
+    if (userId === actor.id) throw new IamError('CANNOT_DELETE_SELF', '不能删除当前登录用户', 409)
+    const adminRole = get('SELECT id FROM roles WHERE tenant_id=? AND key=?', actor.tenant_id, 'tenant_admin')
+    if (adminRole) {
+      const admins = get(`SELECT COUNT(*) c FROM user_roles ur WHERE ur.role_id=?`, adminRole.id)
+      const isAdmin = get('SELECT 1 FROM user_roles WHERE user_id=? AND role_id=?', userId, adminRole.id)
+      if (isAdmin && admins.c <= 1) throw new IamError('LAST_ADMIN', '不能删除最后一个超级管理员', 409)
+    }
+    run('DELETE FROM sessions WHERE user_id=?', userId)
+    run('DELETE FROM user_roles WHERE user_id=?', userId)
+    run('DELETE FROM api_keys WHERE created_by=? AND tenant_id=?', userId, actor.tenant_id)
+    run('DELETE FROM users WHERE id=? AND tenant_id=?', userId, actor.tenant_id)
+    audit(actor.tenant_id, actor.id, 'user_deleted', user.username, null, null)
+    return { ok: true }
+  }
+
+  function updateOrg(actor, orgId, { name } = {}) {
+    if (!can(actor, 'org:manage')) throw new IamError('FORBIDDEN', '无组织管理权限', 403)
+    const org = getOrg(actor.tenant_id, orgId)
+    if (!org) throw new IamError('NOT_FOUND', '部门不存在', 404)
+    if (name && !String(name).trim()) throw new IamError('INVALID_NAME', '部门名称不能为空')
+    run('UPDATE org_units SET name=? WHERE id=? AND tenant_id=?', name ?? org.name, orgId, actor.tenant_id)
+    audit(actor.tenant_id, actor.id, 'org_updated', org.name, { name }, null)
+    return getOrg(actor.tenant_id, orgId)
+  }
+
+  function deleteOrg(actor, orgId) {
+    if (!can(actor, 'org:manage')) throw new IamError('FORBIDDEN', '无组织管理权限', 403)
+    const org = getOrg(actor.tenant_id, orgId)
+    if (!org) throw new IamError('NOT_FOUND', '部门不存在', 404)
+    if (!org.parent_id) throw new IamError('ROOT_ORG', '不能删除根部门', 409)
+    const children = get('SELECT COUNT(*) c FROM org_units WHERE tenant_id=? AND parent_id=?', actor.tenant_id, orgId)
+    if (children.c > 0) throw new IamError('HAS_CHILDREN', '请先删除下级部门', 409)
+    const users = get('SELECT COUNT(*) c FROM users WHERE tenant_id=? AND org_unit_id=?', actor.tenant_id, orgId)
+    if (users.c > 0) throw new IamError('HAS_USERS', '部门下还有用户，不能删除', 409)
+    run('DELETE FROM org_units WHERE id=? AND tenant_id=?', orgId, actor.tenant_id)
+    audit(actor.tenant_id, actor.id, 'org_deleted', org.name, null, null)
+    return { ok: true }
+  }
+
+  // ---------- API Key ----------
+
+  function publicApiKey(row) {
+    return {
+      id: row.id, name: row.name, prefix: row.prefix,
+      permissions: JSON.parse(row.permissions || '[]'),
+      status: row.status, lastUsedAt: row.last_used_at,
+      expiresAt: row.expires_at, createdBy: row.created_by, createdAt: row.created_at
+    }
+  }
+
+  function listApiKeys(actor) {
+    if (!can(actor, 'settings:write') && !can(actor, 'user:manage')) {
+      throw new IamError('FORBIDDEN', '无 API Key 查看权限', 403)
+    }
+    return all('SELECT * FROM api_keys WHERE tenant_id=? ORDER BY created_at DESC', actor.tenant_id).map(publicApiKey)
+  }
+
+  function createApiKey(actor, { name, permissions = [], expiresAt = null } = {}) {
+    if (!can(actor, 'settings:write')) throw new IamError('FORBIDDEN', '无 API Key 管理权限', 403)
+    const validKeys = new Set(DEFAULT_PERMISSIONS.map(p => p[0]))
+    const grants = (Array.isArray(permissions) ? permissions : []).map(p => {
+      const key = typeof p === 'string' ? p : p?.key
+      const scope = (typeof p === 'object' && p?.scope) || 'all'
+      if (!validKeys.has(key)) throw new IamError('INVALID_PERMISSION', `未知权限：${key}`)
+      if (SCOPE_RANK[scope] === undefined) throw new IamError('INVALID_SCOPE', `未知数据域：${scope}`)
+      // API Key 是服务身份，不支持 self / department / subtree 这类依赖登录用户的域
+      if (scope !== 'all') throw new IamError('INVALID_SCOPE', 'API Key 仅支持 all 数据域')
+      return { key, scope }
+    })
+    if (!grants.length) throw new IamError('NO_PERMISSIONS', '至少选择一项权限')
+    const plain = `ohkey_${generateToken()}`
+    const prefix = plain.slice(0, 14)
+    const id = generateId('key')
+    run(`INSERT INTO api_keys(id, tenant_id, name, prefix, key_hash, permissions, status, expires_at, created_by, created_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?)`,
+      id, actor.tenant_id, String(name || '未命名').slice(0, 64), prefix, tokenDigest(plain),
+      JSON.stringify(grants), 'active', expiresAt || null, actor.id, nowIso())
+    audit(actor.tenant_id, actor.id, 'apikey_created', name || prefix, { permissions: grants }, null)
+    return { ...publicApiKey(get('SELECT * FROM api_keys WHERE id=?', id)), secret: plain }
+  }
+
+  function setApiKeyStatus(actor, keyId, enabled) {
+    if (!can(actor, 'settings:write')) throw new IamError('FORBIDDEN', '无 API Key 管理权限', 403)
+    const row = get('SELECT * FROM api_keys WHERE id=? AND tenant_id=?', keyId, actor.tenant_id)
+    if (!row) throw new IamError('NOT_FOUND', 'API Key 不存在', 404)
+    run('UPDATE api_keys SET status=? WHERE id=?', enabled ? 'active' : 'disabled', keyId)
+    audit(actor.tenant_id, actor.id, enabled ? 'apikey_enabled' : 'apikey_disabled', row.name, null, null)
+    return publicApiKey(get('SELECT * FROM api_keys WHERE id=?', keyId))
+  }
+
+  function deleteApiKey(actor, keyId) {
+    if (!can(actor, 'settings:write')) throw new IamError('FORBIDDEN', '无 API Key 管理权限', 403)
+    const row = get('SELECT * FROM api_keys WHERE id=? AND tenant_id=?', keyId, actor.tenant_id)
+    if (!row) throw new IamError('NOT_FOUND', 'API Key 不存在', 404)
+    run('DELETE FROM api_keys WHERE id=?', keyId)
+    audit(actor.tenant_id, actor.id, 'apikey_deleted', row.name, null, null)
+    return { ok: true }
+  }
+
+  /** 解析 API Key，返回可用于 can() 的主体；失败返回 null。 */
+  function resolveApiKey(secret) {
+    if (!secret || typeof secret !== 'string') return null
+    const digest = tokenDigest(secret)
+    const row = get('SELECT * FROM api_keys WHERE key_hash=?', digest)
+    if (!row || row.status !== 'active') return null
+    if (row.expires_at && nowSec() > row.expires_at) return null
+    const tenant = get('SELECT * FROM tenants WHERE id=?', row.tenant_id)
+    if (!tenant || tenant.status !== 'active') return null
+    run('UPDATE api_keys SET last_used_at=? WHERE id=?', nowIso(), row.id)
+    const creator = get('SELECT * FROM users WHERE id=?', row.created_by)
+    // 合成主体：API Key 的权限显式写在 key 上，不继承创建者的角色。
+    return {
+      apiKey: publicApiKey(row),
+      user: {
+        id: row.created_by || row.id,
+        tenant_id: row.tenant_id,
+        org_unit_id: creator?.org_unit_id || null,
+        username: `apikey:${row.name}`,
+        is_api_key: true,
+        __abilities: JSON.parse(row.permissions || '[]')
+      },
+      tenant
+    }
+  }
+
   function isInitialized() { return get('SELECT COUNT(*) c FROM users').c > 0 }
 
   return {
     store, audit, bootstrap, isInitialized, login, refresh, logout,
     resolveAccessToken, getAbilities, hasPermission, can,
-    getOrg, listOrgTree, createOrg, listUsers, createUser, assignRole,
+    getOrg, listOrgTree, createOrg, updateOrg, deleteOrg,
+    listUsers, createUser, updateUser, resetUserPassword, deleteUser, assignRole,
     listRoles, createRole, listPermissions, listTenants, createTenant,
+    listApiKeys, createApiKey, setApiKeyStatus, deleteApiKey, resolveApiKey,
     publicUser, publicTenant,
     close: () => store.close()
   }

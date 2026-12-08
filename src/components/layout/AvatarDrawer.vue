@@ -3,7 +3,7 @@
     <Transition name="drawer-overlay">
       <div v-if="visible" class="avatar-drawer-overlay" @click="close">
         <Transition name="drawer-slide">
-          <div v-if="visible" class="avatar-drawer" @click.stop>
+          <div v-if="visible" :class="['avatar-drawer', { 'avatar-drawer--wide': activeSection === 'settings' }]" @click.stop>
             <!-- Body -->
             <div class="drawer-body">
               <nav class="drawer-nav">
@@ -31,11 +31,12 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Brain, Sparkles, Plug, BarChart3 } from 'lucide-vue-next';
+import { Brain, Sparkles, Plug, BarChart3, Settings } from 'lucide-vue-next';
 import SkillsManagement from './drawer/SkillsManagement.vue';
 import MemoryManagement from './drawer/MemoryManagement.vue';
 import MCPConnection from './drawer/MCPConnection.vue';
 import UsageStatistics from './drawer/UsageStatistics.vue';
+import SettingsPanel from './drawer/SettingsPanel.vue';
 
 const { t } = useI18n();
 
@@ -64,14 +65,16 @@ const navItems = computed(() => [
   { key: 'memory', label: t('drawer.nav.memory'), icon: Brain },
   { key: 'skills', label: t('drawer.nav.skills'), icon: Sparkles },
   { key: 'mcp', label: t('drawer.nav.mcp'), icon: Plug },
-  { key: 'usage', label: t('drawer.nav.usage'), icon: BarChart3 }
+  { key: 'usage', label: t('drawer.nav.usage'), icon: BarChart3 },
+  { key: 'settings', label: t('drawer.nav.settings'), icon: Settings }
 ]);
 
 const componentMap = {
   memory: MemoryManagement,
   skills: SkillsManagement,
   mcp: MCPConnection,
-  usage: UsageStatistics
+  usage: UsageStatistics,
+  settings: SettingsPanel
 };
 
 const currentComponent = computed(() => componentMap[activeSection.value] || SkillsManagement);
@@ -107,10 +110,11 @@ onUnmounted(() => {
   backdrop-filter: blur(2px);
 }
 
+/* 所有分区共用完整面板外观：背景、圆角、阴影、flex 布局与裁切 */
 .avatar-drawer {
-  width: 640px;
-  height: 480px;
-  max-height: 85vh;
+  width: 720px;
+  height: 520px;
+  max-height: 88vh;
   background-color: var(--bg-primary);
   border-radius: 12px;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.2);
@@ -118,6 +122,12 @@ onUnmounted(() => {
   flex-direction: column;
   overflow: hidden;
   position: relative;
+  transition: width 0.2s ease;
+}
+
+.avatar-drawer--wide {
+  width: 880px;
+  height: min(680px, 88vh);
 }
 
 .drawer-body {

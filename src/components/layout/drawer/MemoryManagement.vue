@@ -20,14 +20,8 @@
             <img :src="avatarSrc" class="ohino-avatar" :alt="t('drawer.memory.ohinoName')" />
           </div>
           <div class="ohino-info">
-            <div class="info-row">
-              <span class="info-label">{{ t('drawer.memory.name') }}</span>
-              <span class="info-value name">{{ t('drawer.memory.ohinoName') }}</span>
-            </div>
-            <div class="info-row">
-              <span class="info-label">{{ t('drawer.memory.birthDate') }}</span>
-              <span class="info-value">{{ t('drawer.memory.ohinoBirthDate') }}</span>
-            </div>
+            <div class="ohino-desc">{{ t('drawer.memory.ohinoDesc') }}</div>
+            <div class="ohino-traits">{{ t('drawer.memory.ohinoTraits') }}</div>
           </div>
         </div>
       </div>
@@ -420,27 +414,16 @@ onUnmounted(() => {
   gap: 5px;
 }
 
-.info-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.info-label {
-  color: var(--text-tertiary);
-  flex-shrink: 0;
-  min-width: 48px;
-}
-
-.info-value {
+.ohino-desc {
   color: var(--text-primary);
-  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-.info-value.name {
-  font-size: 14px;
-  font-weight: 600;
+.ohino-traits {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 /* ============ 记忆文件网格 ============ */

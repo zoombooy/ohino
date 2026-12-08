@@ -297,6 +297,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('auth-bootstrap', (_e, payload) => authService.bootstrap(payload))
   ipcMain.handle('auth-logout', () => authService.logout())
   ipcMain.handle('auth-refresh', async () => ({ ok: true }))
+  ipcMain.handle('auth-admin', (_e, pathname, options) => authService.adminRequest(pathname, options))
 
   console.log('[Main] Registering IPC commands...')
   try {

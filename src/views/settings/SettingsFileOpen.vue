@@ -69,15 +69,17 @@
 <script setup>
 import { computed, reactive, ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
+import { useSettingsNav } from '@/composables/useSettingsNav';
 import { useI18n } from 'vue-i18n';
 import { useAppStore } from '@/store';
 import { electronService } from '@/services/electron';
 
 const router = useRouter();
+const settingsNavigate = useSettingsNav(router)
 const { t } = useI18n();
 const appStore = useAppStore();
 
-const goBack = () => router.push('/settings');
+const goBack = () => settingsNavigate('/settings');
 
 const settings = reactive({
   docOpenModes: { ...appStore.docOpenModes }

@@ -199,6 +199,15 @@ export function createAuthService({ dataDir, getConfig, saveConfig, safeStorage 
     return { ok: true }
   }
 
+  // ---------- 管理 API 透传 ----------
+
+  /** 渲染层通过 IPC 调用管理 API，token 只在主进程使用，不进入渲染层。 */
+  async function adminRequest(pathname, { method = 'GET', body } = {}) {
+    if (!state || !accessToken) throw new Error('未登录')
+    if (!/^\/api\//.test(pathname)) throw new Error('非法管理接口路径')
+    return api(pathname, { method, token: accessToken, body })
+  }
+
   // ---------- 能力判定 ----------
 
   function can(permissionKey, resource = {}) {
@@ -222,7 +231,7 @@ export function createAuthService({ dataDir, getConfig, saveConfig, safeStorage 
   function currentToken() { return accessToken }
 
   return {
-    init, status, bootstrap, login, logout,
+    init, status, bootstrap, login, logout, adminRequest,
     can, requirePermission, currentToken,
     get enabled() { return enabled },
     get state() { return publicState() }

@@ -134,6 +134,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { useSettingsNav } from '@/composables/useSettingsNav';
 import { useI18n } from 'vue-i18n';
 import { Check, Settings } from 'lucide-vue-next';
 import { useAppStore } from '@/store';
@@ -141,6 +142,7 @@ import { ohinoMenuConfig, sidebarMenuConfig, sidebarBottomMenuConfig, sidebarMod
 import { electronService } from '@/services/electron';
 
 const router = useRouter();
+const settingsNavigate = useSettingsNav(router)
 const appStore = useAppStore();
 const { t } = useI18n();
 
@@ -244,7 +246,7 @@ const enableAll = () => {
   persistModules(nextModules, previousModules);
 };
 
-const goBack = () => router.push('/settings');
+const goBack = () => settingsNavigate('/settings');
 </script>
 
 <style scoped>

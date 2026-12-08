@@ -7,8 +7,7 @@ import {
   Files,
   Workflow,
   Puzzle,
-  History,
-  Settings
+  History
 } from 'lucide-vue-next'
 
 // 全站界面图标统一为 lucide-vue-next 的线性描边体系。
@@ -29,9 +28,9 @@ export const sidebarMenuConfig = [
   { key: 'harness', path: '/harness', icon: 'PluginIcon', iconComponent: Puzzle, i18nKey: 'harness.title' }
 ]
 
+// 设置入口已统一收进头像弹窗，侧栏只保留历史记录
 export const sidebarBottomMenuConfig = [
-  { key: 'history', path: '/history', icon: 'HistoryIcon', iconComponent: History, i18nKey: 'history.title' },
-  { key: 'settings', path: '/settings', icon: 'SettingsIcon', iconComponent: Settings, i18nKey: 'settings.title' }
+  { key: 'history', path: '/history', icon: 'HistoryIcon', iconComponent: History, i18nKey: 'history.title' }
 ]
 
 // Settings stays available so a hidden module can always be restored.

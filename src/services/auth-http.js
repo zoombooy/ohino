@@ -74,3 +74,8 @@ export async function httpLogout() {
   refreshToken = null
   return { ok: true }
 }
+
+/** 带当前 token 的管理 API 请求（IPC 不可用时走此通道） */
+export async function httpAdmin(pathname, options = {}) {
+  return request(pathname, options)
+}

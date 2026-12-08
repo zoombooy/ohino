@@ -77,9 +77,13 @@ export function createIamServer(iam, { corsOrigins = [] } = {}) {
   }
 
   function requireAuth(req) {
-    const resolved = iam.resolveAccessToken(parseBearer(req))
-    if (!resolved) throw new IamError('UNAUTHORIZED', '登录状态无效或已过期，请重新登录', 401)
-    return resolved
+    const bearer = parseBearer(req)
+    const resolved = iam.resolveAccessToken(bearer)
+    if (resolved) return resolved
+    // API Key 作为服务身份可调用管理 API；权限由 Key 自身携带，不继承创建者角色。
+    const apiKey = iam.resolveApiKey(bearer)
+    if (apiKey) return apiKey
+    throw new IamError('UNAUTHORIZED', '登录状态无效或已过期，请重新登录', 401)
   }
 
   const server = http.createServer(async (req, res) => {
@@ -87,7 +91,7 @@ export function createIamServer(iam, { corsOrigins = [] } = {}) {
     if (origin && (ALLOWED_ORIGIN.test(origin) || corsOrigins.includes(origin))) {
       res.setHeader('Access-Control-Allow-Origin', origin)
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS')
       res.setHeader('Vary', 'Origin')
     }
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
@@ -142,6 +146,15 @@ export function createIamServer(iam, { corsOrigins = [] } = {}) {
         if (!iam.can(user, 'org:manage')) throw new IamError('FORBIDDEN', '无组织管理权限', 403)
         return json(res, 201, iam.createOrg(user.tenant_id, await readBody(req)))
       }
+      const orgItem = /^\/api\/orgs\/([^/]+)$/.exec(path)
+      if (orgItem && req.method === 'PATCH') {
+        const { user } = requireAuth(req)
+        return json(res, 200, iam.updateOrg(user, orgItem[1], await readBody(req)))
+      }
+      if (orgItem && req.method === 'DELETE') {
+        const { user } = requireAuth(req)
+        return json(res, 200, iam.deleteOrg(user, orgItem[1]))
+      }
 
       if (path === '/api/users' && req.method === 'GET') {
         const { user } = requireAuth(req)
@@ -159,6 +172,40 @@ export function createIamServer(iam, { corsOrigins = [] } = {}) {
         const { user } = requireAuth(req)
         const body = await readBody(req)
         return json(res, 200, iam.assignRole(user, roleAssign[1], body.roleKey))
+      }
+      const passwordReset = /^\/api\/users\/([^/]+)\/password$/.exec(path)
+      if (passwordReset && req.method === 'POST') {
+        const { user } = requireAuth(req)
+        const body = await readBody(req)
+        return json(res, 200, iam.resetUserPassword(user, passwordReset[1], body.password))
+      }
+      const userItem = /^\/api\/users\/([^/]+)$/.exec(path)
+      if (userItem && req.method === 'PATCH') {
+        const { user } = requireAuth(req)
+        return json(res, 200, iam.updateUser(user, userItem[1], await readBody(req)))
+      }
+      if (userItem && req.method === 'DELETE') {
+        const { user } = requireAuth(req)
+        return json(res, 200, iam.deleteUser(user, userItem[1]))
+      }
+
+      if (path === '/api/apikeys' && req.method === 'GET') {
+        const { user } = requireAuth(req)
+        return json(res, 200, { items: iam.listApiKeys(user) })
+      }
+      if (path === '/api/apikeys' && req.method === 'POST') {
+        const { user } = requireAuth(req)
+        return json(res, 201, iam.createApiKey(user, await readBody(req)))
+      }
+      const apiKeyItem = /^\/api\/apikeys\/([^/]+)$/.exec(path)
+      if (apiKeyItem && req.method === 'PATCH') {
+        const { user } = requireAuth(req)
+        const body = await readBody(req)
+        return json(res, 200, iam.setApiKeyStatus(user, apiKeyItem[1], body.enabled === true))
+      }
+      if (apiKeyItem && req.method === 'DELETE') {
+        const { user } = requireAuth(req)
+        return json(res, 200, iam.deleteApiKey(user, apiKeyItem[1]))
       }
 
       if (path === '/api/roles' && req.method === 'GET') {
