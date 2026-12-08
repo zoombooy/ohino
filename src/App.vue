@@ -48,7 +48,9 @@ const router = useRouter();
 const { currentMode, initTheme, setTheme: applyThemeFromConfig } = useTheme();
 
 // 分享视图：隐藏侧边栏/标签栏，全屏展示对话界面
-const isShareView = computed(() => route.meta?.share === true || !isElectronEnvironment());
+const isShareView = computed(() => (
+  route.meta?.share === true || route.meta?.public === true || !isElectronEnvironment()
+));
 // 启动时是否有排队的系统打开文件请求待处理（期间显示遮罩避免首页闪现）
 const startupOpening = ref(isElectronEnvironment());
 const taskHubOpen = ref(false);

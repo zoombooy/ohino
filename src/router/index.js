@@ -4,7 +4,18 @@ import DeepSeekHarness from '@/views/harness/DeepSeekHarness.vue'
 export const routes = [
   {
     path: '/',
-    redirect: '/ohino'
+    redirect: '/home'
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/auth/LoginView.vue'),
+    meta: { public: true }
+  },
+  {
+    path: '/home',
+    name: 'home',
+    component: () => import('@/views/auth/HomeView.vue')
   },
   {
     path: '/knowledge',
@@ -137,21 +148,21 @@ export const routes = [
     path: '/share/:sessionId',
     name: 'share',
     component: () => import('@/views/ohino/OhinoConversation.vue'),
-    meta: { share: true }
+    meta: { share: true, public: true }
   },
   {
     // 笔记内网分享：复用笔记界面（只读）
     path: '/share/note/:id',
     name: 'share-note',
     component: () => import('@/views/note/NoteEdit.vue'),
-    meta: { share: true }
+    meta: { share: true, public: true }
   },
   {
     // 画布内网分享：只读查看绘图
     path: '/share/drawing/:id',
     name: 'share-drawing',
     component: () => import('@/views/drawing/DrawingShareView.vue'),
-    meta: { share: true }
+    meta: { share: true, public: true }
   },
   {
     path: '/:pathMatch(.*)*',
@@ -163,3 +174,33 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes
 })
+
+/**
+ * 认证守卫：
+ * - 公开路由（登录页、内网只读分享）直接放行
+ * - 首次导航前先拉取一次认证状态，避免刷新时误跳登录页
+ * - 未登录访问业务路由 → /login；已登录访问 /login → /home
+ */
+let authReady = false
+router.beforeEach(async (to) => {
+  if (to.meta?.public) return true
+  if (!authReady) {
+    try {
+      const { useAuthStore } = await import('@/store')
+      await useAuthStore().init()
+    } catch (e) {
+      console.warn('[router] auth init failed:', e?.message)
+    }
+    authReady = true
+  }
+  const { useAuthStore } = await import('@/store')
+  const auth = useAuthStore()
+  if (!auth.enabled || auth.authenticated) {
+    if (to.name === 'login') return '/home'
+    return true
+  }
+  return { name: 'login', query: { redirect: to.fullPath } }
+})
+
+/** 登录成功后由 LoginView 调用，重置守卫缓存 */
+export function resetAuthReady() { authReady = false }

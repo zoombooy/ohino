@@ -20,6 +20,8 @@ import { isHeadlessExportRun, runHeadlessExportEntry } from './src-electron/offi
 import { startObsidianScheduler, stopObsidianScheduler } from './src-electron/obsidian/scheduler.js'
 import { resolveDataDir, applyUserDataRedirect, migrateDataIfNeeded } from './src-electron/data-dir.js'
 import { initSession, registerSessionIpc } from './src-electron/session.js'
+import { createAuthService } from './src-electron/auth/service.js'
+import { createIpcGuard } from './src-electron/auth/ipc-guard.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -255,6 +257,46 @@ app.whenReady().then(async () => {
       .then(({ runReportVerify }) => runReportVerify())
       .catch((error) => console.error('[OA_VERIFY] runner failed:', error))
   }
+
+  // 认证与权限内核：必须在 registerCommands 之前初始化并安装 IPC 守卫，
+  // 否则后续注册的 handler 不会经过能力校验。
+  let authService = null
+  let ipcGuard = null
+  try {
+    const configMod = await import('./src-electron/config.js')
+    authService = createAuthService({
+      dataDir,
+      getConfig: () => configMod.loadConfig(),
+      saveConfig: (c) => configMod.saveConfig(c)
+    })
+    ipcGuard = createIpcGuard(authService)
+    ipcGuard.install()
+    const authState = await authService.init()
+    console.log('[Main] auth initialized:', JSON.stringify({
+      enabled: authState.enabled,
+      authenticated: authState.authenticated,
+      localMode: !!authState.localMode,
+      serverUnavailable: !!authState.serverUnavailable
+    }))
+  } catch (error) {
+    console.error('[Main] auth init failed (falling back to local mode):', error.message)
+    // 认证内核故障时降级为本地模式，避免整个应用不可用
+    authService = {
+      enabled: false, can: () => true, status: async () => ({ enabled: false, localMode: true }),
+      login: async () => { throw new Error('认证服务不可用') },
+      bootstrap: async () => { throw new Error('认证服务不可用') },
+      logout: async () => ({ ok: true })
+    }
+    ipcGuard = createIpcGuard(authService)
+    ipcGuard.install()
+  }
+
+  // 认证自身的 IPC 通道（不经守卫，PUBLIC_CHANNELS 已豁免）
+  ipcMain.handle('auth-status', () => authService.status())
+  ipcMain.handle('auth-login', (_e, payload) => authService.login(payload))
+  ipcMain.handle('auth-bootstrap', (_e, payload) => authService.bootstrap(payload))
+  ipcMain.handle('auth-logout', () => authService.logout())
+  ipcMain.handle('auth-refresh', async () => ({ ok: true }))
 
   console.log('[Main] Registering IPC commands...')
   try {

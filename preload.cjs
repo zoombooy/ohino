@@ -10,6 +10,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   invoke(channel, ...args) {
     const validChannels = [
       'get-config',
+      'auth-status',
+      'auth-login',
+      'auth-bootstrap',
+      'auth-logout',
+      'auth-refresh',
       'open-file-get-pending',
       'save-config',
       'session-get',
