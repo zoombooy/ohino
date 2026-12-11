@@ -201,7 +201,12 @@ function createWindow() {
       event.preventDefault()
     }
   })
+}
 
+// 渲染层必须在认证 IPC 注册完成后再加载，否则首屏的 auth-admin 调用会
+// 落入「无 handler → HTTP 兜底无 token」的竞态窗口。
+function loadRenderer() {
+  if (!mainWindow || mainWindow.isDestroyed()) return
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173')
     mainWindow.webContents.openDevTools()
@@ -299,6 +304,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('auth-refresh', async () => ({ ok: true }))
   ipcMain.handle('auth-admin', (_e, pathname, options) => authService.adminRequest(pathname, options))
 
+  // 认证通道就绪后再放行渲染进程，避免首屏管理请求抢跑。
+  loadRenderer()
+
   console.log('[Main] Registering IPC commands...')
   try {
     registerCommands(mainWindow)
@@ -386,6 +394,7 @@ app.whenReady().then(async () => {
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow()
+      loadRenderer()
     }
   })
 })
