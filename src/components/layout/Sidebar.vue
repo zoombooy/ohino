@@ -35,7 +35,7 @@
           class="sidebar-avatar"
           :class="{ active: showDrawer }"
           @click="toggleDrawer"
-          @mouseenter="showTooltip($event, t('common.user.name'))"
+          @mouseenter="showTooltip($event, avatarLabel)"
           @mouseleave="hideTooltip"
         >
           <span class="avatar-ring"></span>
@@ -56,14 +56,20 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { useAppStore } from '@/store';
+import { useAppStore, useAuthStore } from '@/store';
 import { useI18n } from 'vue-i18n';
 import { sidebarMenuConfig, sidebarBottomMenuConfig } from '@/config/menu';
 import AvatarDrawer from './AvatarDrawer.vue';
 
 const appStore = useAppStore();
+const authStore = useAuthStore();
 const router = useRouter();
 const { t } = useI18n();
+
+// 头像悬浮提示显示当前登录用户名（优先显示名，其次账号）
+const avatarLabel = computed(() =>
+  authStore.user?.displayName || authStore.user?.username || t('common.user.name')
+);
 
 const isModuleVisible = (item) => item.key === 'settings' || appStore.sidebarModules[item.key] !== false;
 const visibleSidebarMenuConfig = computed(() => sidebarMenuConfig.filter(isModuleVisible));

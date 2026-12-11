@@ -6,7 +6,7 @@
     "delete": "删除"
   },
   "user": {
-    "name": "主人",
+    "name": "用户",
     "online": "在线",
     "greetingMorning": "早上好",
     "greetingAfternoon": "下午好",

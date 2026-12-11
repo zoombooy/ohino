@@ -6,7 +6,7 @@
     "delete": "Delete"
   },
   "user": {
-    "name": "Master",
+    "name": "User",
     "online": "Online",
     "greetingMorning": "Good morning",
     "greetingAfternoon": "Good afternoon",

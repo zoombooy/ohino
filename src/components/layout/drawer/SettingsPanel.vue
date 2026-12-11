@@ -7,29 +7,34 @@
       </button>
     </div>
 
-    <div class="sub-tabs">
-      <span class="tab-group">{{ t('drawer.settings.groupPreferences') }}</span>
-      <button
-        v-for="tab in preferenceTabs"
-        :key="tab.key"
-        :class="['sub-tab', { active: activeTab === tab.key }]"
-        @click="activeTab = tab.key"
-      >{{ tab.label }}</button>
-      <span class="tab-group tab-group--gapped">{{ t('drawer.settings.groupAdmin') }}</span>
-      <button
-        v-for="tab in adminTabs"
-        :key="tab.key"
-        :class="['sub-tab', { active: activeTab === tab.key }]"
-        :disabled="tab.key !== 'account' && !canManage"
-        @click="activeTab = tab.key"
-      >{{ tab.label }}</button>
+    <div class="tab-section">
+      <div class="tab-row">
+        <span class="tab-row-label">{{ t('drawer.settings.groupPreferences') }}</span>
+        <button
+          v-for="tab in preferenceTabs"
+          :key="tab.key"
+          :class="['tab-btn', { active: activeTab === tab.key }]"
+          @click="activeTab = tab.key"
+        >{{ tab.label }}</button>
+      </div>
+      <div class="tab-row">
+        <span class="tab-row-label">{{ t('drawer.settings.groupAdmin') }}</span>
+        <button
+          v-for="tab in adminTabs"
+          :key="tab.key"
+          :class="['tab-btn', { active: activeTab === tab.key }]"
+          :disabled="tab.key !== 'account' && !canManage"
+          @click="activeTab = tab.key"
+        >{{ tab.label }}</button>
+      </div>
     </div>
 
     <div class="panel-body" :class="{ 'panel-body--embed': isPreferenceTab }">
       <div v-if="loadError && !isPreferenceTab" class="notice notice--error">{{ loadError }}</div>
 
       <!-- 原设置页以子页形式嵌入弹窗 -->
-      <component :is="preferenceComponent" v-if="isPreferenceTab" />
+      <component :is="preferenceComponent" v-if="isPreferenceTab && !childError" />
+      <div v-if="childError" class="notice notice--error">设置页加载失败：{{ childError }}</div>
 
       <!-- 账户设置 -->
       <template v-if="activeTab === 'account'">
@@ -187,7 +192,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, provide, ref } from 'vue'
+import { computed, onErrorCaptured, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SettingsGeneral from '@/views/settings/SettingsGeneral.vue'
 import SettingsModel from '@/views/settings/SettingsModel.vue'
@@ -207,6 +212,7 @@ const authStore = useAuthStore()
 const activeTab = ref('account')
 const busy = ref(false)
 const loadError = ref('')
+const childError = ref('')
 const dialog = ref(null)
 const dialogError = ref('')
 const users = ref([])
@@ -255,6 +261,13 @@ const pathToPreferenceTab = {
 }
 const isPreferenceTab = computed(() => !!preferenceComponents[activeTab.value])
 const preferenceComponent = computed(() => preferenceComponents[activeTab.value])
+
+// 嵌入的设置页一旦渲染/挂载失败，只让该子页降级，不拖空整个弹窗内容区。
+watch(activeTab, () => { childError.value = '' })
+onErrorCaptured((err, _instance, info) => {
+  childError.value = `${err?.message || err}${info ? ` · ${info}` : ''}`
+  return false
+})
 
 // 子页内部跳转由弹窗接管，避免弹出层与路由页面互相干扰
 provide(SETTINGS_DRAWER_NAV, (path) => {
@@ -353,18 +366,40 @@ async function removeOrg(o) {
 
 <style scoped>
 .settings-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.panel-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 7px; flex-shrink: 0; }
+.panel-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; flex-shrink: 0; border-bottom: 1px solid var(--border-color); }
 .section-title { font-size: 14px; font-weight: 600; color: var(--text-primary); margin: 0; }
 .close-btn { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: transparent; border-radius: 5px; color: var(--text-tertiary); cursor: pointer; }
 .close-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-.sub-tabs { display: flex; align-items: center; gap: 4px; padding: 0 10px 8px; border-bottom: 1px solid var(--border-color); flex-shrink: 0; flex-wrap: wrap; }
-.tab-group { font-size: 11px; color: var(--text-tertiary); margin-right: 2px; }
-.tab-group--gapped { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--border-color); }
-.sub-tab { padding: 5px 10px; border: none; background: transparent; border-radius: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; font-family: inherit; }
-.sub-tab:hover:not(:disabled) { background: var(--bg-hover); }
-.sub-tab.active { background: var(--bg-hover); color: var(--text-primary); font-weight: 500; }
-.sub-tab:disabled { opacity: 0.4; cursor: not-allowed; }
-.panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 10px 16px; }
+
+/* 两组 tab 各占一行，标签列对齐，避免混排换行 */
+.tab-section {
+  flex-shrink: 0;
+  padding: 2px 14px 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+.tab-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.tab-row-label {
+  width: 60px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.tab-btn {
+  padding: 4px 9px;
+  border: none;
+  background: transparent;
+  border-radius: 5px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.tab-btn.active { background: var(--bg-hover); color: var(--text-primary); font-weight: 500; }
+.tab-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 16px; }
 .panel-body--embed { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .panel-body--embed > * { flex: 1; min-height: 0; overflow-y: auto !important; padding: 16px 20px 24px !important; box-sizing: border-box; }
 .panel-body--embed :deep(.back-btn) { display: none; }
