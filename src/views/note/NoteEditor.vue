@@ -3726,24 +3726,24 @@ const fixEmptyTableCells = (html) => {
   height: 28px;
   padding: 0 7px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background-color: transparent;
-  color: #333;
+  color: var(--text-secondary);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--fw-medium);
   cursor: pointer;
-  transition: all 0.12s;
+  transition: background-color var(--dur-fast), color var(--dur-fast);
   white-space: nowrap;
 }
 
 .toolbar-btn:hover:not(:disabled):not(.disabled) {
-  background-color: rgba(0, 0, 0, 0.05);
-  color: #000;
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .toolbar-btn.active {
-  background-color: rgba(59, 130, 246, 0.1);
-  color: #2563eb;
+  background-color: var(--accent-soft);
+  color: var(--accent-color);
 }
 
 .toolbar-btn:disabled,
@@ -3755,7 +3755,7 @@ const fixEmptyTableCells = (html) => {
 .toolbar-divider {
   width: 1px;
   height: 16px;
-  background-color: #ddd;
+  background-color: var(--border-color);
   margin: 0 5px;
 }
 
@@ -4167,13 +4167,13 @@ const fixEmptyTableCells = (html) => {
   outline: none;
   min-height: 100%;
   color: var(--text-primary);
-  font-size: 16px;
-  /* 控制段内自动换行疏密；回车段距靠 p/heading margin 拉开 */
-  line-height: 1.4;
+  font-size: var(--fs-md);
+  /* 正文行距略放宽，长文档不再糊成一片 */
+  line-height: 1.7;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   padding-top: 0;
   padding-bottom: 40px;
-  max-width: 900px;
+  max-width: 760px;
   margin: 0 auto;
 }
 
@@ -4196,32 +4196,33 @@ const fixEmptyTableCells = (html) => {
 :deep(.prose-editor h1),
 :deep(.prose-editor h2),
 :deep(.prose-editor h3) {
-  font-weight: 600;
-  margin: 1.05em 0 0.55em;
-  line-height: 1.3;
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  margin: 1.5em 0 0.6em;
+  line-height: 1.35;
 }
 
 :deep(.prose-editor h1) {
-  font-size: 20px;
+  font-size: 19px;
 }
 
 :deep(.prose-editor h2) {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 :deep(.prose-editor h3) {
-  font-size: 16px;
+  font-size: var(--fs-md);
 }
 
 :deep(.prose-editor h1[data-note-title]) {
   font-size: 22px;
-  font-weight: 500;
-  margin: 0.2em 0 0.75em;
+  font-weight: var(--fw-medium);
+  margin: 0.2em 0 0.9em;
   line-height: 1.25;
 }
 
 :deep(.prose-editor p) {
-  margin: 0.65em 0;
+  margin: 0.7em 0;
 }
 
 :deep(.prose-editor p[data-small-text]) {
@@ -4268,7 +4269,7 @@ const fixEmptyTableCells = (html) => {
 }
 
 :deep(.prose-editor li) {
-  margin: 0.22em 0;
+  margin: 0.32em 0;
 }
 
 /* TipTap 列表项内嵌 paragraph：inline 避免 inside 标记单独占一行；

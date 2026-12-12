@@ -10,6 +10,14 @@
         <div class="sidebar-topbar" v-if="!searchMode">
           <span class="topbar-spacer" aria-hidden="true"></span>
           <div class="topbar-actions">
+            <button
+              class="topbar-btn dashboard-entry"
+              :class="{ active: !selectedNote }"
+              @click="showDashboard"
+              :title="t('note.dashboard.overview')"
+            >
+              <LayoutDashboard :size="18" :stroke-width="1.8" />
+            </button>
             <div class="new-note-btn-group" ref="newNoteBtnRef">
               <button class="new-note-main-btn" @click="createNewNote" :title="t('note.newNote')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
@@ -292,12 +300,15 @@
           @close-toc="handleCloseToc"
         />
       </div>
-      <div v-else class="editor-empty">
-        <div class="empty-hint">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-          <p>{{ t('note.selectToEdit') }}</p>
-        </div>
-      </div>
+      <NoteDashboard
+        v-else
+        :notes="noteStore.notes"
+        :notebooks="notebookStore.notebooks"
+        :locale="locale"
+        @open-note="selectNote"
+        @open-notebook="selectFolder"
+        @create-note="createNewNote"
+      />
     </div>
 
     <Teleport to="body">
@@ -458,8 +469,9 @@
 <script setup>
 import { reactive, ref, computed, onMounted, onBeforeUnmount, nextTick, onDeactivated, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
+import { PanelLeftClose, PanelLeftOpen, LayoutDashboard } from 'lucide-vue-next';
 import NoteEditor from './NoteEditor.vue';
+import NoteDashboard from './NoteDashboard.vue';
 import { useNoteStore } from '@/store/modules/note';
 import { useNotebookStore } from '@/store/modules/notebook';
 import { electronService } from '@/services/electron';
@@ -697,6 +709,11 @@ const selectNote = (id) => {
   noteStore.selectNote(id);
 };
 
+// 返回概览首页：清空当前选中，右侧显示仪表盘
+const showDashboard = () => {
+  noteStore.currentNoteId = null;
+};
+
 const createNewNote = async () => {
   newNoteMenuVisible.value = false;
   const notebookId = ['all', UNCATEGORIZED_FOLDER_ID].includes(currentFolder.value) ? null : currentFolder.value;
@@ -877,12 +894,8 @@ const toggleFolderMenu = async () => {
 const selectFolder = async (id) => {
   currentFolder.value = id;
   folderMenuVisible.value = false;
+  noteStore.currentNoteId = null;
   await noteStore.fetchNotes();
-  if (notes.value.length > 0) {
-    noteStore.selectNote(notes.value[0].id);
-  } else {
-    noteStore.currentNoteId = null;
-  }
 };
 
 const toggleFolderItemMenu = (event, folder) => {
@@ -1270,9 +1283,8 @@ onMounted(async () => {
   document.addEventListener('click', handleClickOutside);
   await noteStore.fetchNotes();
   await notebookStore.fetchNotebooks();
-  if (notes.value.length > 0 && !noteStore.currentNoteId) {
-    noteStore.selectNote(notes.value[0].id);
-  }
+  // 默认停留在概览首页；用户点选笔记后再进入编辑器
+  noteStore.currentNoteId = null;
 
   // 监听 agent 工具调用结果，写笔记操作完成后刷新列表
   unlistenAgentToolResult = electronService.listen('agent-tool-result', async (event) => {
@@ -1318,14 +1330,7 @@ onDeactivated(() => {
   height: 100%;
   overflow: hidden;
   position: relative;
-  /* 功能性系统图标与字体统一为纯黑，避免灰色发虚 */
-  --text-secondary: #000000;
-  --text-tertiary: #000000;
-}
-
-[data-theme='dark'] .note-page {
-  --text-secondary: #99999e;
-  --text-tertiary: #6b6b70;
+  /* 沿用全局令牌的灰度层级：主/次/三级文字各自有明确明度，不再一律纯黑 */
 }
 
 .note-sidebar {
@@ -1456,6 +1461,12 @@ onDeactivated(() => {
 
 .topbar-btn:hover {
   background-color: var(--bg-hover);
+}
+
+/* 概览入口：激活时用淡墨底色 + 强调色，不用描边堆叠 */
+.dashboard-entry.active {
+  background-color: var(--accent-soft);
+  color: var(--accent-color);
 }
 
 .topbar-actions {
@@ -1702,10 +1713,10 @@ onDeactivated(() => {
 }
 
 .note-item {
-  padding: 10px 16px;
+  padding: 9px 16px;
   cursor: pointer;
-  transition: background-color 0.12s;
-  border-left: 3px solid transparent;
+  transition: background-color var(--dur-fast);
+  border-left: 2px solid transparent;
 }
 
 .note-item:hover {
@@ -1713,16 +1724,21 @@ onDeactivated(() => {
 }
 
 .note-item.active {
-  background-color: var(--bg-active);
-  border-left-color: var(--text-primary);
+  background-color: var(--accent-soft);
+  border-left-color: var(--accent-color);
 }
 
 .note-title {
-  font-size: 14px;
-  font-weight: 400;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-normal);
   color: var(--text-primary);
-  margin-bottom: 1px;
+  margin-bottom: 3px;
   line-height: 1.35;
+}
+
+.note-item.active .note-title {
+  font-weight: var(--fw-medium);
+  color: var(--accent-color);
 }
 
 .note-meta {
@@ -1763,28 +1779,6 @@ onDeactivated(() => {
   overflow: hidden;
 }
 
-.editor-empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.empty-hint {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  color: var(--text-tertiary);
-}
-
-.empty-hint svg {
-  opacity: 1;
-}
-
-.empty-hint p {
-  font-size: 14px;
-}
 
 .toc-overlay {
   position: absolute;
