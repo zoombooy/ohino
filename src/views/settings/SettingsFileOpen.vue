@@ -137,7 +137,9 @@ function showError(message) {
 
 async function refreshFileAssocStatus() {
   try {
-    fileAssocState.value = await electronService.invoke('file-assoc-get-status');
+    const state = await electronService.invoke('file-assoc-get-status');
+    // invoke 失败时会返回 null，直接赋值会让下游读 exts 崩溃并带空整个设置页
+    if (state && typeof state === 'object') fileAssocState.value = state;
   } catch (_e) { /* 保持当前状态 */ }
 }
 
