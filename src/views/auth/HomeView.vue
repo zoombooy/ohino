@@ -68,7 +68,7 @@ const workspaces = computed(() => [
   { key: 'note', path: '/note', capability: 'note:read' },
   { key: 'workbench', path: '/workbench', capability: 'workbench:read' },
   { key: 'dataquery', path: '/dataquery', capability: 'dataquery:read' }
-].map(item => ({ ...item, allowed: authStore.can.value(item.capability) })))
+].map(item => ({ ...item, allowed: authStore.can(item.capability) })))
 
 function openWorkspace(path) { router.push(path) }
 
