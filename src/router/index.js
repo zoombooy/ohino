@@ -56,6 +56,11 @@ export const routes = [
     component: () => import('@/views/drawing/DrawingView.vue')
   },
   {
+    path: '/construction',
+    name: 'construction',
+    component: () => import('@/views/construction/ConstructionView.vue')
+  },
+  {
     path: '/schedule',
     name: 'schedule',
     component: () => import('@/views/schedule/ScheduleCalendar.vue')

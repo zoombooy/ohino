@@ -7,7 +7,8 @@ import {
   Files,
   Workflow,
   Puzzle,
-  History
+  History,
+  Sparkles
 } from 'lucide-vue-next'
 
 // 全站界面图标统一为 lucide-vue-next 的线性描边体系。
@@ -23,6 +24,7 @@ export const sidebarMenuConfig = [
   // 日程安排暂时屏蔽：保留路由与代码，只从侧边栏/设置页菜单移除，后续需要时取消注释即可。
   // { key: 'schedule', path: '/schedule', icon: 'CalendarIcon', iconComponent: CalendarDays, i18nKey: 'schedule.title' },
   { key: 'automation', path: '/automation', icon: 'AutomationIcon', iconComponent: Workflow, i18nKey: 'automation.title' },
+  { key: 'construction', path: '/construction', icon: 'ConstructionIcon', iconComponent: Sparkles, i18nKey: 'construction.title' },
   { key: 'workbench', path: '/workbench', icon: 'LayoutDashboard', iconComponent: LayoutDashboard, i18nKey: 'workbench.title' },
   { key: 'dataquery', path: '/dataquery', icon: 'Database', iconComponent: Database, i18nKey: 'dataquery.title' },
   { key: 'harness', path: '/harness', icon: 'PluginIcon', iconComponent: Puzzle, i18nKey: 'harness.title' }
