@@ -2,9 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  sampleBlueprint,
   validateBlueprint
 } from './blueprint.js'
+import { SCENARIOS, getScenario } from './scenarios.js'
 import ConstructionCanvas from './ConstructionCanvas.vue'
 import ConstructionTree from './ConstructionTree.vue'
 
@@ -12,23 +12,30 @@ const { t } = useI18n()
 
 /**
  * 营造：AI 把一份声明式蓝图在画布上逐步施工出来。
- * 左侧对话流讲述进度，右侧画布在 数据模型 / 页面 / 审批流程 / 预览 间切换，
- * 每个阶段把该视图的真实组件逐个画出来。接真实 Agent 时，把蓝图换成 Agent 产出的 JSON 即可。
+ * 左侧对话流讲述进度，右侧画布按阶段切换视图并逐个施工组件。
+ * 场景可切换（设备借用 / 知识图谱 / 报表），每个场景只是不同的蓝图构建函数；
+ * 播放器、左侧对话流、画布渲染器全部复用。接真实 Agent 时，把 build 换成 Agent 产出的 JSON 即可。
  */
 
-const blueprint = ref(sampleBlueprint())
-const validation = validateBlueprint(blueprint.value)
-const ops = computed(() => blueprint.value.surface.ops)
-const views = computed(() => blueprint.value.views || [])
-const stages = computed(() => blueprint.value.plan.stages)
+const scenarios = SCENARIOS
+const scenarioId = ref('device')
+const scenario = computed(() => getScenario(scenarioId.value))
+const loading = ref(false)
 
-// 阶段顺序与对应视图，用于"播放到某阶段时画布自动切到该视图"
-const STAGE_VIEW = {
-  understand: 'data',
-  data: 'data',
-  page: 'page',
-  approve: 'approve',
-  verify: 'approve'
+// 空蓝图占位：异步加载期间不用访问 surface
+const EMPTY_BLUEPRINT = { version: 2, surfaceId: '', plan: { request: '', stages: [] }, views: [], surface: { ops: [] } }
+const blueprint = ref(EMPTY_BLUEPRINT)
+const validation = computed(() => validateBlueprint(blueprint.value))
+const ops = computed(() => blueprint.value.surface?.ops || [])
+const views = computed(() => blueprint.value.views || [])
+const stages = computed(() => blueprint.value.plan?.stages || [])
+
+// 阶段 → 视图映射：优先读蓝图里 stage 自带的 viewId（场景自描述），
+// 兜底用该阶段第一个 op 的 viewId。不再硬编码具体场景的 id。
+function stageView(stage) {
+  if (stage?.viewId) return stage.viewId
+  const first = ops.value.find((op) => op.stageId === stage?.id)
+  return first?.viewId || views.value[0]?.id || ''
 }
 
 // 时间线：每个 op 一步；阶段切换时插入一个停顿步（只切视图/状态，不画组件）
@@ -91,28 +98,43 @@ const displayPlan = computed(() => {
   }
 })
 
+// 阶段标签：优先用蓝图自带的 currentLabel；否则从当前阶段标题推导
 function labelForStage(id) {
-  return {
-    understand: '理解需求',
-    data: '画数据模型',
-    page: '画页面',
-    approve: '画审批流程',
-    verify: '校验方案'
-  }[id] || ''
+  if (blueprint.value.plan?.currentLabel && id) return blueprint.value.plan.currentLabel
+  const stage = stages.value.find((s) => s.id === id)
+  return stage ? `画${stage.title}` : ''
 }
 
 function buildTimeline() {
-  const list = [{ stageId: 'understand', viewId: 'data', opId: null }]
-  for (const stage of stages.value) {
-    if (stage.id === 'understand' || stage.id === 'verify') continue
+  const stagesValue = stages.value
+  if (!stagesValue.length) return []
+  const first = stagesValue[0]
+  const last = stagesValue[stagesValue.length - 1]
+  const list = [{ stageId: first.id, viewId: stageView(first), opId: null }]
+
+  // 中间阶段按 op 逐个施工；首尾阶段（理解/校验）通常是纯叙事，不画组件。
+  for (let s = 1; s < stagesValue.length - 1; s++) {
+    const stage = stagesValue[s]
     const stageOps = ops.value.filter((op) => op.stageId === stage.id)
+    if (!stageOps.length) {
+      list.push({ stageId: stage.id, viewId: stageView(stage), opId: null })
+      continue
+    }
     stageOps.forEach((op, i) => {
       // 每个视图的第一个 op 前插入切换步，让画布先切视图再逐个施工
-      if (i === 0) list.push({ stageId: stage.id, viewId: op.viewId, opId: null })
-      list.push({ stageId: stage.id, viewId: op.viewId, opId: op.id })
+      if (i === 0) list.push({ stageId: stage.id, viewId: stageView(stage), opId: null })
+      list.push({ stageId: stage.id, viewId: op.viewId || stageView(stage), opId: op.id })
     })
   }
-  list.push({ stageId: 'verify', viewId: 'approve', opId: null })
+  // 收尾校验阶段：若它自己的视图里有 op（如知识图谱的文档卡片），也要画出来
+  const lastOps = ops.value.filter((op) => op.stageId === last.id)
+  if (lastOps.length) {
+    lastOps.forEach((op, i) => {
+      if (i === 0) list.push({ stageId: last.id, viewId: stageView(last), opId: null })
+      list.push({ stageId: last.id, viewId: op.viewId || stageView(last), opId: op.id })
+    })
+  }
+  list.push({ stageId: last.id, viewId: stageView(last), opId: null })
   return list
 }
 
@@ -138,14 +160,26 @@ function step() {
   playTimer = setTimeout(step, stepData.opId ? 560 : 760)
 }
 
-function startPlay() {
+async function startPlay() {
   stopPlay()
-  blueprint.value = sampleBlueprint()
+  loading.value = true
+  // 场景 build 可能是异步的（知识图谱要拉真实数据），先放空蓝图
+  blueprint.value = EMPTY_BLUEPRINT
+  let built
+  try {
+    built = await scenario.value.build()
+  } catch (_e) {
+    built = EMPTY_BLUEPRINT
+  }
+  blueprint.value = built || EMPTY_BLUEPRINT
   timeline.value = buildTimeline()
   stepIndex.value = -1
   elapsedMs.value = 0
-  activeViewId.value = 'data'
+  activeViewId.value = views.value[0]?.id || ''
   manualView.value = false
+  loading.value = false
+  if (!timeline.value.length) return
+
   running.value = true
   tickTimer = setInterval(() => { elapsedMs.value += 1000 }, 1000)
   playTimer = setTimeout(step, 420)
@@ -155,13 +189,19 @@ function replay() {
   startPlay()
 }
 
+function selectScenario(id) {
+  if (id === scenarioId.value) return
+  scenarioId.value = id
+  startPlay()
+}
+
 function focusStage(stageId) {
   const idx = timeline.value.findIndex((s) => s.stageId === stageId)
   if (idx < 0) return
   stopPlay()
   stepIndex.value = idx
   running.value = false
-  activeViewId.value = STAGE_VIEW[stageId] || activeViewId.value
+  activeViewId.value = timeline.value[idx]?.viewId || activeViewId.value
   manualView.value = true
 }
 
@@ -188,14 +228,27 @@ onBeforeUnmount(stopPlay)
         <span class="header-tag">{{ t('construction.prototype', '原型') }}</span>
       </div>
       <div class="header-right">
-        <button class="header-btn" @click="replay">
+        <div class="scenario-switch" role="tablist" :aria-label="t('construction.scenario', '场景')">
+          <button
+            v-for="s in scenarios"
+            :key="s.id"
+            class="scenario-btn"
+            :class="{ active: scenarioId === s.id }"
+            :title="s.hint"
+            role="tab"
+            :aria-selected="scenarioId === s.id"
+            @click="selectScenario(s.id)"
+          >{{ s.name }}</button>
+        </div>
+        <button class="header-btn" :disabled="loading" @click="replay">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
           {{ t('construction.replay', '重播搭建') }}
         </button>
       </div>
     </header>
 
-    <div v-if="!validation.ok" class="validation-error">
+    <div v-if="loading" class="loading-bar">{{ t('construction.loading', '正在准备场景…') }}</div>
+    <div v-else-if="!validation.ok" class="validation-error">
       {{ t('construction.invalidBlueprint', '蓝图校验失败') }}: {{ validation.errors.join('; ') }}
     </div>
 
@@ -224,7 +277,7 @@ onBeforeUnmount(stopPlay)
             </button>
           </div>
           <div class="view-actions">
-            <button class="icon-btn" title="适应画布" aria-label="适应画布" @click="activeViewId = 'data'">
+            <button class="icon-btn" title="适应画布" aria-label="适应画布" @click="activeViewId = views[0]?.id">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5m11-5v5h-5"/></svg>
             </button>
             <button class="build-btn">{{ t('construction.build', '构建应用') }}</button>
@@ -232,6 +285,7 @@ onBeforeUnmount(stopPlay)
         </div>
 
         <ConstructionCanvas
+          :key="scenarioId"
           :ops="visibleOps"
           :active-view-id="activeViewId"
           :active-op="activeOp"
@@ -300,8 +354,43 @@ onBeforeUnmount(stopPlay)
   cursor: pointer;
 }
 .header-btn:hover { background: var(--bg-hover, rgba(0,0,0,0.04)); }
+.header-btn:disabled { opacity: 0.5; cursor: default; }
 .header-btn svg { width: 14px; height: 14px; }
 
+.scenario-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-color, #e7e5e4);
+  border-radius: 7px;
+  background: var(--bg-sunken, rgba(0,0,0,0.02));
+}
+.scenario-btn {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary, #57534e);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.scenario-btn:hover { color: var(--text-primary, #1c1917); }
+.scenario-btn.active {
+  color: var(--accent, #2563eb);
+  background: var(--bg-panel, #fff);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  font-weight: 600;
+}
+:global([data-theme='dark']) .scenario-btn.active { background: #2a2a2e; }
+
+.loading-bar {
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--accent, #2563eb);
+  background: color-mix(in srgb, var(--accent, #2563eb) 8%, transparent);
+}
 .validation-error {
   padding: 8px 16px;
   font-size: 12px;

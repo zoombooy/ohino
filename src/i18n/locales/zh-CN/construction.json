@@ -4,5 +4,7 @@
   "replay": "重播搭建",
   "placeholder": "继续说要改什么，或者直接在画布上改…",
   "invalidBlueprint": "蓝图校验失败",
-  "build": "构建应用"
+  "build": "构建应用",
+  "scenario": "场景",
+  "loading": "正在准备场景…"
 }

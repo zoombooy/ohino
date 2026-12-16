@@ -4,5 +4,7 @@
   "replay": "Replay build",
   "placeholder": "Say what to change, or edit right on the canvas…",
   "invalidBlueprint": "Blueprint validation failed",
-  "build": "Build app"
+  "build": "Build app",
+  "scenario": "Scenario",
+  "loading": "Preparing scenario…"
 }

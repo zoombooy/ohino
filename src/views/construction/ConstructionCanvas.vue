@@ -27,31 +27,46 @@ const activePageTab = ref('借用单列表')
 
 function nodeHeight(node) {
   if (node.componentType === 'DataModelCard') return 34 + (node.fields?.length || 0) * 24
+  if (node.componentType === 'GraphNode') return node.size || 24
   return node.height || 56
 }
 
+const EDGE_COMPONENTS = ['RelationEdge', 'FlowEdge', 'GraphEdge']
 const currentOps = computed(() => props.ops.filter((op) => op.viewId === props.activeViewId))
 const nodes = computed(() =>
   currentOps.value
-    .filter((op) => op.component !== 'RelationEdge' && op.component !== 'FlowEdge')
+    .filter((op) => !EDGE_COMPONENTS.includes(op.component))
     .map((op) => ({ ...op.props, componentType: op.component, opId: op.id, action: op.action }))
 )
 const edges = computed(() =>
   currentOps.value
-    .filter((op) => op.component === 'RelationEdge' || op.component === 'FlowEdge')
-    .map((op) => ({ ...op.props, kind: op.component, opId: op.id }))
+    .filter((op) => EDGE_COMPONENTS.includes(op.component))
+    .map((op) => ({
+      ...op.props,
+      // GraphEdge 的 kind 是 'mentions'（语义），明确标记渲染类型
+      edgeType: op.component,
+      kind: op.component === 'GraphEdge' ? 'graph' : op.props.kind || op.component,
+      opId: op.id
+    }))
 )
 
 const rectMap = computed(() => {
   const map = {}
   nodes.value.forEach((n) => {
-    map[n.id] = { x: n.x || 0, y: n.y || 0, w: n.width || 160, h: nodeHeight(n) }
+    // 图谱节点用中心点定位（x,y 是圆心/方块中心），其余组件左上角定位
+    if (n.componentType === 'GraphNode') {
+      const size = n.size || 24
+      map[n.id] = { x: n.x - size / 2, y: n.y - size / 2, w: size, h: size, cx: n.x, cy: n.y }
+    } else {
+      map[n.id] = { x: n.x || 0, y: n.y || 0, w: n.width || 160, h: nodeHeight(n) }
+    }
   })
   return map
 })
 
 function anchor(rect, side) {
   if (!rect) return { x: 0, y: 0 }
+  if (side === 'center') return { x: rect.cx ?? (rect.x + rect.w / 2), y: rect.cy ?? (rect.y + rect.h / 2) }
   if (side === 'left') return { x: rect.x, y: rect.y + rect.h / 2 }
   if (side === 'right') return { x: rect.x + rect.w, y: rect.y + rect.h / 2 }
   if (side === 'top') return { x: rect.x + rect.w / 2, y: rect.y }
@@ -80,6 +95,15 @@ function edgeGeometry(edge) {
 }
 
 function nodeStyle(node) {
+  if (node.componentType === 'GraphNode') {
+    const size = node.size || 24
+    return {
+      left: `${node.x - size / 2}px`,
+      top: `${node.y - size / 2}px`,
+      width: `${size}px`,
+      height: `${size}px`
+    }
+  }
   return {
     left: `${node.x || 0}px`,
     top: `${node.y || 0}px`,
@@ -94,6 +118,25 @@ function statusClass(status) {
   if (status === '已归还') return 'tag-return'
   if (status === '已驳回') return 'tag-reject'
   return ''
+}
+
+function cellStatusClass(cell) {
+  if (cell === '逾期') return 'cell-overdue'
+  if (cell === '整改中' || cell === '待复核') return 'cell-doing'
+  return ''
+}
+
+/** 环形图：按 slices 比例生成 conic-gradient */
+function donutStyle(slices = []) {
+  const total = slices.reduce((s, item) => s + Number(item.value || 0), 0) || 1
+  let acc = 0
+  const stops = slices.map((item) => {
+    const from = acc / total * 100
+    acc += Number(item.value || 0)
+    const to = acc / total * 100
+    return `${item.color || '#94a3b8'} ${from}% ${to}%`
+  })
+  return { background: `conic-gradient(${stops.join(', ')})` }
 }
 
 /* ---------------- 缩放适配 ---------------- */
@@ -325,11 +368,14 @@ onBeforeUnmount(() => {
                   :d="edgeGeometry(edge).d"
                   class="edge-path"
                   :class="{
-                    'edge-dashed': edge.dashed || edge.kind === 'reject',
+                    'edge-dashed': edge.dashed || edge.kind === 'reject' || edge.kind === 'graph',
                     'edge-orange': edge.kind === 'reject' || edge.kind === 'condition',
-                    'edge-curve': edge.kind === 'curve'
+                    'edge-curve': edge.kind === 'curve',
+                    'edge-graph': edge.kind === 'graph'
                   }"
-                  :marker-end="edge.kind === 'reject' ? 'url(#ct-arrow-orange)' : edge.kind === 'fk' ? undefined : 'url(#ct-arrow-blue)'"
+                  :marker-end="edge.kind === 'graph' || edge.kind === 'fk'
+                    ? undefined
+                    : edge.kind === 'reject' ? 'url(#ct-arrow-orange)' : 'url(#ct-arrow-blue)'"
                 />
                 <g v-if="edge.label" :transform="`translate(${edgeGeometry(edge).labelX}, ${edgeGeometry(edge).labelY})`">
                   <rect class="edge-label-bg" :x="-(edge.label.length * 6 + 10)" y="-10" :width="edge.label.length * 12 + 20" height="20" rx="10" />
@@ -341,7 +387,7 @@ onBeforeUnmount(() => {
             <!-- 组件节点 -->
             <div v-for="node in nodes" :key="node.opId" class="canvas-node" :style="nodeStyle(node)">
               <div class="build-ghost" aria-hidden="true">
-                <span class="size-badge">{{ node.width }} × {{ nodeHeight(node) }}</span>
+                <span class="size-badge">{{ node.width || node.size || 24 }} × {{ nodeHeight(node) }}</span>
               </div>
               <div class="node-real" :class="`node-${node.componentType}`">
                 <!-- 数据模型卡片 -->
@@ -447,7 +493,82 @@ onBeforeUnmount(() => {
                 <template v-else-if="node.componentType === 'GhostCard'">
                   <span class="ghost-label">{{ node.title }}</span>
                 </template>
+
+                <!-- 知识图谱节点：概念圆点 / 文档方块 -->
+                <template v-else-if="node.componentType === 'GraphNode'">
+                  <div class="graph-node-inner" :class="node.nodeKind">
+                    <span v-if="node.nodeKind === 'document'" class="gn-file">{{ node.fileType }}</span>
+                    <span v-else class="gn-dot"></span>
+                  </div>
+                </template>
+
+                <!-- 文档卡片 -->
+                <template v-else-if="node.componentType === 'DocCard'">
+                  <div class="doc-card-head">
+                    <span class="dc-type" :class="`dc-${node.group}`">{{ node.fileType }}</span>
+                    <span class="dc-chunks">{{ node.chunkCount }} 块</span>
+                  </div>
+                  <div class="dc-title" :title="node.title">{{ node.title }}</div>
+                  <p class="dc-summary">{{ node.summary }}</p>
+                  <div class="dc-tags">
+                    <span v-for="tag in node.tags" :key="tag" class="dc-tag">{{ tag }}</span>
+                  </div>
+                </template>
+
+                <!-- 报表指标卡 -->
+                <template v-else-if="node.componentType === 'MetricCard'">
+                  <div class="metric-label">{{ node.label }}</div>
+                  <div class="metric-value">{{ node.value }}</div>
+                  <div class="metric-delta" :class="`delta-${node.trend}`">
+                    {{ node.delta }}
+                    <span class="delta-arrow">{{ node.trend === 'down' ? '↓' : node.trend === 'warn' ? '!' : '↑' }}</span>
+                  </div>
+                </template>
+
+                <!-- 报表图表卡：柱状 / 环形 -->
+                <template v-else-if="node.componentType === 'ChartCard'">
+                  <div class="chart-head">
+                    <span class="chart-title">{{ node.title }}</span>
+                    <span v-if="node.subtitle" class="chart-subtitle">{{ node.subtitle }}</span>
+                  </div>
+                  <div v-if="node.kind === 'bar'" class="chart-bars">
+                    <div v-for="bar in node.bars" :key="bar.label" class="chart-bar-col">
+                      <span class="cb-value">{{ bar.value }}</span>
+                      <div class="cb-track"><div class="cb-fill" :style="{ height: `${bar.value}%` }"></div></div>
+                      <span class="cb-label">{{ bar.label }}</span>
+                    </div>
+                  </div>
+                  <div v-else-if="node.kind === 'donut'" class="chart-donut-wrap">
+                    <div class="donut-ring" :style="donutStyle(node.slices)"></div>
+                    <div class="donut-legend">
+                      <div v-for="s in node.slices" :key="s.label" class="donut-legend-row">
+                        <span class="dl-dot" :style="{ background: s.color }"></span>
+                        <span class="dl-label">{{ s.label }}</span>
+                        <strong class="dl-value">{{ s.value }}%</strong>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+
+                <!-- 报表明细表 -->
+                <template v-else-if="node.componentType === 'ReportTable'">
+                  <div class="rt-title">{{ node.title }}</div>
+                  <div class="rt-table">
+                    <div class="rt-row rt-head">
+                      <span v-for="col in node.columns" :key="col">{{ col }}</span>
+                    </div>
+                    <div v-for="row in node.rows" :key="row[0]" class="rt-row">
+                      <span v-for="(cell, i) in row" :key="i" :class="cellStatusClass(cell)">{{ cell }}</span>
+                    </div>
+                  </div>
+                </template>
               </div>
+              <!-- 图谱标签放在 node-real 之外，避开揭示动画的 clip-path 裁切 -->
+              <span
+                v-if="node.componentType === 'GraphNode'"
+                class="gn-label"
+                :class="node.nodeKind"
+              >{{ node.label }}</span>
             </div>
 
             <!-- 协作光标 -->
@@ -724,6 +845,130 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary, #a8a29e);
 }
 .ghost-label { font-size: 10.5px; }
+
+/* 图谱连线：淡墨细线，无箭头 */
+.edge-path.edge-graph { stroke: #94a3b8; stroke-width: 1.2; opacity: 0.62; }
+
+/* 知识图谱节点：标签在节点外，需放开裁剪；用淡入替代揭示动画 */
+.node-GraphNode .node-real { clip-path: none !important; overflow: visible; animation: graph-node-fade 0.5s ease-out both; }
+@keyframes graph-node-fade { from { opacity: 0; } to { opacity: 1; } }
+.node-GraphNode .build-ghost { border-radius: 50%; }
+.node-GraphNode { background: transparent; }
+.graph-node-inner { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+.graph-node-inner.concept { flex-direction: column; }
+.graph-node-inner .gn-dot {
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background: #eef2ff;
+  border: 2px solid #6366f1;
+  box-shadow: 0 0 0 3px var(--bg-canvas, #fafaf9);
+}
+.graph-node-inner .gn-file {
+  position: absolute; inset: 0;
+  border-radius: 4px;
+  background: #fff7ed;
+  border: 1.5px solid #f59e0b;
+  font-size: 7px;
+}
+.gn-label {
+  position: absolute;
+  top: 100%; left: 50%; transform: translateX(-50%);
+  margin-top: 3px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-secondary, #57534e);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+.gn-label.document { font-size: 8px; max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
+
+/* 文档卡片 */
+.node-DocCard {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--card-bg, #fff);
+  box-shadow: 0 2px 8px rgba(15,23,42,0.06);
+  padding: 11px 12px;
+  overflow: hidden;
+}
+:global([data-theme='dark']) .node-DocCard { --card-bg: #2a2a2e; }
+.doc-card-head { display: flex; align-items: center; justify-content: space-between; }
+.dc-type { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 3px; color: #4f46e5; background: #eef2ff; }
+.dc-type.dc-sheet { color: #047857; background: #ecfdf5; }
+.dc-type.dc-word { color: #2563eb; background: #eff6ff; }
+.dc-type.dc-text { color: #7c3aed; background: #f5f3ff; }
+.dc-chunks { font-size: 9px; color: var(--text-tertiary, #a8a29e); }
+.dc-title { margin-top: 8px; font-size: 11.5px; font-weight: 600; color: var(--text-primary, #1c1917); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-summary { margin: 5px 0 0; font-size: 9.5px; line-height: 1.5; color: var(--text-secondary, #57534e); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.dc-tag { font-size: 8.5px; padding: 2px 6px; border-radius: 10px; color: var(--text-secondary, #57534e); background: var(--bg-hover, #f1f5f9); }
+
+/* 报表指标卡 */
+.node-MetricCard {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 9px;
+  background: var(--card-bg, #fff);
+  box-shadow: 0 2px 8px rgba(15,23,42,0.05);
+  padding: 13px 15px;
+  display: flex; flex-direction: column;
+}
+:global([data-theme='dark']) .node-MetricCard { --card-bg: #2a2a2e; }
+.metric-label { font-size: 10.5px; color: var(--text-tertiary, #a8a29e); }
+.metric-value { margin-top: 5px; font-size: 25px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-primary, #1c1917); line-height: 1.1; }
+.metric-delta { margin-top: auto; font-size: 10px; font-weight: 600; }
+.delta-arrow { margin-left: 2px; }
+.delta-up { color: #16a34a; }
+.delta-down { color: #2563eb; }
+.delta-warn { color: #d97706; }
+
+/* 报表图表卡 */
+.node-ChartCard {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 9px;
+  background: var(--card-bg, #fff);
+  box-shadow: 0 2px 10px rgba(15,23,42,0.05);
+  padding: 14px 16px;
+  overflow: hidden;
+}
+:global([data-theme='dark']) .node-ChartCard { --card-bg: #2a2a2e; }
+.chart-head { display: flex; align-items: baseline; justify-content: space-between; }
+.chart-title { font-size: 12px; font-weight: 600; color: var(--text-primary, #1c1917); }
+.chart-subtitle { font-size: 9.5px; color: var(--text-tertiary, #a8a29e); }
+.chart-bars { position: absolute; left: 16px; right: 16px; top: 46px; bottom: 14px; display: flex; align-items: flex-end; gap: 10px; }
+.chart-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
+.cb-value { font-size: 9px; color: var(--text-secondary, #57534e); margin-bottom: 3px; }
+.cb-track { flex: 1; width: 100%; display: flex; align-items: flex-end; background: var(--bg-hover, #f8fafc); border-radius: 3px; }
+.cb-fill { width: 100%; border-radius: 3px 3px 0 0; background: #6366f1; animation: bar-rise 0.6s cubic-bezier(0.22,1,0.36,1) both; }
+@keyframes bar-rise { from { height: 0; } }
+.chart-bar-col:nth-child(2n) .cb-fill { background: #818cf8; }
+.cb-label { margin-top: 5px; font-size: 9px; color: var(--text-tertiary, #a8a29e); }
+.chart-donut-wrap { position: absolute; left: 16px; right: 16px; top: 48px; bottom: 14px; display: flex; align-items: center; gap: 16px; }
+.donut-ring { width: 96px; height: 96px; flex: none; border-radius: 50%; position: relative; }
+.donut-ring::after { content: ''; position: absolute; inset: 22px; border-radius: 50%; background: var(--card-bg, #fff); }
+.donut-legend { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.donut-legend-row { display: flex; align-items: center; gap: 6px; font-size: 10px; }
+.dl-dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.dl-label { color: var(--text-secondary, #57534e); }
+.dl-value { margin-left: auto; color: var(--text-primary, #1c1917); }
+
+/* 报表明细表 */
+.node-ReportTable {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 9px;
+  background: var(--card-bg, #fff);
+  box-shadow: 0 2px 10px rgba(15,23,42,0.05);
+  padding: 14px 16px;
+  overflow: hidden;
+}
+:global([data-theme='dark']) .node-ReportTable { --card-bg: #2a2a2e; }
+.rt-title { font-size: 12px; font-weight: 600; color: var(--text-primary, #1c1917); margin-bottom: 10px; }
+.rt-table { border: 1px solid var(--border-color, #eef2f7); border-radius: 5px; overflow: hidden; }
+.rt-row { display: grid; grid-template-columns: 1fr 1.6fr 0.9fr 1.1fr 0.9fr; gap: 6px; padding: 9px 12px; font-size: 10px; border-bottom: 1px solid var(--border-color, #f1f5f9); color: var(--text-secondary, #57534e); }
+.rt-row:last-child { border-bottom: none; }
+.rt-head { color: var(--text-tertiary, #a8a29e); background: var(--bg-hover, #f8fafc); font-weight: 600; }
+.cell-overdue { color: #dc2626; font-weight: 600; }
+.cell-doing { color: #d97706; }
 
 /* 光标 */
 .swarm-cursor { position: absolute; left: 0; top: 0; z-index: 8; pointer-events: none; will-change: transform; }

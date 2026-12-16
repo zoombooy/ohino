@@ -22,7 +22,13 @@ export const COMPONENT_CATALOG = {
   FlowColumn: '审批泳道列',
   FlowCard: '流程节点卡片',
   FlowEdge: '流程连线',
-  GhostCard: '虚线占位卡片'
+  GhostCard: '虚线占位卡片',
+  GraphNode: '知识图谱节点（概念圆点 / 文档方块）',
+  GraphEdge: '知识图谱连线',
+  DocCard: '文档卡片（标题 / 摘要 / 标签）',
+  MetricCard: '报表指标卡（数值 + 同比）',
+  ChartCard: '报表图表卡（柱状 / 折线 / 占比）',
+  ReportTable: '报表明细表'
 }
 
 export const STEP_STATUS = ['done', 'active', 'pending']
@@ -36,7 +42,7 @@ function samplePlan() {
     status: 'active',
     stages: [
       {
-        id: 'understand', title: '理解需求', status: 'done',
+        id: 'understand', title: '理解需求', status: 'done', viewId: 'data',
         detail: '设备、借用、归还三块，借用要审批',
         items: [
           { id: 'u1', label: '设备', status: 'done' },
@@ -48,7 +54,7 @@ function samplePlan() {
         message: '需求拆成三块：设备台账、借用单（带明细）、归还登记；借用单要部门经理审批。'
       },
       {
-        id: 'data', title: '数据模型', status: 'active',
+        id: 'data', title: '数据模型', status: 'active', viewId: 'data',
         detail: '写好 5 张，画好 5 张',
         items: [
           { id: 't1', label: '设备', status: 'done' },
@@ -60,7 +66,7 @@ function samplePlan() {
         message: '5 张表已经画好了，借用单和借用明细是主从关系，部门字典关联到借用单。'
       },
       {
-        id: 'page', title: '设计页面', status: 'active',
+        id: 'page', title: '设计页面', status: 'active', viewId: 'page',
         detail: '写好 6 个，画好 2 个',
         items: [
           { id: 'p1', label: '设备列表', status: 'done' },
@@ -73,7 +79,7 @@ function samplePlan() {
         message: '每张表配一个列表页、一个表单页；借用明细放在借用单表单里编辑。'
       },
       {
-        id: 'approve', title: '审批流程', status: 'active',
+        id: 'approve', title: '审批流程', status: 'active', viewId: 'approve',
         detail: '发起 → 审批 → 完成 三栏',
         items: [
           { id: 'f1', label: '发起', status: 'done' },
@@ -83,7 +89,7 @@ function samplePlan() {
         message: '借用人提交 → 部门经理审批 → 系统登记借出；一次借 5 件以上才加设备主管审批。'
       },
       {
-        id: 'verify', title: '校验方案', status: 'done',
+        id: 'verify', title: '校验方案', status: 'done', viewId: 'approve',
         detail: '通过',
         items: [],
         message: '方案校验通过，字段、关系和审批条件都能对上。'
