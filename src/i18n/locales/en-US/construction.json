@@ -6,5 +6,10 @@
   "invalidBlueprint": "Blueprint validation failed",
   "build": "Build app",
   "scenario": "Scenario",
-  "loading": "Preparing scenario…"
+  "loading": "Preparing scenario…",
+  "live": "Live build",
+  "liveOn": "Building live",
+  "liveHint": "Canvas builds as AI produces output",
+  "waitingAI": "Waiting for AI… ask the assistant to build something and it appears here in real time",
+  "runDemo": "Play demo"
 }

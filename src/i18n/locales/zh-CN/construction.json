@@ -6,5 +6,10 @@
   "invalidBlueprint": "蓝图校验失败",
   "build": "构建应用",
   "scenario": "场景",
-  "loading": "正在准备场景…"
+  "loading": "正在准备场景…",
+  "live": "实时施工",
+  "liveOn": "实时施工中",
+  "liveHint": "等待 AI 工具产出，画布实时施工",
+  "waitingAI": "等待 AI 产出…在对话中让 AI 构建应用，成果会实时画在这里",
+  "runDemo": "播放演示"
 }

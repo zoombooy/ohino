@@ -299,7 +299,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'inbox_load_sample',
       'inbox_profile',
       'inbox_feedback',
-      'inbox_clear'
+      'inbox_clear',
+      'construction-demo'
     ]
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, ...args)
@@ -344,6 +345,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'agent-tool-call',
       'agent-tool-result',
       'agent-tool-approval',
+      'construction-begin',
+      'construction-op',
+      'construction-done',
       'drawing-updated',
       'automation-updated',
       'kb-directory-changed',

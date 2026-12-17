@@ -7,14 +7,17 @@ import {
 import { SCENARIOS, getScenario } from './scenarios.js'
 import ConstructionCanvas from './ConstructionCanvas.vue'
 import ConstructionTree from './ConstructionTree.vue'
+import { useConstructionStream } from './useConstructionStream.js'
+import { electronService } from '@/services/electron'
 
 const { t } = useI18n()
 
 /**
  * 营造：AI 把一份声明式蓝图在画布上逐步施工出来。
- * 左侧对话流讲述进度，右侧画布按阶段切换视图并逐个施工组件。
- * 场景可切换（设备借用 / 知识图谱 / 报表），每个场景只是不同的蓝图构建函数；
- * 播放器、左侧对话流、画布渲染器全部复用。接真实 Agent 时，把 build 换成 Agent 产出的 JSON 即可。
+ * 两种驱动模式：
+ *  - 回放（replay）：本地场景 build 出完整蓝图，定时器逐 op 回放（演示用）；
+ *  - 实时（live）：订阅主进程 construction-* 事件，AI 工具边产出边推 op，画布实时生长。
+ * 两种模式共用同一套画布渲染、左侧阶段叙事与组件目录。
  */
 
 const scenarios = SCENARIOS
@@ -38,6 +41,15 @@ function stageView(stage) {
   return first?.viewId || views.value[0]?.id || ''
 }
 
+/* ---------------- 实时施工模式（live） ---------------- */
+// 由主进程 AI 工具的 construction-* 事件驱动：op 到达一条画一条，无需定时器。
+const liveMode = ref(false)
+const liveStarted = ref(false)
+const liveDone = ref(false)
+const liveRequest = ref('')
+const liveLastSeq = ref(-1)
+const liveActiveStage = ref('')
+
 // 时间线：每个 op 一步；阶段切换时插入一个停顿步（只切视图/状态，不画组件）
 const timeline = ref([])
 const stepIndex = ref(-1)
@@ -46,11 +58,20 @@ const activeViewId = ref('data')
 const manualView = ref(false)
 const elapsedMs = ref(0)
 
-const activeStageId = computed(() => timeline.value[stepIndex.value]?.stageId || '')
-const done = computed(() => !running.value && stepIndex.value >= timeline.value.length - 1 && stepIndex.value >= 0)
+const activeStageId = computed(() => {
+  if (liveMode.value) return liveActiveStage.value
+  return timeline.value[stepIndex.value]?.stageId || ''
+})
+const done = computed(() => {
+  if (liveMode.value) return liveDone.value && !liveStarted.value
+  return !running.value && stepIndex.value >= timeline.value.length - 1 && stepIndex.value >= 0
+})
 
-// 当前视口内可见的 op：时间线走到第 i 步，就把 timeline[0..i] 里提到的 op 全画出来
+// 当前视口内可见的 op：
+//  - live：直接展示事件流累积的全部 op（到达即可见，画布自带揭示动画）；
+//  - replay：时间线走到第 i 步，就把 timeline[0..i] 里提到的 op 全画出来。
 const visibleOps = computed(() => {
+  if (liveMode.value) return ops.value
   const ids = new Set()
   for (let i = 0; i <= stepIndex.value; i++) {
     const id = timeline.value[i]?.opId
@@ -160,8 +181,108 @@ function step() {
   playTimer = setTimeout(step, stepData.opId ? 560 : 760)
 }
 
+/* ---------------- 实时施工：事件处理 ---------------- */
+
+// 进入实时模式：停掉回放定时器，清空为一张空蓝图，等 AI 事件流
+function enterLive() {
+  stopPlay()
+  liveMode.value = true
+  liveStarted.value = false
+  liveDone.value = false
+  liveRequest.value = ''
+  liveLastSeq.value = -1
+  liveActiveStage.value = ''
+  blueprint.value = { version: 2, surfaceId: '', plan: { request: '', stages: [] }, views: [], surface: { ops: [] } }
+  activeViewId.value = ''
+  manualView.value = false
+  elapsedMs.value = 0
+  loading.value = false
+}
+
+function handleBegin(payload) {
+  if (!liveMode.value) return
+  liveStarted.value = true
+  liveDone.value = false
+  liveRequest.value = payload.request || ''
+  blueprint.value.plan = blueprint.value.plan || {}
+  blueprint.value.plan.request = liveRequest.value
+  blueprint.value.plan.stages = []
+  if (Array.isArray(payload.views) && payload.views.length) {
+    blueprint.value.views = payload.views
+    if (!activeViewId.value) activeViewId.value = payload.views[0]?.id || ''
+  }
+}
+
+function handleOp(payload) {
+  if (!liveMode.value) return
+  const item = payload.op || payload
+  const seq = Number(payload.seq ?? -1)
+  if (seq >= 0) {
+    if (seq <= liveLastSeq.value) return  // 去重：序号不前进则忽略
+    liveLastSeq.value = seq
+  }
+
+  // setPlan：一次性铺设阶段叙事（左侧树）
+  if (item.op === 'setPlan' || item.type === 'setPlan') {
+    const plan = item.plan || {}
+    blueprint.value.plan = {
+      ...blueprint.value.plan,
+      ...plan,
+      request: plan.request || liveRequest.value,
+      status: 'active'
+    }
+    if (Array.isArray(item.views) && item.views.length) blueprint.value.views = item.views
+    if (item.stageId) liveActiveStage.value = item.stageId
+    return
+  }
+
+  // switchView：AI 指定画布切到某视图
+  if (item.op === 'switchView' || item.type === 'switchView') {
+    if (item.viewId && !manualView.value) activeViewId.value = item.viewId
+    return
+  }
+
+  // addComponent（默认）：追加一个组件 op，画布随到达即时揭示
+  if (!item.id) item.id = `live-op-${Date.now()}-${seq}`
+  if (!blueprint.value.surface) blueprint.value.surface = { ops: [] }
+  if (!Array.isArray(blueprint.value.surface.ops)) blueprint.value.surface.ops = []
+  // 同 id 已存在则替换（幂等），否则追加
+  const idx = blueprint.value.surface.ops.findIndex((o) => o.id === item.id)
+  const cleanOp = { op: 'addComponent', ...item }
+  if (idx >= 0) blueprint.value.surface.ops.splice(idx, 1, cleanOp)
+  else blueprint.value.surface.ops.push(cleanOp)
+
+  if (item.stageId) liveActiveStage.value = item.stageId
+  if (item.viewId && !manualView.value) activeViewId.value = item.viewId
+  if (!liveStarted.value) liveStarted.value = true
+}
+
+function handleDone(payload) {
+  if (!liveMode.value) return
+  liveDone.value = true
+  liveStarted.value = false
+  if (blueprint.value.plan) blueprint.value.plan.status = 'done'
+  if (payload?.summary) blueprint.value.plan.summary = payload.summary
+}
+
+// 播放内置演示：让主进程推一段示例报表事件流，直观验证实时施工通道
+async function runDemo() {
+  if (!liveMode.value) enterLive()
+  await electronService.invoke('construction-demo')
+}
+
+// 订阅主进程施工事件（组件卸载时自动退订）
+useConstructionStream({
+  onBegin: handleBegin,
+  onOp: handleOp,
+  onDone: handleDone
+})
+
 async function startPlay() {
   stopPlay()
+  liveMode.value = false
+  liveDone.value = false
+  liveStarted.value = false
   loading.value = true
   // 场景 build 可能是异步的（知识图谱要拉真实数据），先放空蓝图
   blueprint.value = EMPTY_BLUEPRINT
@@ -240,7 +361,16 @@ onBeforeUnmount(stopPlay)
             @click="selectScenario(s.id)"
           >{{ s.name }}</button>
         </div>
-        <button class="header-btn" :disabled="loading" @click="replay">
+        <button
+          class="header-btn live-btn"
+          :class="{ active: liveMode }"
+          :title="t('construction.liveHint', '等待 AI 工具产出，画布实时施工')"
+          @click="enterLive"
+        >
+          <span class="live-dot"></span>
+          {{ liveMode ? t('construction.liveOn', '实时施工中') : t('construction.live', '实时施工') }}
+        </button>
+        <button class="header-btn" :disabled="loading || liveMode" @click="replay">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
           {{ t('construction.replay', '重播搭建') }}
         </button>
@@ -248,6 +378,11 @@ onBeforeUnmount(stopPlay)
     </header>
 
     <div v-if="loading" class="loading-bar">{{ t('construction.loading', '正在准备场景…') }}</div>
+    <div v-else-if="liveMode && !liveStarted && !liveDone" class="live-waiting">
+      <span class="live-dot"></span>
+      {{ t('construction.waitingAI', '等待 AI 产出…在对话中让 AI 构建应用，成果会实时画在这里') }}
+      <button class="demo-link" @click="runDemo">{{ t('construction.runDemo', '播放演示') }}</button>
+    </div>
     <div v-else-if="!validation.ok" class="validation-error">
       {{ t('construction.invalidBlueprint', '蓝图校验失败') }}: {{ validation.errors.join('; ') }}
     </div>
@@ -385,6 +520,44 @@ onBeforeUnmount(stopPlay)
 }
 :global([data-theme='dark']) .scenario-btn.active { background: #2a2a2e; }
 
+.live-btn { gap: 6px; }
+.live-btn.active {
+  color: #16a34a;
+  border-color: #16a34a;
+  background: rgba(22,163,74,0.08);
+}
+.live-dot {
+  display: inline-block;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 0 rgba(22,163,74,0.5);
+  animation: live-pulse 1.8s ease-out infinite;
+}
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(22,163,74,0.45); }
+  70% { box-shadow: 0 0 0 8px rgba(22,163,74,0); }
+  100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); }
+}
+.live-waiting {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #16a34a;
+  background: rgba(22,163,74,0.08);
+  border-bottom: 1px solid var(--border-color, #e7e5e4);
+}
+.demo-link {
+  margin-left: auto;
+  border: 1px solid #16a34a;
+  border-radius: 5px;
+  padding: 3px 9px;
+  background: transparent;
+  color: #16a34a;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.demo-link:hover { background: rgba(22,163,74,0.12); }
 .loading-bar {
   padding: 8px 16px;
   font-size: 12px;

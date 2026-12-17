@@ -31,6 +31,9 @@ import './builtin/scheduleOps.js'
 // 自动化任务操作工具（list/create/update/delete）
 import './builtin/automationOps.js'
 
+// 营造实时施工工具（把结构化成果以 op 流推到营造画布，边产出边画）
+import './builtin/constructionOps.js'
+
 // 工作台第三方系统操作工具（list/tasks/report query/submit）
 import './builtin/workbenchOps.js'
 

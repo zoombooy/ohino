@@ -30,3 +30,13 @@ export const KB_DIRECTORY_CHANGED = 'kb-directory-changed'
 export const AGENT_TOOL_CALL = 'agent-tool-call'
 export const AGENT_TOOL_RESULT = 'agent-tool-result'
 export const AGENT_TOOL_APPROVAL = 'agent-tool-approval'
+
+// ========== 营造（Construction）实时施工事件 ==========
+// AI 边产出结构化成果边「施工」：渲染层订阅这些事件，画布随产出实时生长，
+// 不再依赖预先生成的完整蓝图 + 定时器回放。
+//   - CONSTRUCTION_BEGIN: 一次施工开始（携带 request / 视图定义）
+//   - CONSTRUCTION_OP:   增量组件操作（addComponent / setPlan 等），逐条到达逐条画
+//   - CONSTRUCTION_DONE: 施工完成
+export const CONSTRUCTION_BEGIN = 'construction-begin'
+export const CONSTRUCTION_OP = 'construction-op'
+export const CONSTRUCTION_DONE = 'construction-done'

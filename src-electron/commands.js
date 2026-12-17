@@ -176,6 +176,46 @@ function syncNoteRefOnDelete(noteId) {
 export function registerCommands(mainWindow) {
   console.log('[Commands] Starting to register all IPC handlers...')
 
+  // 营造「实时施工」演示入口：以一段示例报表蓝图驱动 construction-* 事件流，
+  // 让渲染层画布随事件实时生长（用于验证实时通道 + 直观体验，不写任何业务数据）。
+  ipcMain.handle('construction-demo', async () => {
+    const { createConstructionSink } = await import('./agent/constructionBridge.js')
+    const sink = createConstructionSink({
+      emit: (event, payload) => mainWindow?.webContents?.send(event, payload),
+      requestId: 'demo'
+    })
+    const views = [
+      { id: 'rp-dashboard', title: '看板', count: 4 },
+      { id: 'rp-detail', title: '明细' }
+    ]
+    const stages = [
+      { id: 'rp-understand', title: '理解需求', viewId: 'rp-dashboard', detail: '统计检查与整改情况', items: [] },
+      { id: 'rp-metrics', title: '核心指标', viewId: 'rp-dashboard', items: [{ id: 'i1', label: '本期检查' }, { id: 'i2', label: '待整改' }, { id: 'i3', label: '完成率' }, { id: 'i4', label: '逾期项' }] },
+      { id: 'rp-chart', title: '图表', viewId: 'rp-dashboard', items: [{ id: 'c1', label: '月度趋势' }, { id: 'c2', label: '状态占比' }] },
+      { id: 'rp-table', title: '明细表', viewId: 'rp-detail', items: [{ id: 't1', label: '待整改明细' }] },
+      { id: 'rp-verify', title: '校验报表', viewId: 'rp-detail', detail: '通过', items: [] }
+    ]
+    sink.begin('统计本期检查与整改情况，生成一份看板', views)
+    sink.op({ op: 'setPlan', plan: { request: '统计本期检查与整改情况，生成一份看板', stages }, views })
+    const pace = 260
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    const metrics = [
+      { label: '本期检查', value: '128', delta: '+12.6%', trend: 'up', x: 40, y: 50, width: 220, height: 104 },
+      { label: '待整改', value: '23', delta: '-8.2%', trend: 'down', x: 286, y: 50, width: 220, height: 104 },
+      { label: '整改完成率', value: '86.4%', delta: '+5.1%', trend: 'up', x: 532, y: 50, width: 220, height: 104 },
+      { label: '逾期项', value: '6', delta: '+2', trend: 'warn', x: 778, y: 50, width: 180, height: 104 }
+    ]
+    for (let i = 0; i < metrics.length; i++) {
+      sink.op({ op: 'addComponent', id: `demo-m-${i}`, stageId: 'rp-metrics', viewId: 'rp-dashboard', component: 'MetricCard', props: { id: `demo-m-${i}`, ...metrics[i] }, action: i === 0 ? '写指标「本期检查」' : '写指标' })
+      await wait(pace)
+    }
+    sink.op({ op: 'addComponent', id: 'demo-bar', stageId: 'rp-chart', viewId: 'rp-dashboard', component: 'ChartCard', props: { id: 'demo-bar', kind: 'bar', title: '检查数量月度趋势', subtitle: '单位：项', bars: [{ label: '1月', value: 62 }, { label: '2月', value: 48 }, { label: '3月', value: 75 }, { label: '4月', value: 58 }, { label: '5月', value: 88 }, { label: '6月', value: 70 }], x: 40, y: 182, width: 600, height: 360 }, action: '画趋势图' })
+    await wait(pace)
+    sink.op({ op: 'addComponent', id: 'demo-table', stageId: 'rp-table', viewId: 'rp-detail', component: 'ReportTable', props: { id: 'demo-table', title: '待整改明细', columns: ['问题编号', '来源文档', '责任人', '期限', '状态'], rows: [['YH-0081', '现场检查记录 6月', '张伟', '2026-12-20', '整改中'], ['YH-0078', '安全检查表 Q2', '李娜', '2026-12-18', '整改中'], ['YH-0074', '巡检报告 5月', '王强', '2026-12-10', '逾期']], x: 40, y: 50, width: 918, height: 480 }, action: '生成明细表' })
+    sink.ok('演示看板已实时画出 6 个组件。')
+    return { ok: true, message: 'demo construction stream sent' }
+  })
+
   ipcMain.handle('get-config', () => {
     return loadConfig()
   })

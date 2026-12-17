@@ -356,5 +356,13 @@ export async function createAgentWithContext(modelConfig, runtimeCtx) {
     })
   })
 
+  // 营造实时施工桥接：工具可通过 ctx.construction.begin/op/ops/ok
+  // 把结构化产出逐步推到营造画布，实现「AI 边产出边施工」。
+  const { createConstructionSink } = await import('./constructionBridge.js')
+  toolCtx.construction = createConstructionSink({
+    emit: toolCtx.emit,
+    requestId: runtimeCtx.requestId || ''
+  })
+
   return { agent, rootDir }
 }
