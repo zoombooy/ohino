@@ -1,0 +1,22 @@
+{
+  "title": "大纲",
+  "toggle": "对话大纲",
+  "collapse": "收起大纲",
+  "tabOutline": "大纲",
+  "tabChats": "对话",
+  "tabPrompts": "提示词",
+  "search": "搜索大纲…",
+  "starOnly": "只看星标",
+  "locate": "定位当前",
+  "export": "导出大纲",
+  "level": "标题层级",
+  "turns": "{n} 轮对话",
+  "empty": "还没有大纲，发一条消息试试",
+  "star": "星标",
+  "top": "顶部",
+  "anchor": "当前",
+  "bottom": "底部",
+  "exported": "大纲已复制到剪贴板",
+  "chatsHint": "对话归档与搜索即将上线。",
+  "promptsHint": "提示词模板库即将上线。"
+}

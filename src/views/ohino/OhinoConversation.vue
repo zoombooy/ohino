@@ -6,22 +6,43 @@
         <span class="header-time">{{ chatTime }}</span>
       </div>
 
+      <button
+        v-if="!isShareMode"
+        class="header-btn outline-btn"
+        :class="{ on: outlineVisible }"
+        type="button"
+        :title="t('outline.toggle')"
+        @click="toggleOutline"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+        <span class="btn-tooltip hover-tooltip">{{ t('outline.toggle') }}</span>
+      </button>
       <button v-if="!isShareMode" class="header-btn knowledge-btn" type="button" @click="handleAddToKnowledge(isStreaming)">
         <SaveNoteIcon :size="18" />
         <span class="btn-tooltip hover-tooltip">{{ t('ohino.saveAsNote') }}</span>
       </button>
     </header>
 
+    <div class="conversation-body">
     <main ref="messagesContainer" class="conversation-messages">
       <div class="messages-inner">
         <template v-for="(msg, index) in displayMessages" :key="msg.id ?? index">
-          <UserMessage v-if="msg.role === 'user'" :content="msg.content" />
+          <UserMessage v-if="msg.role === 'user'" :id="`turn-${index}`" :content="msg.content" class="outline-anchor" />
           <AgentMessageBlock
             v-else-if="msg.segments && msg.segments.length > 0"
             :segments="msg.segments"
             :reasoning="msg.reasoning"
             :show-actions="!isShareMode"
             :show-divider="true"
+            :data-outline-msg="index"
+            class="outline-anchor"
             @action="(type) => handleAction(type, index)"
             @openui-action="(event) => handleOpenUiAction(event)"
           />
@@ -34,6 +55,8 @@
             :show-divider="true"
             :show-actions="!isShareMode"
             :show-rollback="currentMode === 'chat'"
+            :data-outline-msg="index"
+            class="outline-anchor"
             @action="(type) => handleAction(type, index)"
             @openui-action="(event) => handleOpenUiAction(event)"
           />
@@ -62,6 +85,23 @@
         />
       </div>
     </main>
+
+    <ConversationOutlinePanel
+      v-if="outlineVisible && !isShareMode && messages.length"
+      :nodes="outlineNodes"
+      :active-id="outlineActiveId"
+      :count="outlineCount"
+      :is-starred="outlineIsStarred"
+      @close="toggleOutline"
+      @navigate="navigateOutline"
+      @star="outlineToggleStar"
+      @locate="locateOutline"
+      @export="exportOutline"
+      @top="scrollOutlineTop"
+      @bottom="scrollOutlineBottom"
+      @anchor="locateOutline"
+    />
+    </div>
 
     <OhinoComposer
       v-if="!isShareMode"
@@ -109,6 +149,8 @@ import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, onUn
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import SaveNoteIcon from '@/components/icons/SaveNoteIcon.vue';
+import ConversationOutlinePanel from '@/views/ohino/components/ConversationOutlinePanel.vue';
+import { useConversationOutline, extractOutlineHeadings } from '@/views/ohino/composables/useConversationOutline';
 import { electronService } from '@/services/electron';
 import { useOhinoStore, useTabStore } from '@/store';
 import { useNoteStore } from '@/store/modules/note';
@@ -199,6 +241,93 @@ const {
 });
 const { handleAddToKnowledge } = useConversationSummary({ messages, showToast, t });
 
+// ===== 对话大纲（右侧目录）=====
+const OUTLINE_VISIBLE_KEY = 'ohino:outline:visible';
+const outlineVisible = ref(true);
+try {
+  const saved = localStorage.getItem(OUTLINE_VISIBLE_KEY);
+  if (saved === '0') outlineVisible.value = false;
+} catch (_e) { /* 忽略本地存储不可用 */ }
+const outlineSessionKey = computed(() => currentSessionId.value || '_');
+// 注：useConversationOutline 在 displayMessages 定义之后调用（见下方），避免 TDZ 报错。
+
+function toggleOutline() {
+  outlineVisible.value = !outlineVisible.value;
+  try { localStorage.setItem(OUTLINE_VISIBLE_KEY, outlineVisible.value ? '1' : '0'); } catch (_e) { /* noop */ }
+}
+
+// 渲染后给回答正文里的 h1/h2/h3 注入 id，和大纲的 h-<消息index>-<标题序号> 对齐。
+// 只在各消息的正文区域注入，避开 thinking 思考过程里的标题。
+function injectHeadingAnchors() {
+  if (!messagesContainer.value) return;
+  const roots = messagesContainer.value.querySelectorAll('[data-outline-msg]');
+  roots.forEach((root) => {
+    const msgIndex = root.getAttribute('data-outline-msg');
+    const bodies = root.querySelectorAll('.markdown-body');
+    let hi = 0;
+    bodies.forEach((body) => {
+      if (body.closest('.thinking-body') || body.closest('.thinking-section')) return;
+      body.querySelectorAll('h1, h2, h3').forEach((heading) => {
+        heading.id = `h-${msgIndex}-${hi}`;
+        hi += 1;
+      });
+    });
+  });
+}
+
+function navigateOutline(node) {
+  if (!node.anchor || node.streaming) {
+    scrollToBottomForce();
+    return;
+  }
+  const target = messagesContainer.value?.querySelector(`#${CSS.escape(node.anchor)}`);
+  if (!target || !messagesContainer.value) return;
+  const container = messagesContainer.value;
+  const top = target.offsetTop - container.offsetTop - 24;
+  container.scrollTo({ top, behavior: 'smooth' });
+  outlineActiveId.value = node.id;
+}
+
+function locateOutline() {
+  if (!messagesContainer.value) return;
+  const container = messagesContainer.value;
+  const visibleTop = container.scrollTop + 24;
+  let best = null;
+  const anchors = container.querySelectorAll('.outline-anchor[id], [data-outline-msg] h1[id], [data-outline-msg] h2[id], [data-outline-msg] h3[id]');
+  anchors.forEach((el) => {
+    const top = el.offsetTop - container.offsetTop;
+    if (top <= visibleTop && (!best || top > best.top)) {
+      best = { top, id: el.id };
+    }
+  });
+  if (best) {
+    outlineActiveId.value = best.id;
+    const target = container.querySelector(`#${CSS.escape(best.id)}`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+async function exportOutline() {
+  const md = outlineToMarkdown();
+  if (!md.trim()) {
+    showToast(t('outline.empty'));
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(md);
+    showToast(t('outline.exported'));
+  } catch (_e) {
+    console.error('outline export failed');
+  }
+}
+
+function scrollOutlineTop() {
+  messagesContainer.value?.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function scrollOutlineBottom() {
+  scrollToBottomForce();
+}
+
 // 流式状态用稳定对象整体下传，本组件模板不再直接读取流式文本，避免每个 token 重渲染整页
 const streamingState = {
   streaming: isStreaming,
@@ -217,6 +346,20 @@ const isConversationVisible = computed(() => {
 // 竞技消息历史回看：assistant 消息带 metadata.arena，按 arenaRunId 聚合回对比卡片，
 // 同时从普通消息列表中剔除，避免在历史记录里既是多个 AI 气泡又是对比卡片。
 const displayMessages = computed(() => messages.value.filter(msg => !(msg.role === 'assistant' && msg.arena)));
+
+const {
+  nodes: outlineNodes,
+  count: outlineCount,
+  activeId: outlineActiveId,
+  isStarred: outlineIsStarred,
+  toggleStar: outlineToggleStar,
+  toMarkdown: outlineToMarkdown
+} = useConversationOutline({
+  displayMessages,
+  streamingContent,
+  isStreaming,
+  sessionKey: outlineSessionKey
+});
 
 const arenaRunByUserMessage = computed(() => {
   const result = {};
@@ -275,12 +418,26 @@ function scrollToBottom(force = false) {
   });
 }
 
+function updateOutlineActive() {
+  if (!outlineVisible.value || !messagesContainer.value) return;
+  const container = messagesContainer.value;
+  const visibleTop = container.scrollTop + 40;
+  let best = null;
+  const anchors = container.querySelectorAll('.outline-anchor[id], [data-outline-msg] h1[id], [data-outline-msg] h2[id], [data-outline-msg] h3[id]');
+  anchors.forEach((el) => {
+    const top = el.offsetTop - container.offsetTop;
+    if (top <= visibleTop && (!best || top > best.top)) best = { top, id: el.id };
+  });
+  if (best) outlineActiveId.value = best.id;
+}
+
 function checkScrollPosition() {
   const el = messagesContainer.value;
   if (!el) return;
   const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
   isAtBottom.value = distanceFromBottom < 80;
   showScrollDownBtn.value = !isAtBottom.value && messages.value.length > 0;
+  updateOutlineActive();
 }
 
 function scrollToBottomForce() {
@@ -698,18 +855,27 @@ watch(isConversationVisible, (visible) => {
 
 watch(
   [isStreaming, streamingContent, streamingReasoning, () => agentSegments.value.length, () => messages.value.length],
-  () => { scrollToBottom(); }
+  () => {
+    scrollToBottom();
+    nextTick(injectHeadingAnchors);
+  }
 );
+
+watch(outlineVisible, (visible) => {
+  if (visible) nextTick(injectHeadingAnchors);
+});
 
 onMounted(async () => {
   document.addEventListener('click', handleCodeCopyClick);
   window.addEventListener('ohino-before-tab-close', handleTabCloseRequest);
   await initConversation();
+  nextTick(injectHeadingAnchors);
   messagesContainer.value?.addEventListener('scroll', checkScrollPosition);
 });
 
 onActivated(() => {
   syncSessionRoute();
+  nextTick(injectHeadingAnchors);
   // 待发送的新消息优先，即使当前会话仍在后台输出也必须先切到新会话
   if (ohinoStore.pendingLaunches[ownTabKey] || ohinoStore.pendingLaunches._default) {
     initConversation();
@@ -801,9 +967,30 @@ onUnmounted(() => {
   color: var(--text-primary);
 }
 
+.header-btn.outline-btn {
+  position: absolute;
+  top: 12px;
+  right: 56px;
+  color: var(--text-secondary);
+}
+.header-btn.outline-btn.on {
+  color: var(--accent, #2563eb);
+  background: color-mix(in srgb, var(--accent, #2563eb) 8%, transparent);
+}
+
 /* Reserve the far-right slot for the history expander while the panel is collapsed. */
 .conversation-header.is-history-collapsed .header-btn.knowledge-btn {
   right: 60px;
+}
+.conversation-header.is-history-collapsed .header-btn.outline-btn {
+  right: 100px;
+}
+
+.conversation-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 .header-btn:hover {
@@ -860,6 +1047,7 @@ onUnmounted(() => {
 
 .conversation-messages {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   /* 底部多留一段安全距离，窗口较矮时最后一条回复的标题/卡片不会贴住输入区 */

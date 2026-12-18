@@ -1,0 +1,22 @@
+{
+  "title": "Outline",
+  "toggle": "Conversation outline",
+  "collapse": "Collapse outline",
+  "tabOutline": "Outline",
+  "tabChats": "Chats",
+  "tabPrompts": "Prompts",
+  "search": "Search outline…",
+  "starOnly": "Starred only",
+  "locate": "Locate current",
+  "export": "Export outline",
+  "level": "Heading level",
+  "turns": "{n} turns",
+  "empty": "No outline yet. Send a message to begin.",
+  "star": "Star",
+  "top": "Top",
+  "anchor": "Current",
+  "bottom": "Bottom",
+  "exported": "Outline copied to clipboard",
+  "chatsHint": "Chat archive and search are coming soon.",
+  "promptsHint": "Prompt template library is coming soon."
+}
