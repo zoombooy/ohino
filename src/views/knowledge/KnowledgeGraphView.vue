@@ -254,7 +254,74 @@
         </div>
 
         <div v-show="tab === 'graph'" class="graph-pane">
-          <template v-if="graphModel.nodes.length">
+          <!-- 视图切换 + 配色工具条：3D 星图为主，保留原平面图谱作为降级 -->
+          <div class="star-toolbar">
+            <div class="star-view-switch">
+              <button class="star-switch" :class="{ active: graphView === 'star' }" @click="graphView = 'star'">{{ t('knowledgeGraph.star.view3d') }}</button>
+              <button class="star-switch" :class="{ active: graphView === 'flat' }" @click="graphView = 'flat'">{{ t('knowledgeGraph.star.viewFlat') }}</button>
+            </div>
+            <div v-if="graphView === 'star'" class="star-palette-bar">
+              <button
+                v-for="id in ['a', 'b', 'c']"
+                :key="id"
+                class="star-scheme"
+                :class="{ active: starSchemeId === id }"
+                :title="t('knowledgeGraph.star.scheme', { name: starSchemeLabel })"
+                @click="onStarScheme(id)"
+              ><i :style="{ background: starPaletteColors.pdf }"></i>{{ id.toUpperCase() }}</button>
+              <button class="star-scheme lab" :class="{ active: showPaletteLab }" :title="t('knowledgeGraph.star.paletteLab')" @click="showPaletteLab = !showPaletteLab"><Palette :size="13" /></button>
+            </div>
+            <span class="star-graph-meta">{{ starNodes.length }} {{ t('knowledgeGraph.stats.docs') }} · {{ starEdges.length }} {{ t('knowledgeGraph.map.relations') }}</span>
+          </div>
+
+          <!-- 调色盘：改 6 类文档色 + 选中色，实时预览 -->
+          <div v-if="graphView === 'star' && showPaletteLab" class="palette-lab">
+            <div class="palette-lab-head">
+              <strong>{{ t('knowledgeGraph.star.paletteLab') }}</strong>
+              <span>{{ t('knowledgeGraph.star.paletteHint') }}</span>
+            </div>
+            <div class="palette-grid">
+              <label v-for="item in starTypes" :key="item.id" class="palette-field">
+                <input type="color" :value="starDraft.colors[item.id]" @input="palette.updateDraftColor(item.id, $event.target.value); colorVersion++" />
+                <span>{{ item.label }}</span>
+              </label>
+              <label class="palette-field">
+                <input type="color" :value="starDraft.selection" @input="palette.updateDraftColor('selection', $event.target.value); colorVersion++" />
+                <span>{{ t('knowledgeGraph.star.selection') }}</span>
+              </label>
+            </div>
+            <div class="palette-actions">
+              <button class="kg-btn ui-btn ui-btn--sm ui-btn--primary" :disabled="!starDraftDirty" @click="onSavePalette">{{ t('knowledgeGraph.star.savePalette') }}</button>
+              <button class="kg-btn ui-btn ui-btn--sm ui-btn--ghost" @click="onResetPalette">{{ t('knowledgeGraph.star.resetPalette') }}</button>
+              <button class="kg-btn ui-btn ui-btn--sm ui-btn--ghost" @click="palette.resetDraft()">{{ t('knowledgeGraph.star.cancelPalette') }}</button>
+            </div>
+            <label class="palette-cohesion">
+              <span>{{ t('knowledgeGraph.star.cohesion') }}</span>
+              <input type="range" min="0" max="4" step="0.1" v-model.number="starCohesion" />
+              <em>{{ starCohesion.toFixed(1) }}</em>
+            </label>
+          </div>
+
+          <template v-if="graphView === 'star' && starNodes.length">
+            <div class="star-stage">
+              <StarMap3D
+                :nodes="starNodes"
+                :edges="starEdges"
+                :positions="starPositions"
+                :radius="starRadius"
+                :color-of="starColorOf"
+                :selection-color="starSelectionColor"
+                :color-version="colorVersion"
+                :cohesion="starCohesion"
+                @node-click="onStarNodeClick"
+              >
+                <template #empty><p class="graph-empty-text">{{ t('knowledgeGraph.star.empty') }}</p></template>
+              </StarMap3D>
+            </div>
+            <p class="graph-hint star-hint">{{ t('knowledgeGraph.star.hint') }}</p>
+          </template>
+
+          <template v-else-if="graphView === 'flat' && graphModel.nodes.length">
             <p class="graph-hint">{{ t('knowledgeGraph.graph.hint') }}</p>
             <svg class="graph-svg" viewBox="0 0 560 460" role="img" aria-label="document knowledge graph">
               <g class="graph-edges">
@@ -293,7 +360,7 @@
           </template>
           <div v-else class="graph-empty">
             <Network :size="36" :stroke-width="1.2" class="empty-mark" />
-            <p>{{ t('knowledgeGraph.graph.empty') }}</p>
+            <p>{{ graphView === 'star' ? t('knowledgeGraph.star.empty') : t('knowledgeGraph.graph.empty') }}</p>
           </div>
         </div>
 
@@ -390,6 +457,10 @@ import { useRouter } from 'vue-router'
 import { electronService } from '@/services/electron'
 import { buildDocumentGraph } from '../../../src-electron/knowledge-graph/document-cards.js'
 import { radialLayout } from '../../../src-electron/knowledge-graph/layout.js'
+import { layoutSphere } from '../../../src-electron/knowledge-graph/sphereLayout.js'
+import { buildStarGraph } from '../../../src-electron/knowledge-graph/graph-density.js'
+import StarMap3D from './components/StarMap3D.vue'
+import { useStarPalette } from './composables/useStarPalette.js'
 import {
   buildTopicMap,
   topicTimeline,
@@ -398,7 +469,7 @@ import {
 } from '../../../src-electron/knowledge-graph/topic-map.js'
 import {
   FileText, Tags, Layers, Search, FileStack, Network, X, ArrowUpRight,
-  RefreshCw, RotateCcw, Download
+  RefreshCw, RotateCcw, Download, Palette
 } from 'lucide-vue-next'
 
 const { t } = useI18n()
@@ -409,6 +480,7 @@ defineProps({ embedded: { type: Boolean, default: false } })
 defineEmits(['back-to-files'])
 
 const tab = ref('map')
+const graphView = ref('star')
 const busy = ref(false)
 const error = ref('')
 const keyword = ref('')
@@ -451,6 +523,59 @@ const graphModel = computed(() => {
   return { ...graph, positions }
 })
 const pos = id => graphModel.value.positions.get(id) || { x: 280, y: 230 }
+
+// ---------- 3D 知识星图 ----------
+// 以文档互链（共享概念）为边，球面铺满布局，默认降密只画主干。
+const starCohesion = ref(0)
+const colorVersion = ref(0)
+const showPaletteLab = ref(false)
+const palette = useStarPalette(() => { colorVersion.value += 1 })
+// 模板里对 composable 返回的 ref 解包成顶层别名，避免满屏 .value
+const starSchemeId = computed(() => palette.schemeId.value)
+const starSchemeLabel = computed(() => palette.schemeLabel.value)
+const starPaletteColors = computed(() => palette.palette.value.colors)
+const starSelectionColor = computed(() => palette.palette.value.selection)
+const starTypes = palette.types
+const starDraft = palette.draft
+const starDraftDirty = computed(() => palette.draftDirty.value)
+// 调色盘打开时用草稿色实时预览，否则用已保存方案
+const starColorOf = computed(() => {
+  if (showPaletteLab.value) {
+    return type => {
+      const key = ['pdf', 'word', 'sheet', 'slide', 'text', 'other'].includes(type) ? type : 'other'
+      return starDraft.colors[key] || starDraft.colors.other
+    }
+  }
+  return palette.colorFor
+})
+const starGraph = computed(() => buildStarGraph(cards.value))
+const starLayout = computed(() => layoutSphere({
+  nodes: starGraph.value.nodes.map(node => ({ id: node.id, type: node.type })),
+  edges: starGraph.value.visibleEdges,
+  cohesion: starCohesion.value
+}))
+const starNodes = computed(() => starGraph.value.nodes)
+// visibleEdges 已降密；layout 用同一批边，保证连线与布局一致
+const starEdges = computed(() => starGraph.value.visibleEdges)
+const starPositions = computed(() => starLayout.value.positions)
+const starRadius = computed(() => starLayout.value.radius)
+
+function onStarNodeClick(node) {
+  const card = cards.value.find(item => item.id === node?.id)
+  if (card) selectCard(card)
+}
+function onStarScheme(id) {
+  palette.setScheme(id)
+}
+function onSavePalette() {
+  palette.saveCustom()
+  colorVersion.value += 1
+  showPaletteLab.value = false
+}
+function onResetPalette() {
+  palette.clearCustom()
+  colorVersion.value += 1
+}
 
 // 主题地图：概念共现自动聚类，回放只过滤文档、不重算聚类，保证主题稳定。
 // 画法对齐 Tau 的知识地图——一张连续纸面，主题只是淡墨文字标签，内容按类型分点径散布，
@@ -807,6 +932,33 @@ onMounted(() => {
 .legend-shape { display: inline-block; flex: none; }
 .legend-shape.concept { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent-color); background: var(--bg-surface); }
 .legend-shape.document { width: 14px; height: 9px; border-radius: 2px; border: 1.2px solid var(--border-strong); background: var(--bg-sunken); }
+
+/* ---------- 3D 星图 ---------- */
+.star-toolbar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-2); }
+.star-view-switch { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border-color); border-radius: var(--radius-pill); }
+.star-switch { height: 24px; padding: 0 11px; border: none; border-radius: var(--radius-pill); background: transparent; color: var(--text-secondary); font-size: var(--fs-xs); cursor: pointer; }
+.star-switch.active { background: var(--accent-color); color: #fff; }
+.star-palette-bar { display: inline-flex; align-items: center; gap: 4px; }
+.star-scheme { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-size: var(--fs-2xs); cursor: pointer; }
+.star-scheme:hover { border-color: var(--accent-color); }
+.star-scheme.active { border-color: var(--accent-color); color: var(--accent-color); }
+.star-scheme i { width: 9px; height: 9px; border-radius: 50%; }
+.star-scheme.lab { padding: 0 6px; }
+.star-graph-meta { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.star-stage { height: 380px; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border-color); }
+.star-hint { margin-top: var(--sp-2); }
+.palette-lab { padding: 12px 14px; margin-bottom: var(--sp-2); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-surface); }
+.palette-lab-head { display: flex; align-items: baseline; gap: var(--sp-2); margin-bottom: 10px; }
+.palette-lab-head strong { font-size: var(--fs-sm); }
+.palette-lab-head span { font-size: var(--fs-2xs); color: var(--text-tertiary); }
+.palette-grid { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.palette-field { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2xs); color: var(--text-secondary); }
+.palette-field input[type=color] { width: 24px; height: 24px; padding: 0; border: 1px solid var(--border-color); border-radius: 5px; background: transparent; cursor: pointer; }
+.palette-actions { display: flex; gap: 6px; margin-top: 12px; }
+.palette-cohesion { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: var(--fs-2xs); color: var(--text-secondary); }
+.palette-cohesion input[type=range] { flex: 1; max-width: 200px; }
+.palette-cohesion em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--accent-color); }
+.graph-empty-text { font-size: var(--fs-sm); color: var(--text-tertiary); margin: 0; }
 
 /* 主题地图：一张连续纸面，主题只作淡墨文字标签，内容按类型分点径散布。
    悬停只高亮相邻节点，不放大布局、不上浮；色板来自固定 token 序列。 */

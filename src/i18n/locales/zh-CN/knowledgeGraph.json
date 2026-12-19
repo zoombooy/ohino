@@ -41,6 +41,22 @@
     "concepts": "概念",
     "documents": "文档"
   },
+  "star": {
+    "view3d": "3D 星图",
+    "viewFlat": "平面图谱",
+    "scheme": "配色 {name}",
+    "paletteLab": "调色盘",
+    "paletteHint": "修改后点保存方案，当前星图实时预览",
+    "selection": "选中高亮",
+    "savePalette": "保存方案",
+    "resetPalette": "恢复默认",
+    "cancelPalette": "取消",
+    "cohesion": "类型吸附",
+    "empty": "导入文档并建立索引后，这里会把共享概念的文档连成一张 3D 知识星图。",
+    "hint": "拖动旋转 · 滚轮缩放 · 点击节点查看详情；连线已按共享概念降密",
+    "resetView": "重置视角",
+    "autoRotate": "自动旋转"
+  },
   "map": {
     "title": "主题地图",
     "empty": "导入文档并建立索引后，抽取概念会自动聚成主题地图。",

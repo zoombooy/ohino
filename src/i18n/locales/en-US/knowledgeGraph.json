@@ -41,6 +41,22 @@
     "concepts": "Concepts",
     "documents": "Documents"
   },
+  "star": {
+    "view3d": "3D star map",
+    "viewFlat": "Flat graph",
+    "scheme": "Palette {name}",
+    "paletteLab": "Color lab",
+    "paletteHint": "Save to keep changes; preview updates live",
+    "selection": "Selection",
+    "savePalette": "Save palette",
+    "resetPalette": "Reset",
+    "cancelPalette": "Cancel",
+    "cohesion": "Type cohesion",
+    "empty": "Import documents and build the index to connect documents that share concepts into a 3D star map.",
+    "hint": "Drag to rotate · scroll to zoom · click a node for details; links are thinned by shared concepts",
+    "resetView": "Reset view",
+    "autoRotate": "Auto rotate"
+  },
   "map": {
     "title": "Topic map",
     "empty": "Import documents and build the index to let extracted concepts cluster into topics.",
