@@ -163,35 +163,194 @@
       </div>
     </template>
 
-    <div v-else-if="activeTab === 'chats'" class="outline-placeholder">
-      <p>{{ t('outline.chatsHint') }}</p>
-    </div>
-    <div v-else class="outline-placeholder">
-      <p>{{ t('outline.promptsHint') }}</p>
-    </div>
+    <!-- 对话归档：全局搜索 + 会话列表 -->
+    <template v-else-if="activeTab === 'chats'">
+      <div class="panel-toolbar">
+        <label class="outline-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="6.5"></circle>
+            <path d="m16 16 4 4"></path>
+          </svg>
+          <input v-model="chatKeyword" type="search" :placeholder="t('outline.searchChats')" />
+        </label>
+      </div>
+      <div class="panel-hint">{{ t('outline.chatsHint') }}</div>
+      <div class="panel-list">
+        <div v-if="chatLoading" class="outline-empty">{{ t('outline.searching') }}</div>
+        <div v-else-if="!chatResults.length" class="outline-empty">{{ chatKeyword ? t('outline.noChatsFound') : t('outline.noChats') }}</div>
+        <button
+          v-for="session in chatResults"
+          :key="session.id"
+          class="chat-item"
+          :class="{ current: session.id === currentSessionId }"
+          type="button"
+          @click="$emit('openSession', session)"
+        >
+          <span class="chat-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-4-.9L3 21l1.9-4.9A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"></path>
+            </svg>
+          </span>
+          <span class="chat-item-body">
+            <span class="chat-item-title">{{ session.title }}</span>
+            <span v-if="session.snippet" class="chat-item-snippet">{{ session.snippet }}</span>
+            <span class="chat-item-time">{{ formatChatTime(session.updatedAt) }}</span>
+          </span>
+        </button>
+      </div>
+    </template>
+
+    <!-- 提示词模板库 -->
+    <template v-else>
+      <div class="panel-toolbar">
+        <label class="outline-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="6.5"></circle>
+            <path d="m16 16 4 4"></path>
+          </svg>
+          <input v-model="promptKeyword" type="search" :placeholder="t('outline.searchPrompts')" />
+        </label>
+      </div>
+      <div class="prompt-cats">
+        <button
+          v-for="cat in promptCategories"
+          :key="cat.key"
+          class="prompt-cat"
+          :class="{ on: promptCategory === cat.key }"
+          type="button"
+          @click="promptCategory = cat.key"
+        >{{ t(`outline.${cat.labelKey}`) }}</button>
+      </div>
+      <div class="panel-list">
+        <div v-if="!promptFiltered.length" class="outline-empty">{{ t('outline.noPrompts') }}</div>
+        <div v-for="item in promptFiltered" :key="item.id" class="prompt-item">
+          <button class="prompt-item-main" type="button" :title="item.content" @click="$emit('usePrompt', item.content)">
+            <span class="prompt-item-name">{{ item.name }}</span>
+            <span class="prompt-item-preview">{{ item.content.replace(/\s+/g, ' ').slice(0, 60) }}</span>
+          </button>
+          <button
+            v-if="item.category === 'custom'"
+            class="prompt-item-del"
+            type="button"
+            :title="t('outline.deletePrompt')"
+            @click="removePrompt(item.id)"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="prompt-add">
+        <button class="prompt-add-toggle" type="button" @click="showAddPrompt = !showAddPrompt">
+          <span>{{ showAddPrompt ? '−' : '+' }}</span> {{ t('outline.addPrompt') }}
+        </button>
+        <div v-if="showAddPrompt" class="prompt-add-form">
+          <input v-model="newPromptName" type="text" :placeholder="t('outline.promptName')" />
+          <textarea v-model="newPromptContent" rows="3" :placeholder="t('outline.promptContent')"></textarea>
+          <button type="button" :disabled="!newPromptName.trim() || !newPromptContent.trim()" @click="submitPrompt">{{ t('outline.savePrompt') }}</button>
+        </div>
+      </div>
+    </template>
   </aside>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { electronService } from '@/services/electron';
+import { usePromptLibrary } from '@/views/ohino/composables/usePromptLibrary';
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
   activeId: { type: String, default: '' },
   count: { type: Number, default: 0 },
-  isStarred: { type: Function, default: () => false }
+  isStarred: { type: Function, default: () => false },
+  currentSessionId: { type: String, default: '' }
 });
 
-defineEmits(['close', 'navigate', 'star', 'locate', 'export', 'top', 'bottom', 'anchor']);
+const emit = defineEmits(['close', 'navigate', 'star', 'locate', 'export', 'top', 'bottom', 'anchor', 'openSession', 'usePrompt']);
 
 const { t } = useI18n();
+const activeTab = ref('outline');
+
+// ===== 对话归档 + 全局搜索（只读）=====
+const chatKeyword = ref('');
+const chatResults = ref([]);
+const chatLoading = ref(false);
+let chatTimer = null;
+
+async function runChatSearch() {
+  const kw = chatKeyword.value.trim();
+  if (!kw) {
+    // 无关键词：展示可打开的会话列表（当前会话之外按更新时间排）
+    try {
+      const sessions = await electronService.invoke('get_sessions');
+      chatResults.value = (sessions || []).slice(0, 30).map((s) => ({ ...s, snippet: '' }));
+    } catch {
+      chatResults.value = [];
+    }
+    chatLoading.value = false;
+    return;
+  }
+  chatLoading.value = true;
+  try {
+    chatResults.value = await electronService.invoke('search_sessions', { keyword: kw, limit: 40 });
+  } catch {
+    chatResults.value = [];
+  } finally {
+    chatLoading.value = false;
+  }
+}
+
+watch(chatKeyword, () => {
+  if (chatTimer) clearTimeout(chatTimer);
+  chatTimer = setTimeout(runChatSearch, 220);
+});
+
+// 首次切到对话 Tab 时拉取会话列表。
+watch(() => props.currentSessionId, () => { if (activeTab.value === 'chats') runChatSearch(); });
+
+function formatChatTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  if (sameDay) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString([], { month: 'numeric', day: 'numeric' });
+}
+
+// ===== 提示词模板库 =====
+const promptLib = usePromptLibrary();
+const promptKeyword = promptLib.keyword;
+const promptCategory = promptLib.category;
+const promptCategories = promptLib.categories;
+const promptFiltered = promptLib.filtered;
+const removePrompt = promptLib.removePrompt;
+const showAddPrompt = ref(false);
+const newPromptName = ref('');
+const newPromptContent = ref('');
+
+function submitPrompt() {
+  if (promptLib.addPrompt(newPromptName.value, newPromptContent.value)) {
+    newPromptName.value = '';
+    newPromptContent.value = '';
+    showAddPrompt.value = false;
+    promptCategory.value = 'custom';
+  }
+}
+
+// Tab 切换时按需加载
+watch(activeTab, (tab) => {
+  if (tab === 'chats') runChatSearch();
+});
 const tabs = [
   { key: 'outline', labelKey: 'Outline' },
   { key: 'chats', labelKey: 'Chats' },
   { key: 'prompts', labelKey: 'Prompts' }
 ];
-const activeTab = ref('outline');
 const keyword = ref('');
 const starOnly = ref(false);
 const level = ref(3);
@@ -451,4 +610,51 @@ function visibleChildren(node) {
 .footer-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 
 .outline-placeholder { padding: 24px 18px; color: var(--text-tertiary); font-size: 12px; line-height: 1.7; }
+
+/* ===== 对话归档 / 提示词库 共用 ===== */
+.panel-toolbar { padding: 8px 10px 4px; flex-shrink: 0; }
+.panel-toolbar .outline-search { width: 100%; }
+.panel-hint { padding: 2px 14px 8px; font-size: 11px; color: var(--text-tertiary); line-height: 1.5; }
+.panel-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.panel-list::-webkit-scrollbar { width: 4px; }
+.panel-list::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+
+.chat-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  width: 100%; padding: 8px; margin-bottom: 2px;
+  border: none; border-radius: 7px; background: transparent;
+  text-align: left; cursor: pointer;
+}
+.chat-item:hover { background: var(--bg-hover); }
+.chat-item.current { background: color-mix(in srgb, var(--accent, #2563eb) 9%, transparent); }
+.chat-icon { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 6px; background: var(--bg-primary); color: var(--text-tertiary); }
+.chat-item.current .chat-icon { color: var(--accent, #2563eb); }
+.chat-item-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.chat-item-title { font-size: 12.5px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item-snippet { font-size: 11px; color: var(--text-secondary); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chat-item-time { font-size: 10.5px; color: var(--text-tertiary); }
+
+.prompt-cats { display: flex; gap: 4px; padding: 2px 10px 8px; overflow-x: auto; flex-shrink: 0; }
+.prompt-cats::-webkit-scrollbar { display: none; }
+.prompt-cat { padding: 4px 9px; border: 1px solid var(--border-color); border-radius: 12px; background: transparent; color: var(--text-secondary); font-size: 11px; white-space: nowrap; cursor: pointer; }
+.prompt-cat:hover { background: var(--bg-hover); }
+.prompt-cat.on { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
+
+.prompt-item { display: flex; align-items: center; gap: 2px; border-radius: 7px; margin-bottom: 2px; }
+.prompt-item:hover { background: var(--bg-hover); }
+.prompt-item-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; padding: 7px 8px; border: none; background: transparent; text-align: left; cursor: pointer; }
+.prompt-item-name { font-size: 12.5px; color: var(--text-primary); }
+.prompt-item-preview { font-size: 11px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-item-del { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: 0 0 26px; border: none; background: transparent; color: var(--text-tertiary); border-radius: 5px; cursor: pointer; opacity: 0; }
+.prompt-item:hover .prompt-item-del { opacity: 1; }
+.prompt-item-del:hover { color: #dc2626; background: rgba(220,38,38,0.08); }
+
+.prompt-add { padding: 8px 10px 10px; border-top: 1px solid var(--border-color); flex-shrink: 0; }
+.prompt-add-toggle { width: 100%; padding: 6px; border: 1px dashed var(--border-color); border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: 11.5px; cursor: pointer; }
+.prompt-add-toggle:hover { border-color: var(--accent, #2563eb); color: var(--accent, #2563eb); }
+.prompt-add-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.prompt-add-form input, .prompt-add-form textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); font-size: 12px; outline: none; resize: vertical; }
+.prompt-add-form input:focus, .prompt-add-form textarea:focus { border-color: var(--accent, #2563eb); }
+.prompt-add-form button { align-self: flex-end; padding: 5px 12px; border: none; border-radius: 6px; background: var(--accent, #2563eb); color: #fff; font-size: 11.5px; cursor: pointer; }
+.prompt-add-form button:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

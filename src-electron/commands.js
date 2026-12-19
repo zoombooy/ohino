@@ -347,6 +347,11 @@ export function registerCommands(mainWindow) {
     return db.getSessions()
   })
 
+  // 全局搜索会话（只读）：按标题或消息内容检索
+  ipcMain.handle('search_sessions', (_event, args) => {
+    return db.searchSessions(args?.keyword, args?.limit)
+  })
+
   ipcMain.handle('get_sessions_with_stats', (_event, args) => {
     return db.getSessionsWithStats(args?.startDate, args?.endDate)
   })

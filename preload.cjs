@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'delete_drawing_category',
       'save_drawing_selected_canvas',
       'get_sessions',
+      'search_sessions',
       'get_sessions_with_stats',
       'get_session',
       'get_session_messages',

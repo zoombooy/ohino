@@ -92,6 +92,7 @@
       :active-id="outlineActiveId"
       :count="outlineCount"
       :is-starred="outlineIsStarred"
+      :current-session-id="currentSessionId"
       @close="toggleOutline"
       @navigate="navigateOutline"
       @star="outlineToggleStar"
@@ -100,6 +101,8 @@
       @top="scrollOutlineTop"
       @bottom="scrollOutlineBottom"
       @anchor="locateOutline"
+      @open-session="openSessionFromOutline"
+      @use-prompt="usePromptFromLibrary"
     />
     </div>
 
@@ -326,6 +329,25 @@ function scrollOutlineTop() {
 }
 function scrollOutlineBottom() {
   scrollToBottomForce();
+}
+
+// 从「对话」Tab 打开一个会话（复用本页导航逻辑，保持当前 tab 上下文）。
+function openSessionFromOutline(session) {
+  if (!session?.id || session.id === currentSessionId.value) return;
+  navigate(ohinoChatLocation(route, {
+    sessionId: session.id,
+    query: { mode: session.mode || 'chat', title: session.title || '' }
+  }, tabStore));
+}
+
+// 从「提示词」Tab 把模板填入输入框并聚焦。
+function usePromptFromLibrary(text) {
+  if (!text) return;
+  inputText.value = text;
+  nextTick(() => {
+    const el = document.querySelector('.chat-input textarea, .chat-input [contenteditable="true"], textarea.chat-input');
+    el?.focus?.();
+  });
 }
 
 // 流式状态用稳定对象整体下传，本组件模板不再直接读取流式文本，避免每个 token 重渲染整页

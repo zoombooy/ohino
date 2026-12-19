@@ -970,6 +970,55 @@ export function getSessions() {
   return queryAll('SELECT * FROM sessions ORDER BY updatedAt DESC')
 }
 
+// 全局搜索：按标题或消息内容检索会话，返回命中的会话及其匹配片段（纯只读）。
+// 每条会话只取最相关的一条消息片段，避免结果臃肿。
+export function searchSessions(keyword, limit = 30) {
+  const kw = String(keyword || '').trim()
+  if (!kw) return []
+  const like = `%${kw}%`
+  const max = Math.min(Math.max(Number(limit) || 30, 1), 100)
+  const rows = queryAll(
+    `SELECT s.id AS sessionId, s.title, s.mode, s.updatedAt,
+            m.content AS content, m.role AS role,
+            CASE
+              WHEN s.title LIKE ? THEN 2
+              WHEN m.content LIKE ? THEN 1
+              ELSE 0
+            END AS rank
+     FROM sessions s
+     LEFT JOIN messages m ON m.sessionId = s.id
+     WHERE s.title LIKE ? OR m.content LIKE ?
+     ORDER BY rank DESC, s.updatedAt DESC
+     LIMIT ?`,
+    [like, like, like, like, max * 6]
+  )
+  const seen = new Set()
+  const result = []
+  const lower = kw.toLowerCase()
+  for (const row of rows) {
+    if (seen.has(row.sessionId)) continue
+    seen.add(row.sessionId)
+    let snippet = ''
+    if (row.content) {
+      const text = String(row.content)
+      const at = text.toLowerCase().indexOf(lower)
+      const from = Math.max(0, at - 28)
+      snippet = (from > 0 ? '…' : '') + text.slice(from, at + kw.length + 60).replace(/\s+/g, ' ').trim() + '…'
+    }
+    result.push({
+      id: row.sessionId,
+      title: row.title || '新对话',
+      mode: row.mode || 'chat',
+      updatedAt: row.updatedAt,
+      snippet,
+      role: row.role || '',
+      matchedInTitle: String(row.title || '').toLowerCase().includes(lower)
+    })
+    if (result.length >= max) break
+  }
+  return result
+}
+
 export function getSessionsWithStats(startDate, endDate) {
   let sql, params
   if (startDate && endDate) {
