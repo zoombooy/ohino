@@ -1,5 +1,7 @@
 {
   "title": "大纲",
+  "shortTitle": "大纲",
+  "progress": "阅读进度",
   "toggle": "对话大纲",
   "collapse": "收起大纲",
   "tabOutline": "大纲",

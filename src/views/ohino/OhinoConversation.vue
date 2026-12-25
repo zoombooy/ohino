@@ -22,6 +22,7 @@
           <line x1="3" y1="12" x2="3.01" y2="12"></line>
           <line x1="3" y1="18" x2="3.01" y2="18"></line>
         </svg>
+        <span class="outline-btn-label">{{ t('outline.shortTitle') }}</span>
         <span class="btn-tooltip hover-tooltip">{{ t('outline.toggle') }}</span>
       </button>
       <button v-if="!isShareMode" class="header-btn knowledge-btn" type="button" @click="handleAddToKnowledge(isStreaming)">
@@ -91,6 +92,7 @@
       :nodes="outlineNodes"
       :active-id="outlineActiveId"
       :count="outlineCount"
+      :progress="outlineProgress"
       :is-starred="outlineIsStarred"
       :current-session-id="currentSessionId"
       @close="toggleOutline"
@@ -247,6 +249,9 @@ const { handleAddToKnowledge } = useConversationSummary({ messages, showToast, t
 // ===== 对话大纲（右侧目录）=====
 const OUTLINE_VISIBLE_KEY = 'ohino:outline:visible';
 const outlineVisible = ref(true);
+const outlineProgress = ref(0);
+let outlineNavigateLockUntil = 0;
+let outlineScrollFrame = null;
 try {
   const saved = localStorage.getItem(OUTLINE_VISIBLE_KEY);
   if (saved === '0') outlineVisible.value = false;
@@ -278,6 +283,11 @@ function injectHeadingAnchors() {
   });
 }
 
+// 用视口矩形换算锚点相对滚动容器内容顶部的距离，避免 offsetParent 不一致导致定位偏移。
+function anchorTopInContainer(el, container) {
+  return el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+}
+
 function navigateOutline(node) {
   if (!node.anchor || node.streaming) {
     scrollToBottomForce();
@@ -286,19 +296,20 @@ function navigateOutline(node) {
   const target = messagesContainer.value?.querySelector(`#${CSS.escape(node.anchor)}`);
   if (!target || !messagesContainer.value) return;
   const container = messagesContainer.value;
-  const top = target.offsetTop - container.offsetTop - 24;
-  container.scrollTo({ top, behavior: 'smooth' });
+  const top = anchorTopInContainer(target, container) - 24;
+  outlineNavigateLockUntil = Date.now() + 700;
   outlineActiveId.value = node.id;
+  container.scrollTo({ top, behavior: 'smooth' });
 }
 
 function locateOutline() {
   if (!messagesContainer.value) return;
   const container = messagesContainer.value;
-  const visibleTop = container.scrollTop + 24;
+  const visibleTop = container.scrollTop + 28;
   let best = null;
   const anchors = container.querySelectorAll('.outline-anchor[id], [data-outline-msg] h1[id], [data-outline-msg] h2[id], [data-outline-msg] h3[id]');
   anchors.forEach((el) => {
-    const top = el.offsetTop - container.offsetTop;
+    const top = anchorTopInContainer(el, container);
     if (top <= visibleTop && (!best || top > best.top)) {
       best = { top, id: el.id };
     }
@@ -443,12 +454,18 @@ function scrollToBottom(force = false) {
 function updateOutlineActive() {
   if (!outlineVisible.value || !messagesContainer.value) return;
   const container = messagesContainer.value;
+  const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+  outlineProgress.value = maxScroll <= 1 ? 100 : Math.min(100, Math.round((container.scrollTop / maxScroll) * 100));
+  // 点击大纲跳转后短暂锁定高亮，避免平滑滚动途中经过的中间节点闪烁
+  if (Date.now() < outlineNavigateLockUntil) return;
   const visibleTop = container.scrollTop + 40;
+  const atBottom = maxScroll - container.scrollTop < 80;
   let best = null;
   const anchors = container.querySelectorAll('.outline-anchor[id], [data-outline-msg] h1[id], [data-outline-msg] h2[id], [data-outline-msg] h3[id]');
   anchors.forEach((el) => {
-    const top = el.offsetTop - container.offsetTop;
+    const top = anchorTopInContainer(el, container);
     if (top <= visibleTop && (!best || top > best.top)) best = { top, id: el.id };
+    if (atBottom && (!best || top >= best.top)) best = { top, id: el.id };
   });
   if (best) outlineActiveId.value = best.id;
 }
@@ -459,7 +476,11 @@ function checkScrollPosition() {
   const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
   isAtBottom.value = distanceFromBottom < 80;
   showScrollDownBtn.value = !isAtBottom.value && messages.value.length > 0;
-  updateOutlineActive();
+  if (outlineScrollFrame !== null) return;
+  outlineScrollFrame = window.requestAnimationFrame(() => {
+    outlineScrollFrame = null;
+    updateOutlineActive();
+  });
 }
 
 function scrollToBottomForce() {
@@ -920,6 +941,7 @@ onDeactivated(() => {
 
 onUnmounted(() => {
   if (scrollFrame !== null) window.cancelAnimationFrame(scrollFrame);
+  if (outlineScrollFrame !== null) window.cancelAnimationFrame(outlineScrollFrame);
   document.removeEventListener('click', handleCodeCopyClick);
   window.removeEventListener('ohino-before-tab-close', handleTabCloseRequest);
   messagesContainer.value?.removeEventListener('scroll', checkScrollPosition);
@@ -993,19 +1015,25 @@ onUnmounted(() => {
   position: absolute;
   top: 12px;
   right: 56px;
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .header-btn.outline-btn.on {
   color: var(--accent, #2563eb);
   background: color-mix(in srgb, var(--accent, #2563eb) 8%, transparent);
 }
+.outline-btn-label { font-weight: 500; white-space: nowrap; }
 
 /* Reserve the far-right slot for the history expander while the panel is collapsed. */
 .conversation-header.is-history-collapsed .header-btn.knowledge-btn {
   right: 60px;
 }
 .conversation-header.is-history-collapsed .header-btn.outline-btn {
-  right: 100px;
+  right: 104px;
 }
 
 .conversation-body {
@@ -1047,9 +1075,12 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  /* 左右各留出一个标题按钮的宽度，长标题不再硬切或顶到窗口边缘 */
-  max-width: calc(100% - 120px);
+  /* 左右各留出两个标题按钮的宽度，长标题不再硬切或顶到窗口边缘 */
+  max-width: calc(100% - 170px);
   min-width: 0;
+}
+.conversation-header.is-history-collapsed .header-center {
+  max-width: calc(100% - 220px);
 }
 
 .header-title {

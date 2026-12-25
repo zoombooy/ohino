@@ -1,5 +1,7 @@
 {
   "title": "Outline",
+  "shortTitle": "Outline",
+  "progress": "Reading progress",
   "toggle": "Conversation outline",
   "collapse": "Collapse outline",
   "tabOutline": "Outline",

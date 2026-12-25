@@ -2,6 +2,7 @@
   <aside class="outline-panel" :aria-label="t('outline.title')">
     <div class="outline-head">
       <span class="outline-heading">{{ t('outline.title') }}</span>
+      <span class="outline-count">{{ t('outline.turns', { n: count }) }}</span>
       <button class="icon-btn" type="button" :title="t('outline.collapse')" @click="$emit('close')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -21,6 +22,9 @@
       >
         {{ t(`outline.tab${tab.labelKey}`) }}
       </button>
+    </div>
+    <div class="outline-progress" :aria-label="t('outline.progress')">
+      <span :style="{ width: `${Math.max(0, Math.min(100, progress))}%` }"></span>
     </div>
 
     <template v-if="activeTab === 'outline'">
@@ -60,25 +64,15 @@
           </svg>
           <input v-model="keyword" type="search" :placeholder="t('outline.search')" />
         </label>
+        <button
+          class="level-chip"
+          type="button"
+          :title="t('outline.level')"
+          @click="level = level >= 3 ? 1 : level + 1"
+        >H{{ level }}</button>
       </div>
 
-      <div class="outline-levels">
-        <span class="level-label">H{{ level }}</span>
-        <div class="level-dots">
-          <button
-            v-for="n in 3"
-            :key="n"
-            class="level-dot"
-            :class="{ on: n <= level }"
-            type="button"
-            :title="`${t('outline.level')} ${n}`"
-            @click="level = n"
-          ></button>
-        </div>
-        <span class="outline-count">{{ t('outline.turns', { n: count }) }}</span>
-      </div>
-
-      <div class="outline-list">
+      <div class="outline-list" ref="outlineListRef">
         <div v-if="!visibleNodes.length" class="outline-empty">{{ t('outline.empty') }}</div>
         <template v-for="node in visibleNodes" :key="node.id">
           <div class="outline-row turn" :class="{ active: activeId === node.id }">
@@ -114,7 +108,7 @@
               v-for="child in visibleChildren(node)"
               :key="child.id"
               class="outline-row child"
-              :class="{ active: activeId === child.id }"
+              :class="[{ active: activeId === child.id }, `level-${child.level}`]"
               :style="{ paddingLeft: `${14 + (child.level - 2) * 14}px` }"
             >
               <span class="child-bar"></span>
@@ -257,7 +251,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { electronService } from '@/services/electron';
 import { usePromptLibrary } from '@/views/ohino/composables/usePromptLibrary';
@@ -266,6 +260,7 @@ const props = defineProps({
   nodes: { type: Array, default: () => [] },
   activeId: { type: String, default: '' },
   count: { type: Number, default: 0 },
+  progress: { type: Number, default: 0 },
   isStarred: { type: Function, default: () => false },
   currentSessionId: { type: String, default: '' }
 });
@@ -274,6 +269,24 @@ const emit = defineEmits(['close', 'navigate', 'star', 'locate', 'export', 'top'
 
 const { t } = useI18n();
 const activeTab = ref('outline');
+const outlineListRef = ref(null);
+
+// 正文滚动时同步把当前高亮的大纲项带入可视区，长会话不会「高亮了却看不见」。
+watch(() => props.activeId, (id) => {
+  if (!id || activeTab.value !== 'outline') return;
+  nextTick(() => {
+    const list = outlineListRef.value;
+    const row = list?.querySelector('.outline-row.active');
+    if (!list || !row) return;
+    const listRect = list.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    if (rowRect.top >= listRect.top + 8 && rowRect.bottom <= listRect.bottom - 8) return;
+    list.scrollTo({
+      top: Math.max(0, list.scrollTop + rowRect.top - listRect.top - list.clientHeight / 3),
+      behavior: 'smooth'
+    });
+  });
+});
 
 // ===== 对话归档 + 全局搜索（只读）=====
 const chatKeyword = ref('');
@@ -407,6 +420,12 @@ function visibleChildren(node) {
   font-weight: 600;
   color: var(--text-primary);
 }
+.outline-head .outline-count {
+  margin-left: auto;
+  margin-right: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
 .icon-btn {
   display: flex;
   align-items: center;
@@ -441,7 +460,19 @@ function visibleChildren(node) {
 .outline-tab.active {
   color: var(--text-primary);
   border-bottom-color: var(--accent, #2563eb);
-  font-weight: 500;
+  font-weight: 600;
+}
+.outline-progress {
+  height: 2px;
+  background: transparent;
+  flex-shrink: 0;
+}
+.outline-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent, #2563eb);
+  opacity: 0.7;
+  transition: width 0.12s linear;
 }
 
 .outline-toolbar {
@@ -486,31 +517,18 @@ function visibleChildren(node) {
   color: var(--text-primary);
   font-size: 12px;
 }
-
-.outline-levels {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 14px 10px;
-  flex-shrink: 0;
-}
-.level-label {
-  font-size: 11px;
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-.level-dots { display: flex; align-items: center; gap: 5px; }
-.level-dot {
-  width: 9px;
-  height: 9px;
-  padding: 0;
+.level-chip {
+  flex: 0 0 auto;
+  padding: 3px 6px;
   border: 1px solid var(--border-color);
-  border-radius: 50%;
-  background: transparent;
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
 }
-.level-dot.on { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); }
-.outline-count { margin-left: auto; font-size: 11px; color: var(--text-tertiary); }
+.level-chip:hover { border-color: var(--accent, #2563eb); color: var(--accent, #2563eb); }
 
 .outline-list {
   flex: 1;
@@ -526,12 +544,15 @@ function visibleChildren(node) {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
+  min-height: 34px;
+  padding: 2px 0;
   border-radius: 6px;
 }
+.outline-row.turn { margin-top: 4px; }
 .outline-row:hover { background: var(--bg-hover); }
 .outline-row.active { background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); }
 .outline-row.turn.active { box-shadow: inset 2px 0 0 var(--accent, #2563eb); }
+.outline-row.child.active { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); }
 .row-fold {
   display: flex;
   align-items: center;
@@ -549,7 +570,7 @@ function visibleChildren(node) {
 .row-fold.placeholder { cursor: default; }
 .row-main {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   flex: 1;
   min-width: 0;
@@ -560,15 +581,33 @@ function visibleChildren(node) {
   text-align: left;
   cursor: pointer;
 }
-.outline-row.turn.active .row-main, .outline-row.child.active .row-main { color: var(--text-primary); }
-.row-index { font-size: 10px; color: var(--text-tertiary); flex: 0 0 auto; }
-.row-text {
-  font-size: 12.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.row-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--bg-primary);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 600;
 }
-.outline-row.turn .row-text { font-weight: 500; }
+.outline-row.turn.active .row-index { background: var(--accent, #2563eb); color: #fff; }
+.row-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.42;
+}
+.outline-row.turn .row-text { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.outline-row.child.level-2 .row-text { font-size: 12.5px; font-weight: 500; color: var(--text-primary); }
+.outline-row.child.level-3 .row-text { font-size: 11.5px; font-weight: 400; color: var(--text-secondary); }
 .row-star {
   display: flex;
   align-items: center;
@@ -584,8 +623,9 @@ function visibleChildren(node) {
 }
 .outline-row:hover .row-star, .row-star.on { opacity: 1; }
 .row-star.on { color: #e0a800; }
-.child-bar { width: 2px; height: 14px; flex: 0 0 2px; background: var(--border-color); border-radius: 2px; }
-.outline-row.child.active .child-bar { background: var(--accent, #2563eb); }
+.child-bar { width: 2px; height: 16px; flex: 0 0 2px; background: var(--border-color); border-radius: 2px; margin-top: 4px; }
+.outline-row.child.level-3 .child-bar { width: 1px; flex-basis: 1px; height: 11px; opacity: 0.7; }
+.outline-row.child.active .child-bar { background: var(--accent, #2563eb); opacity: 1; }
 
 .outline-footer {
   display: flex;
