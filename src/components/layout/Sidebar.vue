@@ -5,13 +5,15 @@
         <router-link
           v-for="item in visibleSidebarMenuConfig"
           :key="item.key"
+          v-slot="{ isActive }"
           :to="item.path"
           class="menu-item"
           active-class="active"
           @mouseenter="showTooltip($event, t(item.i18nKey))"
           @mouseleave="hideTooltip"
         >
-          <component :is="item.iconComponent" :size="22" :stroke-width="1.6" />
+          <ColorMenuIcon v-if="isActive" :name="item.key" :size="22" />
+          <component :is="item.iconComponent" v-else :size="22" :stroke-width="1.6" />
         </router-link>
       </nav>
 
@@ -19,13 +21,15 @@
         <router-link
           v-for="item in visibleSidebarBottomMenuConfig"
           :key="item.key"
+          v-slot="{ isActive }"
           :to="item.path"
           class="menu-item"
           active-class="active"
           @mouseenter="showTooltip($event, t(item.i18nKey))"
           @mouseleave="hideTooltip"
         >
-          <component :is="item.iconComponent" :size="24" :stroke-width="1.6" />
+          <ColorMenuIcon v-if="isActive" :name="item.key" :size="22" />
+          <component :is="item.iconComponent" v-else :size="22" :stroke-width="1.6" />
         </router-link>
 
         <span class="sidebar-separator"></span>
@@ -59,6 +63,7 @@ import { useRouter } from 'vue-router';
 import { useAppStore, useAuthStore } from '@/store';
 import { useI18n } from 'vue-i18n';
 import { sidebarMenuConfig, sidebarBottomMenuConfig } from '@/config/menu';
+import ColorMenuIcon from '@/components/icons/ColorMenuIcon.vue';
 import AvatarDrawer from './AvatarDrawer.vue';
 
 const appStore = useAppStore();
@@ -274,9 +279,10 @@ onMounted(() => {
 }
 
 .menu-item.active {
-  background-color: rgba(0, 0, 0, 0.08);
+  background-color: color-mix(in srgb, var(--accent-color) 10%, transparent);
   color: var(--text-primary);
   opacity: 1;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent-color) 10%, transparent);
 }
 </style>
 
