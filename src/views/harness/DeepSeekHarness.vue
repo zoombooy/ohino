@@ -5,6 +5,13 @@
         <button
           type="button"
           role="tab"
+          :aria-selected="mode === 'market'"
+          :class="['mode-tab', { active: mode === 'market' }]"
+          @click="switchMode('market')"
+        >{{ t('harness.marketMode') }}</button>
+        <button
+          type="button"
+          role="tab"
           :aria-selected="mode === 'plugins'"
           :class="['mode-tab', { active: mode === 'plugins' }]"
           @click="switchMode('plugins')"
@@ -22,7 +29,9 @@
       </span>
     </div>
 
-    <div v-if="mode === 'plugins'" class="plugins-view">
+    <PluginMarket v-if="mode === 'market'" />
+
+    <div v-else-if="mode === 'plugins'" class="plugins-view">
       <div class="summary-bar">
         <div class="summary-item">
           <span class="summary-label">{{ t('harness.hostMode') }}</span>
@@ -187,11 +196,12 @@ import {
   RotateCcw
 } from 'lucide-vue-next'
 import { electronService } from '@/services/electron'
+import PluginMarket from './PluginMarket.vue'
 
 const { t } = useI18n()
 const router = useRouter()
 
-const mode = ref('plugins')
+const mode = ref('market')
 const hostStatus = ref({
   status: 'idle',
   mode: 'local',
@@ -236,7 +246,7 @@ function switchMode(next) {
   if (mode.value === next) return
   mode.value = next
   if (next === 'sdk') refreshSdkStatus()
-  else refreshPlugins()
+  else if (next === 'plugins') refreshPlugins()
 }
 
 async function refreshPlugins() {

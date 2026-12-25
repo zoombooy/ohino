@@ -8,6 +8,7 @@ import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import yaml from 'js-yaml'
 import { getDataDir, loadConfig } from '../config.js'
+import { fetchMarketIndex, loadMarketFavorites, toggleMarketFavorite, MARKET_SOURCES } from './market.js'
 import * as workbenchDb from '../db.js'
 import { normalizeOpenAIBaseUrl } from '../openaiUrl.js'
 import { ensureMemoryFiles, getMemoryDir } from '../agent/memoryFiles.js'
@@ -1117,4 +1118,10 @@ export function registerHarnessCommands(window) {
     const result = setBundleEnabled(readBundleRegistry(file), id, !!enabled)
     return bundleResult({ ...result, registry: writeBundleRegistry(file, result.registry) })
   })
+
+  // ===== 插件市场只读浏览：不安装、不改动本机 DSH 环境 =====
+  ipcMain.handle('harness-market-sources', () => Object.values(MARKET_SOURCES))
+  ipcMain.handle('harness-market-get', (_event, input) => fetchMarketIndex(input?.sourceId, { refresh: !!input?.refresh }))
+  ipcMain.handle('harness-market-favorites', () => loadMarketFavorites())
+  ipcMain.handle('harness-market-favorite-toggle', (_event, item) => toggleMarketFavorite(item))
 }

@@ -1,5 +1,6 @@
 {
   "title": "Plugins",
+  "marketMode": "Plugin market",
   "pluginsMode": "Local plugins",
   "sdkMode": "Optional DSH",
   "hostMode": "Host",

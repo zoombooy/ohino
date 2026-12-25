@@ -1,5 +1,6 @@
 {
   "title": "插件",
+  "marketMode": "插件市场",
   "pluginsMode": "本地插件",
   "sdkMode": "DSH 可选通道",
   "hostMode": "宿主模式",
