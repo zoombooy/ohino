@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 120" width="430" height="120" fill="none" role="img" aria-label="o-hino">
+  <defs>
+    <linearGradient id="ohino-accent" x1="98" y1="68.5" x2="128" y2="68.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5B8CFF" />
+      <stop offset="1" stop-color="#A56DFF" />
+    </linearGradient>
+  </defs>
+  <g stroke="#1C1B1A" stroke-width="11" stroke-linecap="butt" stroke-linejoin="round">
+    <circle cx="46" cy="68.5" r="22.5" />
+    <path d="M154 22 V96 M154 62 C154 48 165 41 179 41 C193 41 204 51 204 66 V96" />
+    <path d="M240 41 V96" />
+    <circle cx="240" cy="20" r="6" fill="#1C1B1A" stroke="none" />
+    <path d="M276 96 V41 M276 62 C276 48 287 41 301 41 C315 41 326 51 326 66 V96" />
+    <circle cx="384" cy="68.5" r="22.5" />
+  </g>
+  <rect x="98" y="63.5" width="30" height="10" rx="5" fill="url(#ohino-accent)" />
+</svg>

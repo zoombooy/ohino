@@ -4,7 +4,10 @@
 
     <main class="auth-content">
       <header class="auth-brand">
-        <h1 class="brand-title">o-hino</h1>
+        <h1 class="brand-title" aria-label="o-hino">
+          <img :src="wordmarkLight" alt="o-hino" class="brand-wordmark brand-wordmark--light" draggable="false" />
+          <img :src="wordmarkDark" alt="o-hino" class="brand-wordmark brand-wordmark--dark" draggable="false" />
+        </h1>
         <p class="brand-tagline">{{ t('auth.brand.tagline') }}</p>
       </header>
 
@@ -122,6 +125,8 @@ import LoginScene from './LoginScene.vue'
 const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
+const wordmarkLight = new URL('@/assets/images/HPTEXT-b.svg', import.meta.url).href
+const wordmarkDark = new URL('@/assets/images/HPTEXT-w.svg', import.meta.url).href
 
 const mode = ref('login')
 const form = reactive({ tenantSlug: '', username: '', password: '' })
@@ -225,12 +230,19 @@ async function submitSetup() {
 }
 .brand-title {
   margin: 0;
-  font-size: 36px;
-  line-height: 1.1;
-  font-weight: 600;
-  letter-spacing: -0.045em;
-  color: var(--text-primary);
+  line-height: 0;
 }
+.brand-wordmark {
+  display: block;
+  width: 210px;
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.brand-wordmark--dark { display: none; }
+:global([data-theme='dark']) .brand-wordmark--light { display: none; }
+:global([data-theme='dark']) .brand-wordmark--dark { display: block; }
 .brand-tagline {
   margin: 9px 0 0;
   font-size: 11px;
@@ -409,8 +421,8 @@ async function submitSetup() {
   .auth-content {
     max-width: 100%;
   }
-  .brand-title {
-    font-size: 30px;
+  .brand-wordmark {
+    width: 176px;
   }
   .auth-card {
     padding: 16px;

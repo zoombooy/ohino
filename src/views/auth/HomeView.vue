@@ -3,7 +3,8 @@
     <header class="home-header">
       <div class="home-brand">
         <img :src="logoImage" alt="o-hino" class="brand-mark" draggable="false" />
-        <span class="brand-name">o-hino</span>
+        <img :src="wordmarkLight" alt="o-hino" class="brand-wordmark brand-wordmark--light" draggable="false" />
+        <img :src="wordmarkDark" alt="o-hino" class="brand-wordmark brand-wordmark--dark" draggable="false" />
       </div>
       <button class="signout-btn" @click="signOut">{{ t('auth.home.logout') }}</button>
     </header>
@@ -58,6 +59,8 @@ const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 const logoImage = `${import.meta.env.BASE_URL}images/avatar.svg`
+const wordmarkLight = new URL('@/assets/images/HPTEXT-b.svg', import.meta.url).href
+const wordmarkDark = new URL('@/assets/images/HPTEXT-w.svg', import.meta.url).href
 
 const displayName = computed(() => authStore.user?.displayName || authStore.user?.username || '')
 const organizationName = computed(() => authStore.tenant?.name || authStore.org?.name || '')
@@ -91,7 +94,17 @@ async function signOut() {
 }
 .home-brand { display: flex; align-items: center; gap: 9px; }
 .brand-mark { width: 26px; height: 26px; object-fit: contain; }
-.brand-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.brand-wordmark {
+  display: block;
+  width: 84px;
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.brand-wordmark--dark { display: none; }
+:global([data-theme='dark']) .brand-wordmark--light { display: none; }
+:global([data-theme='dark']) .brand-wordmark--dark { display: block; }
 .signout-btn {
   border: none; background: none; cursor: pointer;
   color: var(--text-tertiary); font-size: var(--fs-sm);

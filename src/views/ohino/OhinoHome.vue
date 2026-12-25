@@ -6,7 +6,6 @@
           <img :src="logoImage" alt="o-hino" class="logo-image" draggable="false" />
           <img :src="oHinoTextImage" alt="o-hino" class="o-hino-text-image" draggable="false" />
         </div>
-        <p class="logo-subtitle">{{ t('ohino.greeting') }}</p>
       </div>
 
       <div class="input-section">
@@ -47,8 +46,8 @@ const isDark = computed(() => appStore.theme === 'dark');
 const logoImage = `${import.meta.env.BASE_URL}images/avatar.svg`;
 const oHinoTextImage = computed(() => (
   isDark.value
-    ? new URL('@/assets/images/HPTEXT-w.png', import.meta.url).href
-    : new URL('@/assets/images/HPTEXT-b.png', import.meta.url).href
+    ? new URL('@/assets/images/HPTEXT-w.svg', import.meta.url).href
+    : new URL('@/assets/images/HPTEXT-b.svg', import.meta.url).href
 ));
 
 function handleSend(payload) {
@@ -112,14 +111,6 @@ function handleSend(payload) {
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
-}
-
-.logo-subtitle {
-  font-size: 20px;
-  font-weight: 400;
-  color: var(--text-primary);
-  letter-spacing: 3px;
-  margin: 0;
 }
 
 .input-section {
