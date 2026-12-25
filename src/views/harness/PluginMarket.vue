@@ -387,10 +387,13 @@ onMounted(async () => {
 
 <style scoped>
 .market-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 22px;
-  padding: 4px 0 24px;
+  padding: 16px 16px 28px;
 }
 .market-title-row {
   display: flex;
